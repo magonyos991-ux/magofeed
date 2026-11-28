@@ -389,14 +389,27 @@ self.addEventListener("push", function(event) {
      inattendue ne casse pas le canal. */
   var titre = n.title || "Magofeed";
   var corps = n.body || "";
-  event.waitUntil(
-    self.registration.showNotification(titre, {
-      body: corps,
-      icon: "icons/icon-192.png",
-      badge: "icons/icon-192.png",
-      data: { url: destinationDuTap(data, n) }
-    })
-  );
+  /* LE « tag » DU SERVEUR ETAIT JETE ICI, ET LA PROMESSE NE TENAIT PAS.
+     messages-push.js pose un tag par conversation, avec en commentaire « UNE
+     NOTIFICATION PAR CONVERSATION » : c'est le mecanisme qui fait qu'un
+     deuxieme message remplace le premier au lieu de s'empiler. Mais ce
+     fichier reconstruisait ses options sans jamais lire n.tag, donc rien ne
+     remplacait rien : vingt messages faisaient vingt notifications. Mesure
+     faite avec le vrai gestionnaire et la charge telle que FCM la livre : deux
+     messages d'une meme conversation, deux notifications empilees.
+     Corollaire : le bug que ce commentaire disait avoir repare — « deux
+     personnes vous demandent en ami, vous n'en voyez qu'une, en silence » —
+     n'etait pas atteignable sur le web, faute de tag. Il le devient
+     maintenant, et c'est voulu : une notification par conversation, la
+     derniere, et non une pile qu'on ne peut plus balayer. */
+  var options = {
+    body: corps,
+    icon: "icons/icon-192.png",
+    badge: "icons/icon-192.png",
+    data: { url: destinationDuTap(data, n) }
+  };
+  if (n.tag) options.tag = String(n.tag);
+  event.waitUntil(self.registration.showNotification(titre, options));
 });
 
 self.addEventListener("notificationclick", function(event) {

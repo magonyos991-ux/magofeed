@@ -105,6 +105,29 @@ function lancer(charge, { jsonCasse = false } = {}) {
      vues[0] && vues[0].data && vues[0].data.url === "https://exemple.test/x", vues[0] && vues[0].data && vues[0].data.url);
 }
 
+/* ── 1bis. LE « tag » DU SERVEUR DOIT ARRIVER JUSQU A showNotification ────
+   messages-push.js pose un tag par conversation, avec en commentaire « UNE
+   NOTIFICATION PAR CONVERSATION » : c est le mecanisme qui fait qu un deuxieme
+   message REMPLACE le premier au lieu de s empiler. Mais sw.js reconstruisait
+   ses options et ne lisait jamais n.tag : la promesse ne tenait pas, et vingt
+   messages faisaient vingt notifications. Comme FCM aplatit webpush, le tag
+   arrive dans « notification » au premier niveau. */
+{
+  const vues = lancer({
+    notification: { title: "Nouveau message", body: "Salut", tag: "conv-42" },
+    data: { type: "msg", cid: "42" },
+    fcmOptions: { link: "https://exemple.test/c/42" },
+  });
+  ok("le tag du serveur est transmis a showNotification",
+     vues[0] && vues[0].tag === "conv-42",
+     vues[0] ? "tag recu : " + JSON.stringify(vues[0].tag) : "aucune notification");
+  /* ET SANS TAG, ON N EN INVENTE PAS : deux alertes differentes ne doivent pas
+     se remplacer l une l autre. */
+  const sansTag = lancer({ notification: { title: "Chasse pres de toi", body: "x" }, data: {} });
+  ok("sans tag, aucun tag n est invente", sansTag[0] && sansTag[0].tag === undefined,
+     sansTag[0] ? JSON.stringify(sansTag[0].tag) : "");
+}
+
 /* ── 2. L ANCIEN ENVOI ADMIN, TEL QUE FCM LE LIVRAIT VRAIMENT ────────────── */
 /* CE CONTROLE A ETE REECRIT, ET C EST LE PLUS IMPORTANT DU FICHIER.
    Sa premiere version nourrissait le gestionnaire d un objet portant une cle
