@@ -142,6 +142,27 @@ const port = srv.address().port;
 
 const nav = await ouvrirNavigateur();
 const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE" });
+/* ══ ON NE PARLE PAS A FIREBASE DEPUIS UN CONTROLE ═════════════════════════
+   index.html cree un compte anonyme pour chaque visiteur (signInAnonymously).
+   Un controle qui charge la page dans un navigateur cree donc un compte REEL
+   dans le projet de production, a chaque execution — et celui-ci tourne a
+   chaque deploiement. On coupe donc tout ce qui sort vers Google. Ce controle
+   n'a besoin de rien de distant : le catalogue est dans le fichier, et ce
+   qu'on mesure est que le fichier allege se charge et s'execute. */
+const BLOQUES = [], PASSES = [];
+await ctx.route("**/*", (route) => {
+  const u = route.request().url();
+  /* Le site lui-meme : toujours. */
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(u)) return route.continue();
+  /* Le CODE du SDK Firebase vient de gstatic : sans lui, fbEnablePush et les
+     six autres fonctions ne sont jamais definies, et ce controle ne mesurerait
+     plus rien. C'est du code statique, il ne cree aucun compte. */
+  if (/^https:\/\/www\.gstatic\.com\//.test(u)) { PASSES.push(u); return route.continue(); }
+  /* Tout le reste — et surtout les points d'entree de Firebase : creation de
+     compte (identitytoolkit), Firestore, installations. */
+  BLOQUES.push(u);
+  return route.abort();
+});
 const pg = await ctx.newPage();
 const erreurs = [];
 pg.on("pageerror", (e) => erreurs.push(String(e.message).slice(0, 160)));
@@ -168,6 +189,17 @@ ok("les sept fonctions de la chaine des notifications existent dans le fichier p
    dedans.fonctions.length === 7, dedans.fonctions.join(", "));
 ok("le panneau des notifications est dans le DOM publie", dedans.panneau, "");
 ok("aucune erreur JavaScript dans le site publie", erreurs.length === 0, erreurs.join(" | "));
+/* ET LA PREUVE QUE LA COUPURE A BIEN EU LIEU. Sans elle, ce controle creerait
+   un compte anonyme REEL dans le projet de production a chaque deploiement —
+   et il tourne a chaque deploiement. */
+const FUITES = PASSES.filter((u) => /identitytoolkit|firestore\.googleapis|firebaseinstallations|firebasedatabase/.test(u));
+ok("le filtre de reseau est bien actif", BLOQUES.length > 0,
+   BLOQUES.length + " appel(s) sortant(s) coupe(s)");
+ok("aucun appel n'a atteint Firebase : aucun compte anonyme n'a ete cree",
+   FUITES.length === 0, FUITES.slice(0, 2).join(" | "));
+ok("seul le code du SDK a pu sortir, et rien d'autre",
+   PASSES.every((u) => /^https:\/\/www\.gstatic\.com\//.test(u)),
+   PASSES.filter((u) => !/gstatic/.test(u)).slice(0, 2).join(" | "));
 
 await nav.close();
 await new Promise((r) => srv.close(r));

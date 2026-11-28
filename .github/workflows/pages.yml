@@ -34,7 +34,23 @@ jobs:
   # regles » sous « deploy », livrer, puis le remettre. Ne pas supprimer le job.
   # ══════════════════════════════════════════════════════════════════════════
   regles:
-    runs-on: ubuntu-latest
+    # ══════════════════════════════════════════════════════════════════════
+    # LA VERSION D'UBUNTU EST FIXEE, ET CE N'EST PAS UN CAPRICE.
+    # « ubuntu-latest » est passe a Ubuntu 26.04, que Playwright 1.55 ne
+    # connait pas : « ERROR: Playwright does not support chromium on
+    # ubuntu26.04-x64 ». Mesure du 28/11/2026, run 46192257599.
+    #
+    # ET CA DURAIT DEPUIS UN MOMENT SANS QUE PERSONNE NE LE SACHE. L'etape
+    # « Generate share pages » installait deja Playwright, mais elle porte
+    # « continue-on-error: true » : son echec etait donc invisible, et les
+    # pages d'apercu de lien (/f/*.html, « Ou trouver X ») n'etaient plus
+    # regenerees du tout — elles valaient ce qui etait commite. Trois
+    # secondes d'execution au lieu d'une minute : c'etait visible dans la
+    # duree, et personne ne regardait.
+    #
+    # Ne remets pas « ubuntu-latest » sans verifier que Playwright suit.
+    # ══════════════════════════════════════════════════════════════════════
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node
@@ -129,7 +145,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+    # Meme raison que pour le job « regles » : « Generate share pages » ouvre
+    # un navigateur, et Playwright ne connait pas Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Configure Pages
@@ -172,11 +190,20 @@ jobs:
       # fichier cite existe. Le README le cite ; aucune machine ne le lancait.
       - name: La commande de deploiement telecharge bien tout
         run: node outils/controle-deploiement.mjs
-      - name: Generate share pages
+      # L'INSTALLATION EST UNE ETAPE A PART, ET ELLE BLOQUE. Elle etait dans
+      # l'etape « continue-on-error » ci-dessous : quand elle a cesse de
+      # fonctionner (Ubuntu 26.04), rien ne l'a dit, et les pages d'apercu ont
+      # silencieusement arrete d'etre regenerees. Un echec d'installation est
+      # maintenant un echec.
+      - name: Installer Playwright pour les pages de partage
         run: |
           npm install playwright@1.55.0 --no-save
           npx playwright install --with-deps chromium
-          node growth/build-share-pages.js
+      # La GENERATION, elle, reste non bloquante : si elle echoue, les pages
+      # deja commitees dans /f/ sont publiees. Un apercu de lien perime vaut
+      # mieux qu'un site qui ne part pas.
+      - name: Generate share pages
+        run: node growth/build-share-pages.js
         continue-on-error: true
       # Version du cache = empreinte du commit. C'est ce qui remplace le bump
       # manuel de CACHE_NAME dans sw.js — oublié plusieurs fois, ce qui bloquait
