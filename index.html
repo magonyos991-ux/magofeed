@@ -5907,6 +5907,79 @@ function _chargeAppareil(jeton) {
   m[window.magoIdAppareil()] = { token: jeton, appareil: window.magoNomAppareil(), at: serverTimestamp() };
   return m;
 }
+/* ══ LE PLAFOND NE DOIT ENFERMER PERSONNE ══════════════════════════════════
+   Le serveur plafonne la carte « jetons » a douze appareils, cote regles et
+   cote lecture. Mais le client en ligne l'a ecrite plusieurs jours SANS aucun
+   plafond, et l'ancien identifiant d'appareil etait tire au hasard a chaque
+   chargement quand le navigateur refusait le stockage : quatre ouvertures
+   posaient quatre entrees. Une personne arrivee a treize entrees voyait donc,
+   du jour au lendemain, TOUTES ses ecritures refusees — allumer, eteindre,
+   corriger sa position, changer son rayon de zone — et l'interrupteur
+   repondait « Reessaie dans un instant », pour toujours.
+
+   Les regles acceptent maintenant une ecriture qui RETRECIT la carte. Ici, on
+   s'en sert : au premier refus, on libere les places les plus anciennes et on
+   reessaie UNE fois. Pas de boucle.
+
+   LES PLUS ANCIENNES, ET PAS AU HASARD. Le champ « at » est ecrit sur chaque
+   entree depuis le debut et personne ne le lisait. Sans lui, l'appareil
+   sacrifie serait celui dont l'identifiant tombe en premier dans l'ordre
+   alphabetique — c'est-a-dire le hasard. Un appareil dont on retire l'entree
+   n'est pas perdu : il se re-enregistre a sa prochaine ouverture de l'app. */
+var MAGO_MAX_APPAREILS = 12;
+async function _libererDesPlaces(uid) {
+  try {
+    var snap = await getDoc(doc(db, "pushTokens", String(uid)));
+    var d = (snap && snap.exists()) ? (snap.data() || {}) : {};
+    var carte = (d.jetons && typeof d.jetons === "object") ? d.jetons : {};
+    var moi = window.magoIdAppareil();
+    var cles = Object.keys(carte).filter(function(k) { return k !== moi; });
+    /* +1 : la place qu'il faut a CET appareil-ci. */
+    if (cles.length + 1 <= MAGO_MAX_APPAREILS) return 0;
+    var age = function(k) {
+      var a = carte[k] && carte[k].at;
+      if (a && typeof a.toMillis === "function") { try { return a.toMillis(); } catch (e) {} }
+      if (a && typeof a.seconds === "number") return a.seconds * 1000;
+      return 0;   // sans date : traitee comme la plus ancienne
+    };
+    cles.sort(function(a, b) { return (age(a) - age(b)) || (a < b ? -1 : 1); });
+    var aRetirer = cles.slice(0, cles.length + 1 - MAGO_MAX_APPAREILS);
+    /* PAR TRANCHES, PAS D'UN SEUL COUP. Une personne a pu accumuler des
+       milliers d'entrees — la console du navigateur suffisait, avant le
+       plafond. Une ecriture qui porterait quatre mille suppressions de champs
+       risque d'etre refusee par Firestore pour sa taille, et la personne
+       resterait enfermee. Les tranches intermediaires laissent le document
+       AU-DESSUS de douze : c'est precisement ce que la regle autorise
+       maintenant, parce qu'elles retrecissent. */
+    var faits = 0;
+    for (var d0 = 0; d0 < aRetirer.length; d0 += 400) {
+      var vide = {};
+      var tranche = aRetirer.slice(d0, d0 + 400);
+      for (var i = 0; i < tranche.length; i++) vide[tranche[i]] = deleteField();
+      await setDoc(doc(db, "pushTokens", String(uid)),
+        { jetons: vide, updatedAt: serverTimestamp() }, { merge: true });
+      faits += tranche.length;
+    }
+    return faits;
+  } catch (e) { console.warn("liberer une place:", e); return 0; }
+}
+/* La SEULE ecriture de pushTokens cote client. Un refus de permission n'est
+   pas un probleme de reseau : il ne se repare pas en reessayant plus tard, et
+   l'ecran ne doit donc jamais promettre un rattrapage pour celui-la. */
+async function _ecrirePush(uid, charge) {
+  try {
+    await setDoc(doc(db, "pushTokens", String(uid)), charge, { merge: true });
+    return { ok: true };
+  } catch (e) {
+    if (String((e && e.code) || "") !== "permission-denied") throw e;
+    var libres = await _libererDesPlaces(uid);
+    if (!libres) return { ok: false, reason: "refus" };
+    try {
+      await setDoc(doc(db, "pushTokens", String(uid)), charge, { merge: true });
+      return { ok: true, places: libres };
+    } catch (e2) { return { ok: false, reason: "refus" }; }
+  }
+}
 window.fbEnablePush = async function(lat, lng, silencieux) {
   try {
     // GARDE-FOU DE CONSENTEMENT. Plusieurs endroits de l'app rallument le push
@@ -5957,7 +6030,8 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
       var chargeN = { token: jeton, updatedAt: serverTimestamp(), natif: true,
                       appareil: window.magoNomAppareil(), jetons: _chargeAppareil(jeton) };
       if (lat != null && lng != null) { chargeN.lat = lat; chargeN.lng = lng; }
-      await setDoc(doc(db, "pushTokens", userN.uid), chargeN, { merge: true });
+      var ecrN = await _ecrirePush(userN.uid, chargeN);
+      if (!ecrN.ok) return { ok: false, reason: ecrN.reason };
       window._pushToken = jeton;
       return { ok: true };
     }
@@ -5982,7 +6056,8 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
     var _payload = { token: token, updatedAt: serverTimestamp(),
                      appareil: window.magoNomAppareil(), jetons: _chargeAppareil(token) };
     if (lat != null && lng != null) { _payload.lat = lat; _payload.lng = lng; }
-    await setDoc(doc(db, "pushTokens", user.uid), _payload, { merge: true });
+    var _ecr = await _ecrirePush(user.uid, _payload);
+    if (!_ecr.ok) return { ok: false, reason: _ecr.reason };
     onMessage(messaging, function(payload) {
       var n = payload.notification || {};
       try { new Notification(n.title || "Magofeed", { body: n.body || "", icon: "icons/icon-192.png" }); } catch (e) {}
@@ -6019,8 +6094,16 @@ window.fbDisablePush = async function() {
        l'autre appareil et la position restent intacts. */
     var _vide = {};
     _vide[window.magoIdAppareil()] = deleteField();
-    await setDoc(doc(db, "pushTokens", user.uid),
-      { token: null, updatedAt: serverTimestamp(), jetons: _vide }, { merge: true });
+    var _ecr = await _ecrirePush(user.uid,
+      { token: null, updatedAt: serverTimestamp(), jetons: _vide });
+    if (!_ecr.ok) {
+      /* UN REFUS N'EST PAS UNE PANNE DE RESEAU. On ne pose PAS l'ardoise :
+         rejouer la meme ecriture au prochain demarrage echouerait de la meme
+         facon, a chaque demarrage, pour toujours — et l'ecran promettrait un
+         rattrapage qui n'arriverait jamais. */
+      try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+      return { ok: false, reason: "refus" };
+    }
     try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
     return { ok: true };
   } catch (e) {
@@ -6037,7 +6120,21 @@ window.fbDisablePush = async function() {
        personne recevait indefiniment des notifications qu'elle avait coupees,
        et l'ecran affirmait le contraire. On pose donc une ardoise locale, que
        le prochain demarrage rejoue. */
-    try { localStorage.setItem("magoPushOffAFaire", "1"); } catch (e2) {}
+    /* L'ARDOISE DIT MAINTENANT POUR QUI ET POUR QUOI.
+       Avant, elle valait « 1 » : elle ne disait ni le compte, ni l'appareil.
+       Le rejeu partait donc avec l'identite du MOMENT. Une personne qui
+       eteignait hors reseau, puis se connectait a son vrai compte depuis la
+       session anonyme (ou pretait son telephone), voyait le rejeu ecrire
+       token:null et retirer une entree dans le document d'un compte qui
+       n'avait rien demande — en CREANT au besoin ce document — rendre ok:true,
+       et effacer l'ardoise. Le compte quitte, lui, gardait le jeton vivant de
+       ce navigateur : la personne continuait de recevoir ce qu'elle avait
+       coupe, et plus aucun geste de son interrupteur n'atteignait ce
+       document-la. */
+    try {
+      localStorage.setItem("magoPushOffAFaire",
+        JSON.stringify({ uid: String(user.uid), cle: window.magoIdAppareil() }));
+    } catch (e2) {}
     console.warn("Push off:", e);
     return { ok: false, reason: String((e && e.message) || e) };
   }
@@ -6048,14 +6145,46 @@ window.fbDisablePush = async function() {
    c'est qu'une extinction n'a pas atteint le serveur : on la refait. Tant
    qu'elle echoue, l'ardoise reste et on reessaiera au demarrage suivant. */
 window.magoRejouerExtinction = async function() {
-  try {
-    if (localStorage.getItem("magoPushOffAFaire") !== "1") return { ok: true, rien: true };
-  } catch (e) { return { ok: true, rien: true }; }
+  var brut = null;
+  try { brut = localStorage.getItem("magoPushOffAFaire"); } catch (e) { return { ok: true, rien: true }; }
+  if (!brut) return { ok: true, rien: true };
   /* On ne rejoue PAS si la personne a rallume les notifications entre-temps :
      son dernier geste gagne. */
   if (window.pushWanted && window.pushWanted()) {
     try { localStorage.removeItem("magoPushOffAFaire"); } catch (e) {}
     return { ok: true, rien: true };
+  }
+  var user = auth.currentUser;
+  if (!user) return { ok: false, reason: "no-user" };   // l'ardoise reste
+  var ard = null;
+  try { ard = JSON.parse(brut); } catch (e) {}
+  if (!ard || typeof ard !== "object" || !ard.uid) {
+    /* ARDOISE D'UNE VERSION PRECEDENTE (« 1 ») : elle ne dit pas pour quel
+       compte. On ne devine pas, et surtout on n'ecrit pas token:null — ce
+       champ est partage par tous les appareils du compte. On retire
+       UNIQUEMENT l'entree de cet appareil-ci : cette entree appartient a ce
+       navigateur quel que soit le compte, donc le geste reste juste dans les
+       deux cas. Et on ne cree aucun document qui n'existait pas. */
+    try {
+      var snapA = await getDoc(doc(db, "pushTokens", user.uid));
+      if (!snapA || !snapA.exists()) {
+        try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+        return { ok: true, rien: true };
+      }
+      var videA = {};
+      videA[window.magoIdAppareil()] = deleteField();
+      var ecrA = await _ecrirePush(user.uid, { jetons: videA, updatedAt: serverTimestamp() });
+      if (!ecrA.ok) return { ok: false, reason: ecrA.reason };
+      try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+      return { ok: true, ancienneArdoise: true };
+    } catch (e) { return { ok: false, reason: String((e && e.message) || e) }; }
+  }
+  if (String(ard.uid) !== String(user.uid)) {
+    /* CE N'EST PAS LE COMPTE QUI A DEMANDE L'EXTINCTION. On ne touche a rien,
+       et on GARDE l'ardoise : le jour ou cette personne revient sur ce
+       compte-la, le rejeu part. Ecrire ici reviendrait a eteindre les
+       notifications de quelqu'un d'autre. */
+    return { ok: false, reason: "autre-compte" };
   }
   return window.fbDisablePush();
 };
@@ -6090,7 +6219,12 @@ window.fbUpdatePushRayon = async function(km) {
   try {
     var user = auth.currentUser; if (!user) return;
     var r = Math.max(1, Math.min(50, Math.round(Number(km) || 10)));
-    await setDoc(doc(db, "pushTokens", user.uid), { rayon: r, updatedAt: serverTimestamp() }, { merge: true });
+    /* PAR _ecrirePush, COMME TOUT LE RESTE. Ces trois ecritures-ci partaient a
+       nu : sur un document deja au-dela du plafond, elles etaient refusees en
+       silence (le catch ne dit rien) et la personne ne pouvait plus changer ni
+       son rayon, ni sa position, ni son choix de secours — sans jamais savoir
+       pourquoi. */
+    await _ecrirePush(user.uid, { rayon: r, updatedAt: serverTimestamp() });
   } catch (e) { /* silencieux */ }
 };
 /* LE SECOURS : accepter d'etre prevenu plus loin, quand personne n'est plus
@@ -6100,7 +6234,7 @@ window.fbUpdatePushRayon = async function(km) {
 window.fbUpdatePushSecours = async function(oui) {
   try {
     var user = auth.currentUser; if (!user) return;
-    await setDoc(doc(db, "pushTokens", user.uid), { secours: !!oui, updatedAt: serverTimestamp() }, { merge: true });
+    await _ecrirePush(user.uid, { secours: !!oui, updatedAt: serverTimestamp() });
   } catch (e) { /* silencieux */ }
 };
 window.fbUpdatePushPosition = async function(lat, lng) {
@@ -6113,7 +6247,7 @@ window.fbUpdatePushPosition = async function(lat, lng) {
        reglage n'aurait jamais de « rayon » dans son document, et le serveur
        retomberait sur sa valeur par defaut sans que personne ne le sache. */
     var _r = Math.max(1, Math.min(50, Math.round(Number(window.magoHuntRadius) || 10)));
-    await setDoc(doc(db, "pushTokens", user.uid), { lat: lat, lng: lng, rayon: _r, updatedAt: serverTimestamp() }, { merge: true });
+    await _ecrirePush(user.uid, { lat: lat, lng: lng, rayon: _r, updatedAt: serverTimestamp() });
   } catch (e) { /* silencieux */ }
 };
 /* Réécrit la position de TES chasses actives dès que le GPS répond. Sans ça,
@@ -29735,6 +29869,7 @@ function togglePush(){
     if(!window.fbDisablePush){toast("Notifications désactivées");return;}
     Promise.resolve(window.fbDisablePush()).then(function(r){
       if(r&&r.ok){toast("Notifications désactivées");}
+      else if(r&&r.reason==="refus"){toast("Coupées sur ce téléphone, mais le serveur a refusé de l'enregistrer. Des notifications peuvent encore arriver, et réessayer n'y changera rien : envoie-moi une capture de cet écran, c'est à moi de le réparer.");}
       else{toast("Coupées sur ce téléphone, mais le serveur n'a pas pu être prévenu (réseau). Des notifications peuvent encore arriver ; on réessaiera au prochain démarrage.");}
       refreshNotifState();
     });
@@ -29761,6 +29896,7 @@ function togglePush(){
       setPushWanted(false);
       if(r&&r.reason==="denied")toast("Permission refusée par le téléphone");
       else if(r&&r.reason==="unsupported")toast("Sur iPhone : ajoute d'abord l'app à l'écran d'accueil");
+      else if(r&&r.reason==="refus")toast("Le serveur a refusé d'enregistrer ce téléphone. Ce n'est pas ton téléphone, et réessayer n'y changera rien : envoie-moi une capture de cet écran.");
       else toast("Réessaie dans un instant");
       playSound("err");
     }

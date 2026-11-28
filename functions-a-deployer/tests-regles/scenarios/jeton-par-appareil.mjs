@@ -75,49 +75,90 @@ function sourceDe(depart, fin) {
   if (f === -1) throw new Error("fin introuvable apres : " + depart);
   return HTML.slice(d, f + fin.length);
 }
-const SRC_CHARGE = sourceDe("function _chargeAppareil(jeton) {", "\n}");
+/* ══ ET MAINTENANT L'ECRITURE ELLE-MEME, PLUS SEULEMENT LA CHARGE ═════════
+   CE QUE CE FICHIER NE VOYAIT TOUJOURS PAS. Il extrayait _chargeAppareil du
+   fichier livre, mais il REECRIVAIT fbEnablePush : la charge etait la vraie,
+   l'ecriture etait une copie. La relecture adverse du 28/11 a pose, dans
+   index.html, « delete _payload.jetons » suivi d'un « merge: false » juste
+   avant l'ecriture — la panne d'avant le correctif, plus l'effacement de la
+   carte des autres appareils, du rayon de zone et du choix du secours. Les
+   quatre chaines attendues etant intactes, ce scenario affichait 19/19, avec
+   « LE JETON DE L'IPHONE A SURVECU » en vert.
+
+   Les trois fonctions qui ECRIVENT sont donc extraites du index.html livre et
+   executees ici, contre l'emulateur et les vraies regles. _libererDesPlaces et
+   _ecrirePush n'ont besoin que de Firestore : elles tournent telles quelles.
+   fbEnablePush, elle, exige un vrai jeton FCM, un service worker et
+   Capacitor ; on en extrait donc la TRANCHE qui construit la charge et
+   appelle _ecrirePush — c'est-a-dire tout ce qui touche a la base. */
+const outilsDe = (db) => new Function(
+  "db", "doc", "getDoc", "setDoc", "serverTimestamp", "deleteField", "window",
+  sourceDe("function _chargeAppareil(jeton) {", "\n}") + "\n"
+  + sourceDe("var MAGO_MAX_APPAREILS = 12;", "\n}") + "\n"
+  + sourceDe("async function _ecrirePush(uid, charge) {", "\n}") + "\n"
+  + "; return { _chargeAppareil, _libererDesPlaces, _ecrirePush, MAGO_MAX_APPAREILS };"
+)(db, doc, getDoc, setDoc, serverTimestamp, deleteField,
+  { magoIdAppareil: () => _idCourant, magoNomAppareil: () => _nomCourant });
+
 let _idCourant = "tel1", _nomCourant = "iPhone \u00b7 Safari";
-const _chargeAppareil = new Function("serverTimestamp", "window", SRC_CHARGE + "; return _chargeAppareil;")(
-  serverTimestamp,
-  { magoIdAppareil: () => _idCourant, magoNomAppareil: () => _nomCourant }
-);
 
-/* ══ LE GARDE-FOU DE DIVERGENCE ═══════════════════════════════════════════
-   fbEnablePush ne peut pas s'executer ici : elle demande un vrai jeton FCM, un
-   service worker, Capacitor. On verifie donc, mot pour mot, que les charges
-   ecrites par le fichier livre sont bien celles que ce scenario rejoue. Le
-   jour ou l'une bouge sans l'autre, c'est ici que ca casse, pas en production. */
-const CHARGES_ATTENDUES = [
-  /* chemin web */
-  'var _payload = { token: token, updatedAt: serverTimestamp(),\n                     appareil: window.magoNomAppareil(), jetons: _chargeAppareil(token) };',
-  /* chemin natif (Capacitor) */
-  'var chargeN = { token: jeton, updatedAt: serverTimestamp(), natif: true,\n                      appareil: window.magoNomAppareil(), jetons: _chargeAppareil(jeton) };',
-  /* extinction d'un seul appareil : on RETIRE l'entree au lieu de la vider */
-  "_vide[window.magoIdAppareil()] = deleteField();",
-  "{ token: null, updatedAt: serverTimestamp(), jetons: _vide }, { merge: true });"
-];
-await doit("les charges rejouees ici sont encore celles du index.html livre", async () => {
-  const manquantes = CHARGES_ATTENDUES.filter((c) => !HTML.includes(c));
-  if (manquantes.length) {
-    throw new Error("index.html n'ecrit plus ceci : " + manquantes.map((c) => c.slice(0, 60)).join(" | ")
-      + " — mets ce scenario a jour AVANT de deployer");
-  }
-});
+/* Les trois tranches de index.html qui ecrivent dans pushTokens, executees. */
+const TRANCHE_WEB = sourceDe("    var _payload = { token: token,", "if (!_ecr.ok) return { ok: false, reason: _ecr.reason };");
+const TRANCHE_NATIVE = sourceDe("      var chargeN = { token: jeton,", "if (!ecrN.ok) return { ok: false, reason: ecrN.reason };");
+const TRANCHE_OFF = sourceDe("    var _vide = {};", "{ token: null, updatedAt: serverTimestamp(), jetons: _vide });");
 
-/* Les trois ecritures, telles que l'app les fait, avec la vraie construction
-   de charge au milieu. */
+function executer(tranche, args) {
+  const noms = Object.keys(args);
+  return new Function(...noms, "return (async () => {" + tranche + "\n; return _ecr || ecrN; })();")
+    (...noms.map((k) => args[k]));
+}
 async function fbEnablePush(db, uid, jeton, id, nom, lat, lng) {
   _idCourant = id; _nomCourant = nom;
-  const charge = { token: jeton, updatedAt: serverTimestamp(), appareil: nom, jetons: _chargeAppareil(jeton) };
-  if (lat != null && lng != null) { charge.lat = lat; charge.lng = lng; }
-  return setDoc(doc(db, "pushTokens", uid), charge, { merge: true });
+  const o = outilsDe(db);
+  const r = await executer(TRANCHE_WEB, {
+    serverTimestamp, window: { magoNomAppareil: () => nom, magoIdAppareil: () => id },
+    _chargeAppareil: o._chargeAppareil, _ecrirePush: o._ecrirePush,
+    token: jeton, lat: lat == null ? null : lat, lng: lng == null ? null : lng, user: { uid }
+  });
+  if (!r || !r.ok) throw new Error("ecriture refusee : " + JSON.stringify(r));
+  return r;
+}
+async function fbEnablePushNatif(db, uid, jeton, id, nom) {
+  _idCourant = id; _nomCourant = nom;
+  const o = outilsDe(db);
+  const r = await executer(TRANCHE_NATIVE, {
+    serverTimestamp, window: { magoNomAppareil: () => nom, magoIdAppareil: () => id },
+    _chargeAppareil: o._chargeAppareil, _ecrirePush: o._ecrirePush,
+    jeton: jeton, lat: null, lng: null, userN: { uid }
+  });
+  if (!r || !r.ok) throw new Error("ecriture refusee : " + JSON.stringify(r));
+  return r;
 }
 async function fbDisablePush(db, uid, id) {
-  const vide = {};
-  vide[id] = deleteField();
-  return setDoc(doc(db, "pushTokens", uid),
-    { token: null, updatedAt: serverTimestamp(), jetons: vide }, { merge: true });
+  _idCourant = id;
+  const o = outilsDe(db);
+  const r = await executer(TRANCHE_OFF, {
+    serverTimestamp, deleteField, window: { magoIdAppareil: () => id },
+    _ecrirePush: o._ecrirePush, user: { uid }
+  });
+  if (!r || !r.ok) throw new Error("extinction refusee : " + JSON.stringify(r));
+  return r;
 }
+
+/* ══ ET PLUS AUCUNE ECRITURE DE pushTokens N'ECHAPPE A CE CHEMIN ═══════════
+   Les tranches ci-dessus ne valent que si elles sont les SEULES a ecrire. Ce
+   controle compte les ecritures brutes de pushTokens dans index.html : les
+   trois attendues sont a l'interieur de _libererDesPlaces et _ecrirePush. Une
+   quatrieme voudrait dire qu'un chemin ecrit sans passer par le garde-fou du
+   plafond — et ce chemin-la ne serait eprouve par rien. */
+await doit("aucune ecriture de pushTokens n'echappe a _ecrirePush", async () => {
+  const brutes = (HTML.match(/setDoc\(doc\(db, "pushTokens"/g) || []).length;
+  if (brutes !== 3) {
+    throw new Error(brutes + " ecritures brutes de pushTokens dans index.html au lieu de 3 "
+      + "(les deux de _ecrirePush et celle de _libererDesPlaces) — une autre ecriture "
+      + "contourne le garde-fou du plafond, et ce scenario ne l'eprouve pas");
+  }
+});
 
 /* LES JETONS DE CE SCENARIO ONT LA LONGUEUR DES VRAIS. jetonsDuDoc ecarte
    depuis le 28/11 ce qui ne peut pas etre un jeton FCM (moins de 20
@@ -224,21 +265,38 @@ await doitEchouer("Bob efface l'appareil d'Alice pour la rendre muette", async (
    faire faire au serveur un appel FCM par entree. Les regles plafonnent
    maintenant a douze, et le serveur plafonne aussi a la lecture.
    Le detail du plafond vit dans scenarios/plafond-appareils.mjs. */
-await doit("douze appareils tiennent, le treizieme est refuse", async () => {
-  const DOU = "douzeappareils";
-  const db = env.authenticatedContext(DOU).firestore();
+const DOU = "douzeappareils";
+const dbDou = env.authenticatedContext(DOU).firestore();
+await doit("douze appareils tiennent, et le serveur les lit tous les douze", async () => {
   for (let i = 0; i < 12; i++) {
-    await fbEnablePush(db, DOU, J("n" + i), "app" + String(i).padStart(2, "0"), "Appareil \u00b7 Navigateur", 50.85, 4.35);
+    await fbEnablePush(dbDou, DOU, J("n" + i), "app" + String(i).padStart(2, "0"), "Appareil \u00b7 Navigateur", 50.85, 4.35);
   }
-  const d = (await getDoc(doc(db, "pushTokens", DOU))).data() || {};
+  const d = (await getDoc(doc(dbDou, "pushTokens", DOU))).data() || {};
   const n = jetonsDuDoc(d).length;
   note("Douze ouvertures sur douze navigateurs : " + n + " appareil(s) lu(s) par le serveur, "
      + "soit environ " + Math.round(JSON.stringify(d).length / 1024) + " ko. Une personne reelle en a deux ou trois.");
   if (n !== 12) throw new Error("le serveur en lit " + n + " au lieu de douze");
-  let refuse = false;
-  try { await fbEnablePush(db, DOU, J("n99"), "app99", "Un de trop", 50.85, 4.35); }
-  catch (e) { refuse = true; }
-  if (!refuse) throw new Error("le treizieme appareil est passe : le plafond ne tient pas");
+});
+/* ══ LE TREIZIEME APPAREIL : REFUSE, PUIS ENREGISTRE QUAND MEME ════════════
+   CET ACTE DISAIT « le treizieme est refuse », ET C'ETAIT LE DEFAUT. Une regle
+   qui refuse net enferme la personne : son interrupteur repondait « Reessaie
+   dans un instant », pour toujours, sur un telephone qui n'avait rien fait de
+   mal. La regle refuse toujours l'ecriture telle quelle ; mais le client
+   libere alors la place la plus ANCIENNE et reessaie une fois. Le plafond
+   tient — douze entrees, jamais treize — et personne n'est enferme. */
+await doit("le treizieme appareil DEPLACE le plus ancien au lieu d'etre refuse", async () => {
+  await fbEnablePush(dbDou, DOU, J("n99"), "app99", "Un de plus", 50.85, 4.35);
+  const d = (await getDoc(doc(dbDou, "pushTokens", DOU))).data() || {};
+  const cles = Object.keys(d.jetons || {}).sort();
+  note("apres le treizieme : " + cles.length + " entrees, de " + cles[0] + " a " + cles[cles.length - 1]);
+  if (cles.length !== 12) throw new Error(cles.length + " entrees : le plafond ne tient plus");
+  if (cles.indexOf("app99") === -1) throw new Error("le nouvel appareil n'a pas ete enregistre");
+  if (cles.indexOf("app00") !== -1) throw new Error("la place liberee n'est pas la plus ancienne");
+});
+await doit("… et le serveur ne lit toujours que douze appareils", async () => {
+  const d = (await getDoc(doc(dbDou, "pushTokens", DOU))).data() || {};
+  const n = jetonsDuDoc(d).length;
+  if (n !== 12) throw new Error("le serveur en lit " + n);
 });
 /* CE QU'AUCUN ELAGAGE NE FAIT, ET IL FAUT LE DIRE ICI. La note de cet acte
    affirmait jusqu'au 28/11 que « le serveur retire l'entree morte au premier

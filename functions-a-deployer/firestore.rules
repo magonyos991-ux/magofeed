@@ -311,7 +311,7 @@ service cloud.firestore {
        echouer toute ecriture de ces personnes et les priverait de
        notifications sans aucun moyen de s'en sortir. On valide donc les champs
        qu'on connait, et on laisse passer les inconnus. */
-    function pushValide(d) {
+    function pushFormeOk(d) {
       return (!('token' in d) || d.token == null
               || (d.token is string && d.token.size() <= 4096))
         && (!('appareil' in d) || (d.appareil is string && d.appareil.size() <= 48))
@@ -320,11 +320,39 @@ service cloud.firestore {
         && (!('rayon' in d) || (d.rayon is number && d.rayon >= 1 && d.rayon <= 50))
         && (!('lat' in d) || (d.lat is number && d.lat >= -90 && d.lat <= 90))
         && (!('lng' in d) || (d.lng is number && d.lng >= -180 && d.lng <= 180))
-        && (!('jetons' in d) || (d.jetons is map && d.jetons.keys().size() <= 12));
+        && (!('jetons' in d) || d.jetons is map);
     }
+    function nbJetons(d) {
+      return ('jetons' in d) && d.jetons is map ? d.jetons.keys().size() : 0;
+    }
+    function pushValide(d) { return pushFormeOk(d) && nbJetons(d) <= 12; }
+    /* ══ LE PLAFOND NE DOIT JAMAIS ENFERMER PERSONNE ═══════════════════════
+       PREMIERE VERSION DE CETTE REGLE, ET CE QU'ELLE FAISAIT. Elle exigeait
+       simplement « au plus douze entrees » sur le document RESULTANT. Or le
+       client en ligne ecrivait la carte « jetons » depuis plusieurs jours sans
+       aucun plafond, et l'ancien identifiant d'appareil etait tire au hasard a
+       chaque chargement quand le navigateur refusait le stockage — quatre
+       ouvertures posaient quatre entrees. Une personne arrivee a treize
+       entrees avait donc un document parfaitement legal le jour d'avant, et
+       plus AUCUNE ecriture possible le jour d'apres : ni allumer, ni ETEINDRE
+       ses notifications, ni corriger sa position, ni changer son rayon de
+       zone. L'interrupteur affichait « Reessaie dans un instant », pour
+       toujours, et rien — aucun ecran, aucun journal, aucune trace — n'aurait
+       dit a qui que ce soit que cette personne existait.
+
+       LE REMEDE : une ecriture qui RETRECIT la carte passe toujours, meme en
+       restant au-dessus de douze. Un document trop gros peut donc toujours
+       redescendre, et l'extinction ne peut jamais etre refusee. Toutes les
+       autres verifications de forme, elles, s'appliquent dans les deux cas :
+       retrecir la carte ne donne pas le droit d'ecrire un jeton de dix mega-
+       octets. Le client, de son cote, libere les places les plus anciennes et
+       reessaie une fois (voir fbEnablePush dans index.html). */
     match /pushTokens/{uid} {
       allow read, delete: if isSelf(uid);
-      allow create, update: if isSelf(uid) && pushValide(request.resource.data);
+      allow create: if isSelf(uid) && pushValide(request.resource.data);
+      allow update: if isSelf(uid) && pushFormeOk(request.resource.data)
+        && (nbJetons(request.resource.data) <= 12
+            || nbJetons(request.resource.data) < nbJetons(resource.data));
     }
 
     // ── Notifications in-app : le destinataire lit les siennes et peut les

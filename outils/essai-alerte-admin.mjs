@@ -69,7 +69,23 @@ const faux = {
   "firestore.js": `module.exports={
     getFirestore:()=>globalThis.__LAB.db,
     FieldValue:{serverTimestamp:()=>"T",delete:()=>"__EFFACE__"}};`,
-  "messaging.js": `module.exports={getMessaging:()=>({send:(m)=>globalThis.__LAB.envoyer(m)})};`,
+  /* sendEach, PAS send. envoyerPush envoyait elle-meme, message par message,
+     et decidait d'oublier un jeton sans savoir si le reste du lot etait passe :
+     une panne de droits de NOTRE cote effacait donc les appareils du
+     fondateur. Elle passe maintenant par envoyerLot, qui n'elague que si au
+     moins un envoi du MEME lot a ete accepte. La doublure garde les memes
+     fixtures « envoyer(m) » : elle traduit juste un jet en echec de message. */
+  "messaging.js": `module.exports={getMessaging:()=>({
+    sendEach: async (ms) => {
+      const rs = [];
+      for (const m of ms) {
+        try { await globalThis.__LAB.envoyer(m); rs.push({ success: true }); }
+        catch (e) { rs.push({ success: false, error: e }); }
+      }
+      return { responses: rs,
+        successCount: rs.filter((r)=>r.success).length,
+        failureCount: rs.filter((r)=>!r.success).length };
+    }})};`,
   "auth.js": `module.exports={getAuth:()=>({getUser:(u)=>globalThis.__LAB.user(u)})};`
 };
 for (const [n, c] of Object.entries(faux)) await writeFile(join(LAB, "node_modules", "firebase-admin", n), c);
@@ -165,9 +181,17 @@ function neuf() { delete req.cache[req.resolve(join(LAB, "outils-admin.js"))]; r
      les notifications « pres de toi » muettes pour une raison sans rapport. */
   ok("jeton mort : le document pushTokens SURVIT", lab.efface.length === 0,
      lab.efface.length ? "position et rayon de zone perdus avec lui" : "");
-  ok("jeton mort : seul le champ du jeton est retire",
-     lab.maj.length === 1 && lab.maj[0].id === "ilias" && lab.maj[0].u.token === "__EFFACE__",
-     JSON.stringify(lab.maj));
+  /* ET RIEN N'EST ELAGUE ICI, VOLONTAIREMENT. Un seul appareil, un seul envoi,
+     refuse : aucun envoi du lot n'a abouti. Vu d'ici, c'est indiscernable
+     d'une panne de NOTRE cote — API de messagerie desactivee, droits du compte
+     de service, mauvais projet — et c'est ainsi qu'un deploiement mal
+     configure pouvait effacer les appareils des 169 comptes en une diffusion.
+     On ne touche donc a rien. Le cout : une entree morte qui reste. La
+     prochaine ouverture de l'app la remplace (meme cle d'appareil), et l'acte
+     G ci-dessous montre qu'un jeton mort A COTE d'un jeton vivant est bien
+     retire, parce que la, le succes du voisin prouve que c'est le jeton. */
+  ok("jeton mort SEUL : rien n'est elague (lot entierement refuse)",
+     lab.maj.length === 0, JSON.stringify(lab.maj));
 }
 
 /* F. DEUX APPAREILS, DEUX ENVOIS. LE COEUR DE LA PANNE DU 28 NOVEMBRE.

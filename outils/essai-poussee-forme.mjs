@@ -121,11 +121,27 @@ function lancer(charge, { jsonCasse = false } = {}) {
   ok("le tag du serveur est transmis a showNotification",
      vues[0] && vues[0].tag === "conv-42",
      vues[0] ? "tag recu : " + JSON.stringify(vues[0].tag) : "aucune notification");
+  /* ET IL FAUT « renotify » AVEC. Le tag seul rendait le deuxieme message
+     d une conversation MUET : la Notifications API remplace la notification,
+     mais ne refait sonner le telephone que si renotify est pose. Mesure faite
+     avec le vrai gestionnaire : deux messages de la meme conversation, le
+     second remplacait le premier sans aucun son ni banniere. C est le cas
+     normal d une conversation, pas un cas limite. */
+  ok("le tag vient avec renotify : le 2e message d une conversation realerte",
+     vues[0] && vues[0].renotify === true,
+     vues[0] ? "renotify = " + JSON.stringify(vues[0].renotify) : "");
+  const deux = lancer({ notification: { title: "Lea", body: "Tu es ou ?", tag: "c42" }, data: {} })
+    .concat(lancer({ notification: { title: "Lea", body: "J ai trouve !", tag: "c42" }, data: {} }));
+  ok("deux messages d une meme conversation : meme tag, et les deux realertent",
+     deux.length === 2 && deux[0].tag === deux[1].tag && deux[1].renotify === true,
+     deux.map((d) => d.tag + "/" + d.renotify).join(" "));
   /* ET SANS TAG, ON N EN INVENTE PAS : deux alertes differentes ne doivent pas
-     se remplacer l une l autre. */
+     se remplacer l une l autre — et sans tag, renotify n a aucun sens. */
   const sansTag = lancer({ notification: { title: "Chasse pres de toi", body: "x" }, data: {} });
   ok("sans tag, aucun tag n est invente", sansTag[0] && sansTag[0].tag === undefined,
      sansTag[0] ? JSON.stringify(sansTag[0].tag) : "");
+  ok("sans tag, pas de renotify non plus", sansTag[0] && sansTag[0].renotify === undefined,
+     sansTag[0] ? JSON.stringify(sansTag[0].renotify) : "");
 }
 
 /* ── 2. L ANCIEN ENVOI ADMIN, TEL QUE FCM LE LIVRAIT VRAIMENT ────────────── */
@@ -221,9 +237,11 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
   const de = oa.indexOf("async function envoyerPush(");
   const be = oa.slice(de, oa.indexOf("function message("));
   ok("envoyerPush envoie a TOUS les appareils, pas au dernier ouvert",
-     /for\s*\(const j of liste\)/.test(be), "");
-  ok("envoyerPush n efface que le jeton mort, pas le document",
-     /jetonMort\(e\)\s*\)\s*await oublierJeton/.test(be) && !/\.delete\(\)/.test(be), "");
+     /liste\.map\(/.test(be) && /token: j\.token/.test(be), "");
+  ok("envoyerPush passe par envoyerLot, qui refuse d elaguer sans lot sain",
+     /await envoyerLot\(/.test(be) && !/getMessaging\(\)/.test(be)
+     && !/\.delete\(\)/.test(be),
+     "elle envoyait elle-meme et oubliait un jeton sans savoir si le lot etait passe");
 
   /* AUCUN FICHIER NE DOIT PLUS SUPPRIMER LE DOCUMENT ENTIER. Il porte aussi la
      position, le rayon de zone et le choix du secours : un seul appareil

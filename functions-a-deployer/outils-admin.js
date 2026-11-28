@@ -163,45 +163,58 @@ async function jetonsDe(uid) {
   } catch (e) { console.warn("jetonsDe:", e && e.message); return []; }
 }
 
-/* Un jeton mort, et UNIQUEMENT lui. Voir le bloc ci-dessus. */
-async function oublierJeton(uid, cle) {
-  try {
-    await db.collection("pushTokens").doc(String(uid)).update({ [cle]: FieldValue.delete() });
-  } catch (e) { console.warn("oublierJeton:", e && e.message); }
-}
+/* oublierJeton A ETE RETIREE. Elle effacait une entree sans savoir si le reste
+   du lot etait passe, et elle etait exportee : n'importe quel fichier pouvait
+   elaguer sans le garde-fou du lot sain. Il n'existe plus qu'UN seul endroit
+   qui retire une entree, dans envoyerLot, apres avoir verifie qu'au moins un
+   envoi du meme lot a ete accepte. */
 
 /* ══ QUAND FAUT-IL OUBLIER UN JETON ? ═════════════════════════════════════
    Il n'y avait que DEUX codes ici, et c'etait trop peu : une entree que
    Google refuse pour une autre raison n'etait JAMAIS elaguee, donc retentee a
-   chaque notification, pour toujours. Quelqu'un qui avait pose de faux jetons
-   dans son document les faisait donc retenter indefiniment.
+   chaque notification, pour toujours.
 
-   MAIS ELARGIR SANS REFLECHIR EST PIRE QUE NE RIEN FAIRE. « invalid-argument »
-   veut dire soit « ce jeton est du charabia », soit « ce MESSAGE est
-   malforme ». Dans le second cas, il revient pour TOUS les destinataires : un
-   elagage aveugle effacerait les appareils de tout le monde d'un coup, et ces
-   personnes ne recevraient plus jamais rien. On ne peut pas revenir
-   d'une erreur comme celle-la.
+   PUIS LA LISTE A ETE ELARGIE, ET C'ETAIT PIRE. « mismatched-credential » y
+   avait ete range parmi les codes CERTAINS, avec en commentaire « jeton d'un
+   AUTRE projet Firebase ». C'est une des deux causes seulement. Le SDK
+   firebase-admin traduit le statut PERMISSION_DENIED en
+   « messaging/mismatched-credential » — et PERMISSION_DENIED est ce que Google
+   repond quand c'est NOTRE cote qui n'a pas le droit d'envoyer : API de
+   messagerie desactivee sur le projet, compte de service sans le role
+   necessaire, deploiement sur le mauvais projet. Dans ce cas-la, TOUS les
+   envois echouent avec ce code, et une liste « certaine » effacait les
+   appareils des 169 comptes en une seule diffusion. Mesure faite en rejouant
+   la table de correspondance du SDK : un refus de droits donne bien ce code.
+   Le meme raisonnement vaut pour NOT_FOUND, que le SDK traduit en
+   « registration-token-not-registered » : un identifiant de projet errone
+   ferait repondre NOT_FOUND a CHAQUE envoi.
 
-   D'ou le deuxieme argument, « lotSain » : vrai quand au moins un envoi du
-   meme lot a ete ACCEPTE. Si le message est passe pour quelqu'un, le message
-   n'est pas le probleme — le jeton l'est. Les envois a une seule personne
-   (envoyerPush) n'ont pas cette information : ils restent donc sur les codes
-   certains, et c'est tres bien ainsi. */
-const CODES_CERTAINS = [
+   D'OU LA SEULE REGLE QU'ON GARDE, ET ELLE NE DEPEND PLUS DU CODE : on
+   n'elague que si au moins un envoi du MEME lot a ete ACCEPTE (« lotSain »).
+   Un seul succes prouve que nos identifiants sont bons, que l'API est
+   activee, que le projet est le bon et que le message est bien forme — donc
+   que le refus vient du jeton. Si rien n'est passe, la documentation du SDK
+   dit elle-meme qu'un lot entierement en echec signale un echec TOTAL : on ne
+   touche a rien.
+
+   CE QUE CETTE PRUDENCE COUTE, dit franchement : une personne dont le seul
+   appareil est mort garde son entree morte. Elle ne recoit rien de toute
+   facon, et sa prochaine ouverture de l'app REMPLACE cette entree (meme cle
+   d'appareil). Le cout est donc une place sur douze, pas un silence. Le cout
+   de l'inverse etait l'extinction de tout le monde d'un coup, sans retour. */
+const CODES_JETON_MORT = [
   "messaging/registration-token-not-registered",  // l'abonnement n'existe plus
   "messaging/invalid-registration-token",         // ce n'est pas un jeton
   "messaging/invalid-recipient",
-  "messaging/mismatched-credential"               // jeton d'un AUTRE projet Firebase
-];
-const CODES_SI_LOT_SAIN = [
-  "messaging/invalid-argument"                    // le jeton, ou le message : voir ci-dessus
+  "messaging/mismatched-credential",              // jeton d'un autre projet, OU refus de droits
+  "messaging/invalid-argument"                    // le jeton, ou le message
 ];
 function jetonMort(e, lotSain) {
+  /* PREMIER VERROU : sans lot sain, aucun code ne vaut elagage. Il est ici
+     parce que c'est ici que tout appelant demande l'avis. */
+  if (lotSain !== true) return false;
   if (!e) return false;
-  const c = String(e.code || "");
-  if (CODES_CERTAINS.indexOf(c) !== -1) return true;
-  return lotSain === true && CODES_SI_LOT_SAIN.indexOf(c) !== -1;
+  return CODES_JETON_MORT.indexOf(String(e.code || "")) !== -1;
 }
 
 /* ══ LA DEUXIEME PORTE DE SORTIE : L'ENVOI EN MASSE ═══════════════════════
@@ -248,14 +261,24 @@ async function envoyerLot(envois) {
       continue;
     }
     const reponses = (rep && rep.responses) || [];
-    const lotSain = reponses.some(function (r) { return r && r.success; });
+    /* UNE REPONSE PAR MESSAGE, SINON ON NE COMPREND PAS CE QU'ON LIT. Si le
+       compte ne tombe pas, la reponse n'est pas celle qu'on croit : on compte
+       tout en refus et on n'elague rien. */
+    const formeOk = reponses.length === tranche.length;
+    const lotSain = formeOk && reponses.some(function (r) { return r && r.success; });
     for (let k = 0; k < tranche.length; k++) {
-      const r = reponses[k];
+      const r = formeOk ? reponses[k] : null;
       if (r && r.success) { acceptes++; continue; }
       refuses++;
       const err = r && r.error;
-      const c = String((err && err.code) || (err && err.message) || "inconnu").slice(0, 80);
+      const c = formeOk
+        ? String((err && err.code) || (err && err.message) || "inconnu").slice(0, 80)
+        : "reponse de Google illisible";
       codes.set(c, (codes.get(c) || 0) + 1);
+      /* SECOND VERROU, le meme que dans jetonMort, ecrit deux fois expres :
+         celui-ci protege meme si quelqu'un desserre l'autre un jour. Toute la
+         tranche en echec = panne de notre cote, on n'elague RIEN. */
+      if (!lotSain) continue;
       if (jetonMort(err, lotSain) && tranche[k].uid && tranche[k].cle) {
         morts.push({ uid: String(tranche[k].uid), cle: tranche[k].cle });
       }
@@ -301,19 +324,19 @@ async function envoyerLot(envois) {
 async function envoyerPush(uid, msg) {
   if (!uid) return { appareils: 0, parties: 0, echecs: [] };
   const liste = await jetonsDe(uid);
-  let parties = 0;
-  const echecs = [];
-  for (const j of liste) {
-    try {
-      await getMessaging().send(Object.assign({}, msg, { token: j.token }));
-      parties++;
-    } catch (e) {
-      echecs.push(String((e && e.code) || (e && e.message) || e).slice(0, 80));
-      if (jetonMort(e)) await oublierJeton(uid, j.cle);
-      else console.warn("push:", e && e.message);
-    }
-  }
-  return { appareils: liste.length, parties: parties, echecs: echecs };
+  /* ENVOI PAR LE MEME CHEMIN QUE LA DIFFUSION DE ZONE, ET CE N'EST PAS UN
+     DETAIL. Cette fonction envoyait elle-meme, appareil par appareil, et
+     decidait elle-meme d'oublier un jeton sans savoir si le reste du lot
+     etait passe. Elle effacait donc les appareils d'une personne sur une
+     panne de droits de NOTRE cote, exactement comme la diffusion de zone le
+     faisait. En passant par envoyerLot, les appareils d'une meme personne
+     forment un lot : si l'un recoit, les autres refus sont bien des jetons
+     morts ; si aucun ne recoit, on ne touche a rien. Et il ne reste qu'UNE
+     fonction dans tout le depot qui parle a Google. */
+  const r = await envoyerLot(liste.map(function (j) {
+    return { uid: String(uid), cle: j.cle, msg: Object.assign({}, msg, { token: j.token }) };
+  }));
+  return { appareils: liste.length, parties: r.acceptes, echecs: r.codes };
 }
 
 /* La forme commune d'une notification Magofeed. Un seul endroit a modifier le
@@ -510,4 +533,4 @@ module.exports = { sendToAdmins, pushToUser, prevenir,
                       appareils, et qu'un jeton mort n'emporte pas sa position
                       ni son rayon de zone. jetonsDuDoc sert aux envois en lot,
                       qui lisent la collection entiere en une fois. */
-                   envoyerPush, envoyerLot, jetonsDe, jetonsDuDoc, message, jetonMort, oublierJeton, APP_URL };
+                   envoyerPush, envoyerLot, jetonsDe, jetonsDuDoc, message, jetonMort, APP_URL };

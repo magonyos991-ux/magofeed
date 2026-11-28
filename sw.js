@@ -408,7 +408,17 @@ self.addEventListener("push", function(event) {
     badge: "icons/icon-192.png",
     data: { url: destinationDuTap(data, n) }
   };
-  if (n.tag) options.tag = String(n.tag);
+  /* LE TAG REMPLACE, ET « renotify » REALERTE.
+     AVEC LE TAG SEUL, LE DEUXIEME MESSAGE D'UNE CONVERSATION ETAIT MUET. La
+     Notifications API remplace bien la notification de meme tag, mais elle ne
+     refait sonner le telephone QUE si renotify vaut true. Sans lui : Lea ecrit
+     « Tu es ou ? », le telephone sonne ; Lea ecrit « J'ai trouve la
+     Fritz-Kola ! », et plus rien — pas de son, pas de vibration, pas de
+     banniere. Le second message n'existait pas pour la personne jusqu'a ce
+     qu'elle rouvre l'app d'elle-meme. C'est le cas NORMAL d'une conversation :
+     tous les messages apres le premier, tant que le premier n'est pas balaye.
+     Un mot repare ca ; l'ecrasement reste voulu, l'alerte revient. */
+  if (n.tag) { options.tag = String(n.tag); options.renotify = true; }
   event.waitUntil(self.registration.showNotification(titre, options));
 });
 
