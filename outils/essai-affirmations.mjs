@@ -249,12 +249,26 @@ zero.forEach(z=>{
 
 /* Controle de source pour les gestes qu'on ne peut pas declencher ici. */
 import { readFile as _lire } from "node:fs/promises";
+import { sansCommentairesHtml, nettoyageFiable, REPERES_NOTIFS } from "./sans-commentaires.mjs";
 /* On retire les commentaires AVANT de chercher : ce fichier en contient des
    milliers, et plusieurs CITENT les phrases fautives pour expliquer pourquoi
    elles ont ete retirees. Chercher dedans ferait echouer le controle sur sa
    propre explication. */
-const srcBrut=await _lire("/home/user/magofeed/index.html","utf8");
-const src=srcBrut.replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,"");
+const srcBrut=await _lire(R+"/index.html","utf8");
+/* LE MEME NETTOYAGE QU'AILLEURS, ET LA MEME VERIFICATION. Un simple replace
+   de slash-etoile voyait un debut de commentaire dans accept="image/*"
+   (index.html:808) et avalait 859 lignes d'un coup, 33 % du fichier en tout.
+   Les controles ci-dessous sont des controles d'ABSENCE : moins le texte
+   contient de code, plus ils passent. Mesure du 28/11 : les phrases interdites
+   remises dans le panneau des notifications, et ce fichier n'a rien vu. */
+const src=sansCommentairesHtml(srcBrut);
+{
+  const _e=nettoyageFiable(srcBrut,src,REPERES_NOTIFS);
+  if(_e.perdus.length){
+    console.log("  ECHEC  le nettoyage des commentaires a mange l'ecran : "+_e.perdus.join(", "));
+    process.exitCode=1;
+  }
+}
 const interdits=[
   ["photo de decouverte","Photo envoy"],
   ["format ajoute","Format ajout"],
