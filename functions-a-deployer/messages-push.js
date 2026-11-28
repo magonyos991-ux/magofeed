@@ -39,10 +39,24 @@ const { envoyerPush, message } = require("./outils-admin");
    retombaient toutes sur « msg-x », donc la deuxieme effacait la premiere sur
    le telephone. Deux personnes vous demandent en ami, vous n'en voyez qu'une —
    en silence. On prend la premiere identite disponible, quelle que soit la
-   sorte de notification. */
+   sorte de notification.
+
+   LA SORTE FAIT PARTIE DU TAG, et c'est nouveau. Le tag valait l'identifiant
+   nu : rien ne garantissait qu'un identifiant de conversation ne puisse pas
+   etre egal a un identifiant de demande d'ami, et dans ce cas l'un effacait
+   l'autre. « conv- » et « ami- » rendent la question sans objet.
+
+   ET PLUS DE TAG PAR DEFAUT. Il retombait sur « magofeed » : toute
+   notification sans cid ni pid aurait donc efface la precedente, quelle que
+   soit sa nature. Aucun appelant n'est dans ce cas aujourd'hui — les deux en
+   fournissent un — mais le jour ou un troisieme arrive, il vaut mieux qu'il
+   empile que qu'il efface. Sans tag, la notification s'ajoute. */
 async function pushToUser(uid, title, body, data, link) {
-  await envoyerPush(uid, message(title, body, data, link,
-    String((data && (data.cid || data.pid)) || "magofeed")));
+  const d = data || {};
+  const tag = d.cid ? "conv-" + String(d.cid)
+            : d.pid ? "ami-" + String(d.pid)
+            : null;
+  await envoyerPush(uid, message(title, body, data, link, tag));
 }
 
 function apercu(m) {

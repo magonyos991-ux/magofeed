@@ -142,6 +142,23 @@ function lancer(charge, { jsonCasse = false } = {}) {
      sansTag[0] ? JSON.stringify(sansTag[0].tag) : "");
   ok("sans tag, pas de renotify non plus", sansTag[0] && sansTag[0].renotify === undefined,
      sansTag[0] ? JSON.stringify(sansTag[0].renotify) : "");
+
+  /* ══ ET LE TAG QUE LE SERVEUR POSE PORTE SA SORTE ════════════════════════
+     Il valait l identifiant nu, « cid ou pid ou magofeed ». Deux problemes :
+     rien ne garantissait qu un identifiant de conversation ne puisse pas etre
+     egal a un identifiant de demande d ami, et le repli « magofeed » aurait
+     fait effacer la precedente a toute notification sans ni l un ni l autre,
+     quelle que soit sa nature. Maintenant la sorte est dans le tag, et sans
+     identifiant il n y a pas de tag du tout : la notification s empile. */
+  {
+    const mp = sansCommentairesJs(await readFile(join(F, "messages-push.js"), "utf8"));
+    const bp = mp.slice(mp.indexOf("async function pushToUser("), mp.indexOf("function apercu("));
+    ok("le tag d une conversation et celui d une demande d ami ne peuvent pas se confondre",
+       /"conv-"/.test(bp) && /"ami-"/.test(bp), bp.replace(/\s+/g, " ").slice(0, 120));
+    ok("aucun tag par defaut : sans identifiant, la notification s empile",
+       !/\|\|\s*"magofeed"/.test(bp) && /:\s*null/.test(bp),
+       "un repli commun aurait fait effacer la precedente a toute notification sans cid ni pid");
+  }
 }
 
 /* ── 2. L ANCIEN ENVOI ADMIN, TEL QUE FCM LE LIVRAIT VRAIMENT ────────────── */
