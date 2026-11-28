@@ -29959,8 +29959,37 @@ function settingsTestPush(){
          vient de cesser de prétendre. C'était la même erreur que « le blocage
          est dans les réglages de l'appareil » : envoyer fouiller ailleurs sur
          une déduction que rien ne soutient. */
+      /* L'ANCIENNE FONCTION SERVEUR NE REND PAS CES DEUX NOMBRES, et un
+         champ absent devenait 0 : l'écran annonçait « Google a accepté
+         l'envoi pour 0 de tes 0 appareil », avec le son de victoire. Une
+         acceptation pour zéro appareil n'existe pas, et « 0 appareil » est
+         exactement la phrase qui fait croire à quelqu'un que son téléphone
+         n'est pas inscrit. Le panneau d'à côté portait déjà ce garde-fou pour
+         la même génération de serveur ; il avait été posé sur un bouton et pas
+         sur l'autre. */
+      if(r.appareils===undefined||r.parties===undefined){
+        toast("Google a accepté l'envoi. La partie serveur qui compte tes appareils "
+          +"n'est pas encore déployée, donc ce test ne peut pas dire combien ont été "
+          +"servis. Ferme l'app et regarde.");
+        return;
+      }
       var n=Number(r.parties)||0, m=Number(r.appareils)||0;
-      toast("Google a accepté l'envoi pour "+n+" de tes "+m+" appareil"+(m>1?"s":"")+". "
+      /* ET LE FRANÇAIS DU CAS LE PLUS COURANT. « pour 1 de tes 1 appareil » :
+         c'est la phrase que lit la grande majorité des comptes, qui n'ont
+         qu'un seul appareil. La version précédente avait une phrase dédiée
+         pour ce cas ; la fusion des branches l'avait perdue. */
+      if(m===0){
+        toast("Google a accepté l'envoi, mais le serveur ne voit AUCUN appareil sur ton "
+          +"compte. Éteins puis rallume les notifications dans Réglages, et refais ce test.");
+        return;
+      }
+      if(m===1){
+        toast("Google a accepté l'envoi vers ton seul appareil enregistré. "
+          +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir "
+          +"d'ici. Ferme l'app et regarde.");
+        return;
+      }
+      toast("Google a accepté l'envoi pour "+n+" de tes "+m+" appareils. "
         +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir d'ici. "
         +"Ferme l'app et regarde.");
     }
@@ -30019,7 +30048,15 @@ async function runNotifDiagnostic(){
      qui ne dit rien du mode Concentration, de l'autorisation par type de
      notification, ni de l'économiseur de batterie. On ne désigne donc plus de
      coupable : on dit ce qui a été vérifié, et ce qui ne l'est pas. */
-  else{verdict="Tout ce que cet écran peut vérifier est en place : permission accordée, ce téléphone inscrit côté serveur, position enregistrée. Ce qu'il ne peut PAS vérifier : si ton téléphone affichera la notification (mode Concentration, autorisations par type, économiseur de batterie) ni si la fonction serveur s'est bien déclenchée. Si rien n'arrive, le journal des alertes dit ce que le serveur a fait — envoie-moi cette capture et celle du journal.";vcol="#15803d";}
+  /* LE JOURNAL DES ALERTES N'EXISTE QUE POUR L'ADMINISTRATEUR, et cette
+     feuille-ci est ouverte à tout le monde (aucun garde isAdmin sur le
+     diagnostic). Le verdict renvoyait donc n'importe qui vers un écran qu'il
+     n'a pas : renderAlertes commence par « if(!isAdmin)return; », les mots
+     « Journal des alertes » n'apparaissent nulle part dans sa page, et la
+     règle Firestore refuse la lecture de alertesAdmin. Demander la capture
+     d'un écran inexistant au moment précis où la personne est bloquée, c'est
+     lui faire croire qu'elle s'y prend mal. */
+  else{verdict="Tout ce que cet écran peut vérifier est en place : permission accordée, ce téléphone inscrit côté serveur, position enregistrée. Ce qu'il ne peut PAS vérifier : si ton téléphone affichera la notification (mode Concentration, autorisations par type, économiseur de batterie) ni si la fonction serveur s'est bien déclenchée. Si rien n'arrive, envoie-moi cette capture."+(isAdmin?" Le journal des alertes dit ce que le serveur a fait — joins aussi sa capture.":"");vcol="#15803d";}
   var rows=_diagRow(!ios||installed,"App sur l'écran d'accueil",installed?"Oui":(ios?"NON — indispensable sur iPhone":"Non applicable (Android/PC)"))+
     _diagRow(perm==="granted","Notifications autorisées","État : "+perm)+
     _diagRow(hasToken&&tokenServer&&(ceTelInscrit||!apps.length),"Jeton push actif",(hasToken?"local: oui":"local: non")+" · "+(tokenServer?"serveur: oui":"serveur: non")+(pushDoc&&pushDoc.error?(" · err: "+pushDoc.error):""))+
@@ -34937,11 +34974,14 @@ function _dateCourte(v){
 }
 /* CE QUE MONTRE CE PANNEAU, ET CE QU'IL N'A PAS LE DROIT DE DIRE.
      Le serveur ecrit un champ « envoi » qui dit LEQUEL des cas s'est produit :
-     rien-tente   la fonction est allee au bout et n'a volontairement rien envoye
-     accepte      Google a accepte au moins un appareil. RIEN DE PLUS.
-     refuse       Google a ete appele et a tout refuse (le code est affiche)
-     illisible    le serveur n'a meme pas pu lire la liste des destinataires
-     champ absent ligne ecrite avant le 28/11 : on ne conclut rien
+     rien-tente     la fonction est allee au bout et n'a volontairement rien envoye
+     accepte        Google a accepte au moins un appareil. RIEN DE PLUS.
+     refuse         Google a ete appele et a tout refuse (le code est affiche)
+     illisible      le serveur n'a meme pas pu lire la liste des destinataires
+     sans-appareil  aucun administrateur n'a d'appareil enregistre — LA panne du 28/11
+     sans-admin     la collection admins est vide
+     en-cours       la trace est nee et n'a jamais ete mise a jour : fonction tuee
+     champ absent   ligne ecrite avant le 28/11 : on ne conclut rien
 
    CE PANNEAU DEVINAIT, ET IL S'EST TROMPE DEUX FOIS. La regle ecrite ici
    disait « jetons > 0, poussees 0 : l'appareil existe mais Google a refuse ».
@@ -35198,8 +35238,21 @@ window._rafraichirListeAlertes=function(){
          Les branches du bas restent pour les lignes ECRITES AVANT ce
          correctif, qui n'ont pas le champ : elles sont nommees comme telles
          plutot que de servir a conclure. */
+      /* TROIS ETATS DE PLUS, ET CHACUN DIT QUOI FAIRE.
+         « rien-tente » recouvrait deux pannes incomparables et renvoyait a « la
+         ligne au-dessus » — qui est le CORPS de l'alerte, et ne contient aucune
+         raison. C'est pourtant la panne meme du 28 novembre : aucun
+         administrateur n'a d'appareil enregistre. Le serveur nomme maintenant
+         ce cas « sans-appareil » (ou « sans-admin » quand la collection est
+         vide), et « en-cours » quand la trace vient de naitre : une fonction
+         tuee en cours de route s'affichait « trace ecrite par une version du
+         serveur anterieure au 28/11 », ce qui etait faux de bout en bout et
+         faisait classer la ligne sans suite. */
       if(a.envoi==="accepte"){ etat="envoi accept\u00E9 par Google ("+a.poussees+" appareil(s))"; coul="var(--s2)"; }
       else if(a.envoi==="refuse"){ etat="Google a refus\u00E9 tous les envois"; coul="#b45309"; }
+      else if(a.envoi==="sans-appareil"){ etat="aucun administrateur n'a d'appareil enregistr\u00E9 \u2014 rallume tes notifications dans R\u00E9glages"; coul="#b42318"; }
+      else if(a.envoi==="sans-admin"){ etat="la collection admins est vide : personne \u00E0 pr\u00E9venir"; coul="#b42318"; }
+      else if(a.envoi==="en-cours"){ etat="la fonction n'est jamais arriv\u00E9e au bout : elle n'a pas mis sa trace \u00E0 jour (d\u00E9lai d\u00E9pass\u00E9, m\u00E9moire, ou une erreur apr\u00E8s l'envoi)"; coul="#b42318"; }
       else if(a.envoi==="rien-tente"){ etat="aucun envoi tent\u00E9 \u2014 la raison est dans la ligne au-dessus"; coul="var(--s3)"; }
       else if(a.envoi==="illisible"){ etat="le serveur n'a pas pu LIRE la liste des destinataires"; coul="#b42318"; }
       else if(a.poussees>0){ etat="envoi accept\u00E9 par Google ("+a.poussees+") \u00B7 ancienne version du serveur"; coul="var(--s2)"; }

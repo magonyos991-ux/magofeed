@@ -14,10 +14,24 @@
 # chaque poussee, c'est mettre en ligne une fonction a moitie ecrite. Ici, on
 # choisit le moment.
 #
-# LE BANC D'ESSAI GARDE LA PORTE. Les regles ne partent jamais sans que les
-# 342 epreuves soient passees sur l'emulateur Firestore. Une regle cassee, ce
-# n'est pas un bug d'affichage : c'est une porte ouverte sur les donnees de
-# tout le monde.
+# LE BANC D'ESSAI GARDE LA PORTE. Les regles ne partent jamais sans que le banc
+# soit passe sur l'emulateur Firestore. Une regle cassee, ce n'est pas un bug
+# d'affichage : c'est une porte ouverte sur les donnees de tout le monde.
+#
+# AUCUN CHIFFRE N'EST ECRIT ICI, ET C'EST VOULU. Ce fichier annoncait « 342
+# epreuves », pages.yml « 260 », le README « 122/122 » — et le banc en rendait
+# 350. Quatre nombres pour la meme suite : le README demandait donc a Ilias de
+# verifier un chiffre qu'il ne verrait jamais, ce qui lui apprenait a ignorer
+# les seuils du depot la veille d'un deploiement de regles. Le critere est
+# desormais : la commande sort en zero, et la derniere ligne dit « conformes »
+# sans aucun « ECHEC ».
+#
+# ET CE WORKFLOW-CI LANCE MAINTENANT LES MEMES GARDE-FOUS QUE pages.yml. Il ne
+# lancait que « npm test », alors que c'est LUI qui deploie les fonctions et
+# les regles — c'est-a-dire tout ce que les scenarios des poussees surveillent.
+# Le raisonnement ecrit dans pages.yml (« un garde-fou qu'aucune machine ne
+# lance est un garde-fou qu'on oublie de lancer ») s'appliquait mot pour mot
+# ici, et personne ne l'avait vu.
 #
 # CE QU'IL FAUT, UNE SEULE FOIS : un secret GitHub nomme
 # FIREBASE_SERVICE_ACCOUNT contenant le fichier JSON d'un compte de service
@@ -46,7 +60,7 @@ concurrency:
 
 jobs:
   regles:
-    name: 342 épreuves sur l'émulateur Firestore
+    name: Le banc d'essai, avant toute mise en ligne du serveur
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,6 +82,30 @@ jobs:
       - name: Lancer les épreuves
         working-directory: functions-a-deployer/tests-regles
         run: npm test
+      - name: Épreuves du compte Magofeed (émulateur Auth)
+        working-directory: functions-a-deployer/tests-regles
+        run: npm run test:comptes
+      # LES TROIS SCENARIOS DES POUSSEES. jeton-par-appareil : le PC ne doit
+      # plus voler les alertes du telephone. plafond-appareils : un visiteur
+      # anonyme ne doit pas pouvoir poser des milliers de faux appareils.
+      # plafond-enferme-personne : et le plafond ne doit enfermer personne —
+      # un document deja au-dela de douze entrees doit pouvoir eteindre et se
+      # remettre en regle. Ces trois-la eprouvent les REGLES que ce workflow
+      # deploie : leur place est ici au moins autant que dans pages.yml.
+      - name: Scénarios des poussées (un jeton par appareil, plafond, et personne d'enfermé)
+        working-directory: functions-a-deployer/tests-regles
+        run: |
+          node lancer-scenario.mjs scenarios/jeton-par-appareil.mjs
+          node lancer-scenario.mjs scenarios/plafond-appareils.mjs
+          node lancer-scenario.mjs scenarios/plafond-enferme-personne.mjs
+      # LE CODE SERVEUR LUI-MEME, EXECUTE. envoyerLot est la seule fonction qui
+      # parle a Google, et c'est precisement ce fichier-ci qui la met en ligne.
+      - name: Le chemin d'envoi exécuté (envoyerLot)
+        run: node outils/essai-envoyer-lot.mjs
+      - name: Forme des poussées et phrases interdites
+        run: node outils/essai-poussee-forme.mjs
+      - name: La commande de déploiement télécharge bien tout
+        run: node outils/controle-deploiement.mjs
 
   deployer:
     name: Déployer chez Firebase

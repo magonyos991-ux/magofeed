@@ -370,7 +370,18 @@ async function sendToAdmins(title, body, uidAppelant) {
       at: FieldValue.serverTimestamp(),
       pousseesEnvoyees: 0,
       jetonsTrouves: 0,
-      courrielEnvoye: false
+      courrielEnvoye: false,
+      /* ELLE NAIT AVEC SON ETAT, et ce n'est pas un detail. Elle naissait sans
+         champ « envoi » ni champ « fini » : une fonction tuee en cours de route
+         — delai depasse, memoire, ou un jet dans la boucle du secours, qui est
+         hors du try — laissait donc ce document tel quel, et le journal
+         affichait « trace ecrite par une version du serveur anterieure au
+         28/11 ». Faux de bout en bout : la trace venait de la version neuve,
+         quelques minutes plus tot. Ilias lisait une note de version et classait
+         la ligne sans suite, alors que c'etait le SEUL signe qu'une fonction
+         etait morte en plein travail. */
+      envoi: "en-cours",
+      fini: false
     });
   } catch (e) { console.warn("trace alerte:", e && e.message); }
 
@@ -458,7 +469,20 @@ async function sendToAdmins(title, body, uidAppelant) {
                            envoi: !lectureAdmins ? "illisible"
                                 : parties ? "accepte"
                                 : jetons ? "refuse"
-                                : "rien-tente",
+                                /* « RIEN-TENTE » RECOUVRAIT DEUX PANNES
+                                   INCOMPARABLES, et le journal renvoyait « la
+                                   raison est dans la ligne au-dessus » — ou il
+                                   n'y a aucune raison, puisque c'est le corps
+                                   de l'alerte. C'est pourtant LA panne du
+                                   28 novembre : aucun administrateur n'a
+                                   d'appareil enregistre. Avant, cette ligne
+                                   disait « aucun appareil enregistre » en
+                                   rouge : la verite, et le geste a faire. Deux
+                                   etats, donc, et chacun son geste : rallumer
+                                   ses notifications, ou se remettre dans la
+                                   collection admins. */
+                                : nbAdmins ? "sans-appareil"
+                                : "sans-admin",
                            admins: nbAdmins,
                            /* POURQUOI LE SECOURS N'EST PAS PARTI : deux pannes
                               differentes donnaient la meme ligne a l'ecran. Sans cle

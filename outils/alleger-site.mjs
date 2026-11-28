@@ -26,6 +26,7 @@
    qu'un site casse.
 ════════════════════════════════════════════════════════════════════════════ */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { retirerCommentairesJs } from "./sans-commentaires.mjs";
 import { gzipSync } from "node:zlib";
 
 const SITE = process.argv[2] || "_site";
@@ -105,45 +106,14 @@ function decouperTextes() {
 }
 
 /* ── 2. LES COMMENTAIRES NE PARTENT PLUS EN LIGNE ────────────────────────── */
-/* Retrait prudent : on ne touche qu'aux blocs /* ... *\/ situes HORS chaine de
-   caracteres, en lisant le fichier caractere par caractere. Une expression
-   reguliere sur 1,9 Mo casserait au premier "/*" ecrit dans une chaine. */
-function sansCommentaires(js) {
-  let out = "", dans = null, ech = false, i = 0;
-  while (i < js.length) {
-    const c = js[i], d = js[i + 1];
-    if (dans) {
-      out += c;
-      if (ech) ech = false;
-      else if (c === "\\") ech = true;
-      else if (dans === "`" && c === "`") dans = null;
-      else if (dans !== "`" && c === dans) dans = null;
-      i++; continue;
-    }
-    if (c === '"' || c === "'" || c === "`") { dans = c; out += c; i++; continue; }
-    if (c === "/" && d === "*") {
-      const f = js.indexOf("*/", i + 2);
-      if (f === -1) { out += js.slice(i); break; }
-      out += " ";                       /* un espace : « a/*x*\/b » reste « a b » */
-      i = f + 2; continue;
-    }
-    if (c === "/" && d === "/") {
-      /* Une ligne commencant par // — mais « // » peut aussi suivre un ':' dans
-         une URL. On ne retire que si rien d'autre que des espaces precede sur
-         la ligne : c'est le cas sur presque tous les commentaires du fichier,
-         et c'est le seul cas ou l'on est certain. */
-      let k = out.length - 1;
-      while (k >= 0 && (out[k] === " " || out[k] === "\t")) k--;
-      if (k < 0 || out[k] === "\n") {
-        const f = js.indexOf("\n", i);
-        if (f === -1) break;
-        i = f; continue;
-      }
-    }
-    out += c; i++;
-  }
-  return out;
-}
+/* LE SCANNER VIT MAINTENANT DANS outils/sans-commentaires.mjs, ET IL N'Y EN A
+   PLUS QU'UN. Il etait ici en propre, et les garde-fous en avaient un autre, a
+   expressions regulieres. Les deux ne voyaient pas le meme fichier — 29,1 %
+   retire ici, 31,2 % par le garde-fou — donc le garde-fou pouvait etre aveugle
+   a une phrase que ce fichier-ci livrait. Le detail des trois defauts est dans
+   l'en-tete de sans-commentaires.mjs. Le garde-fou de compilation ci-dessous
+   reste : si le nettoyage casse un bloc, c'est le bloc d'origine qui part. */
+
 function allegerIndex() {
   const chemin = SITE + "/index.html";
   const src = readFileSync(chemin, "utf8");
@@ -169,7 +139,7 @@ function allegerIndex() {
     const corps = m[2];
     let net = corps;
     try {
-      net = sansCommentaires(corps);
+      net = retirerCommentairesJs(corps);
       /* Garde-fou : le resultat doit rester analysable. On n'EXECUTE pas (le
          code touche au DOM), on verifie seulement qu'il se compile. */
       if (!/\bmodule\b/i.test(m[1])) new Function(net);

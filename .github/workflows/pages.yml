@@ -20,8 +20,8 @@ jobs:
   # ══════════════════════════════════════════════════════════════════════════
   # LES REGLES DE SECURITE, EPROUVEES AVANT CHAQUE MISE EN LIGNE
   # --------------------------------------------------------------------------
-  # Les 260 epreuves de functions-a-deployer/tests-regles attaquent la base sur
-  # un emulateur jetable : elles essaient de lire le fil de quelqu'un d'autre,
+  # Le banc d'essai de functions-a-deployer/tests-regles attaque la base sur
+  # un emulateur jetable : il essaie de lire le fil de quelqu'un d'autre,
   # de s'ecrire 999 999 points, d'accepter sa propre demande d'ami, d'antidater
   # un masquage... et echouent si l'attaque REUSSIT.
   #
@@ -74,11 +74,55 @@ jobs:
       #                        et un jeton mort ne doit pas emporter la position.
       #   plafond-appareils  : un visiteur anonyme ne doit pas pouvoir poser des
       #                        milliers de faux appareils dans son document.
-      - name: Scenarios des poussees (un jeton par appareil, plafond)
+      #   plafond-enferme-personne : et le plafond ne doit ENFERMER personne —
+      #                        un document deja au-dela de douze entrees doit
+      #                        pouvoir eteindre, retrecir et se remettre en
+      #                        regle. C'est le defaut que la premiere version du
+      #                        plafond a introduit.
+      - name: Scenarios des poussees (un jeton par appareil, plafond, et personne d'enferme)
         working-directory: functions-a-deployer/tests-regles
         run: |
           node lancer-scenario.mjs scenarios/jeton-par-appareil.mjs
           node lancer-scenario.mjs scenarios/plafond-appareils.mjs
+          node lancer-scenario.mjs scenarios/plafond-enferme-personne.mjs
+      # ══════════════════════════════════════════════════════════════════════
+      # LES DEUX ESSAIS QUI OUVRENT UN VRAI NAVIGATEUR
+      # ----------------------------------------------------------------------
+      # Ils ne tournaient NULLE PART, et pour une raison bete : ils importaient
+      # Playwright par un chemin ecrit en dur, valable dans un seul conteneur.
+      # On ne peut pas brancher au deploiement un controle qui ne demarre que
+      # sur une machine. outils/navigateur.mjs cherche maintenant Playwright la
+      # ou il est.
+      #   essai-alerte-admin : ce que le JOURNAL DES ALERTES affiche pour
+      #                        chaque etat du serveur. C'est l'ecran sur lequel
+      #                        Ilias juge si une alerte est partie ; une phrase
+      #                        fausse ici l'envoie chercher la panne ailleurs.
+      #   essai-affirmations : les phrases que l'app n'a pas le droit de dire.
+      #
+      # ILS SONT DANS CE JOB-CI, PAS DANS « deploy », ET C'EST VOULU. Si une
+      # etape de « deploy » tombe, le televersement a deja pu avoir lieu et
+      # chaque relance ajoute un artefact « github-pages » de plus, ce qui rend
+      # le deploiement definitivement irreparable. Ici, un echec arrete tout
+      # avant qu'aucun fichier ne bouge.
+      # ══════════════════════════════════════════════════════════════════════
+      - name: Installer Playwright pour les essais d'ecran
+        run: |
+          npm install playwright@1.55.0 --no-save
+          npx playwright install --with-deps chromium
+      - name: Honnetete du journal des alertes (vrai navigateur)
+        run: node outils/essai-alerte-admin.mjs
+      - name: Honnetete des affirmations a l'ecran (vrai navigateur)
+        run: node outils/essai-affirmations.mjs
+      # ET LE FICHIER REELLEMENT PUBLIE, pas la source. Tous les autres
+      # controles lisent le disque ; ce qui part en ligne passe d'abord par
+      # alleger-site.mjs, qui retire les commentaires et fait de 2344 Ko un
+      # fichier de 1546 Ko. Personne n'ouvrait ce fichier-la. Le depot avait
+      # trois nettoyeurs de commentaires differents, qui ne voyaient pas le
+      # meme texte : un garde-fou pouvait donc etre aveugle a une phrase que la
+      # production livrait. Celui-ci construit le site, l'allege, l'ouvre dans
+      # Chromium et refuse la moindre erreur JavaScript.
+      - name: Le site REELLEMENT publie s'ouvre sans erreur
+        run: node outils/essai-site-allege.mjs
 
   deploy:
     needs: regles
@@ -115,6 +159,19 @@ jobs:
       # trois phrases ont donc pu vivre des semaines en ligne.
       - name: Honnetete des ecrans de notification
         run: node outils/essai-poussee-forme.mjs
+      # envoyerLot EXECUTEE, pas relue. C'est la seule fonction du depot qui
+      # parle a Google : toute notification passe par elle. Une relecture
+      # adverse a remplace UNE de ses lignes — la lecture de la reponse de
+      # Google — et SIX garde-fous sont restes verts, parce que tous lisaient le
+      # texte du fichier et qu'aucun ne l'executait. Celui-ci l'execute, avec
+      # des doublures : ni cle, ni reseau, ni emulateur.
+      - name: Le chemin d'envoi execute (envoyerLot)
+        run: node outils/essai-envoyer-lot.mjs
+      # La commande de deploiement du README telecharge 29 fichiers un par un.
+      # controle-deploiement verifie que la liste est complete et que chaque
+      # fichier cite existe. Le README le cite ; aucune machine ne le lancait.
+      - name: La commande de deploiement telecharge bien tout
+        run: node outils/controle-deploiement.mjs
       - name: Generate share pages
         run: |
           npm install playwright@1.55.0 --no-save

@@ -361,8 +361,8 @@ const srv = createServer(async (q, s) => {
 });
 await new Promise((r) => srv.listen(0, r));
 const port = srv.address().port;
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
-const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const { ouvrirNavigateur } = await import("./navigateur.mjs");
+const nav = await ouvrirNavigateur();
 const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE" });
 const pg = await ctx.newPage();
 const errs = [];
@@ -506,7 +506,15 @@ const dom = await pg.evaluate(async () => {
             { titre: "liste illisible", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "illisible", echecs: [] },
             { titre: "sans cle brevo", corps: "", at: Date.now(), poussees: 0, jetons: 1, courriel: false, fini: true, envoi: "refuse", secours: "sans-cle", echecs: ["x"] },
             { titre: "sans adresse", corps: "", at: Date.now(), poussees: 0, jetons: 1, courriel: false, fini: true, envoi: "refuse", secours: "sans-adresse", echecs: ["x"] },
-            { titre: "ancienne ligne", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "", echecs: [] }]; };
+            { titre: "ancienne ligne", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "", echecs: [] },
+            /* LES TROIS ETATS AJOUTES LE 28/11 AU SOIR. « rien-tente »
+               recouvrait deux pannes incomparables et renvoyait a « la ligne
+               au-dessus », qui est le corps de l'alerte et ne contient aucune
+               raison ; et une trace tuee en cours de route s'affichait comme
+               une vieille version du serveur. */
+            { titre: "aucun appareil admin", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "sans-appareil", secours: "sans-cle", echecs: [] },
+            { titre: "collection admins vide", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "sans-admin", echecs: [] },
+            { titre: "fonction tuee", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "en-cours", echecs: [] }]; };
   window.renderAlertes(); await attendre(200);
   const jrn = txtDe("alertes-liste");
   out.push(["le journal ne dit plus « notification envoyee »", !/notification envoy/.test(jrn), jrn.slice(0, 80)]);
@@ -526,6 +534,27 @@ const dom = await pg.evaluate(async () => {
     /n'a pas pu LIRE la liste/.test(jrn), ""]);
   out.push(["une trace d'avant le correctif est nommee comme telle, sans conclusion",
     /version du serveur ant\u00E9rieure/.test(jrn), ""]);
+  /* ══ LA PANNE DU 28 NOVEMBRE A RETROUVE SON NOM ═══════════════════════════
+     Le journal disait avant « aucun appareil enregistre » en rouge : la verite,
+     et le geste a faire. Le correctif l'avait remplace par « aucun envoi tente
+     — la raison est dans la ligne au-dessus », en gris, c'est-a-dire de la
+     couleur du calme, et la ligne au-dessus ne contient aucune raison. */
+  out.push(["« aucun appareil admin » est NOMME, avec le geste a faire",
+    /aucun administrateur n'a d'appareil enregistr\u00E9/.test(jrn) && /rallume tes notifications/.test(jrn),
+    jrn.slice(0, 60)]);
+  out.push(["« collection admins vide » est distingue de « aucun appareil »",
+    /collection admins est vide/.test(jrn), ""]);
+  /* UNE FONCTION TUEE EN COURS DE ROUTE N'EST PAS UNE VIEILLE VERSION. La
+     trace nait maintenant avec envoi:"en-cours", justement pour que ce cas-la
+     ait un nom au lieu d'une note de version. */
+  out.push(["une fonction tuee en cours de route est dite comme telle",
+    /n'est jamais arriv\u00E9e au bout/.test(jrn), ""]);
+  out.push(["et elle n'est PAS presentee comme une vieille version du serveur",
+    (jrn.match(/version du serveur ant\u00E9rieure/g) || []).length === 1,
+    `${(jrn.match(/version du serveur ant\u00E9rieure/g) || []).length} fois — une seule ligne de ce jeu d'essai est vraiment ancienne`]);
+  out.push(["le journal ne renvoie plus « a la ligne au-dessus » pour la panne du 28/11",
+    (jrn.match(/la raison est dans la ligne au-dessus/g) || []).length === 1,
+    `${(jrn.match(/la raison est dans la ligne au-dessus/g) || []).length} fois — seule la sortie volontaire d'une chasse a le droit de le dire`]);
   /* DEUX PANNES DIFFERENTES, DEUX REPARATIONS DIFFERENTES. Elles donnaient la
      meme ligne : « envoi refuse par Google », sans dire pourquoi le secours
      n'avait pas pris le relais. */
@@ -612,6 +641,75 @@ const diag = await pg.evaluate(async () => {
   out.push(["reponse a l'ancienne forme : l'ecran s'affiche quand meme", s.length > 50, String(s.length)]);
   out.push(["reponse a l'ancienne forme : aucun blocage invente",
     !/mais PAS celui-ci/.test(s), s.slice(0, 120)]);
+
+  /* ══ LE VERDICT VERT NE RENVOIE PLUS A UN ECRAN QUI N'EXISTE PAS ═════════
+     Le diagnostic vit dans la feuille « Je ne recois rien », ouverte a TOUT LE
+     MONDE : aucun garde isAdmin sur runNotifDiagnostic. Son verdict vert se
+     terminait par « le journal des alertes dit ce que le serveur a fait —
+     envoie-moi cette capture et celle du journal ». Une personne qui n'est pas
+     administratrice n'a aucun journal : renderAlertes commence par
+     « if(!isAdmin)return; » et la regle Firestore refuse la lecture de
+     alertesAdmin. On lui demandait la capture d'un ecran inexistant au moment
+     precis ou elle est bloquee. */
+  window.fbGetMyPushDoc = async () => ({ exists: true, uid: "u", hasToken: true,
+    appareils: [{ nom: "iPhone \u00B7 Safari", actuel: true }],
+    lat: 50.85, lng: 4.35, updatedAt: 1 });
+  window.isAdmin = false;
+  await window.runNotifDiagnostic(); await attendre(150);
+  const vNon = txt();
+  out.push(["verdict vert : on ne renvoie PAS un non-admin vers le journal",
+    !/journal des alertes/i.test(vNon), vNon.slice(-160)]);
+  out.push(["verdict vert : on lui demande quand meme sa capture",
+    /envoie-moi cette capture/i.test(vNon), vNon.slice(-120)]);
+  window.isAdmin = true;
+  await window.runNotifDiagnostic(); await attendre(150);
+  const vAdm = txt();
+  out.push(["verdict vert : l'administrateur, LUI, est renvoye au journal",
+    /journal des alertes/i.test(vAdm), vAdm.slice(-160)]);
+
+  /* ══ LE BOUTON « TESTER LA NOTIFICATION » ════════════════════════════════
+     index.html est en ligne avant les fonctions. La fonction sendTestPush
+     DEPLOYEE rend « { ok: true } » tout court : ni « appareils », ni
+     « parties ». Le client faisait Number(undefined)||0 et AFFIRMAIT ce zero :
+     « Google a accepte l'envoi pour 0 de tes 0 appareil », avec le son de
+     victoire. Une acceptation pour zero appareil n'existe pas, et « 0
+     appareil » est exactement la phrase qui fait croire a quelqu'un que son
+     telephone n'est pas inscrit. */
+  const toasts = [];
+  const vraiToast = window.toast;
+  window.toast = function (t) { toasts.push(String(t)); };
+  window._pushToken = "jeton-de-ce-telephone";
+
+  toasts.length = 0;
+  window.fbTestPush = async () => ({ ok: true });                       // serveur deploye
+  window.settingsTestPush(); await attendre(150);
+  out.push(["bouton test, ancien serveur : aucun « 0 de tes 0 appareil »",
+    !/0 de tes 0/.test(toasts.join(" | ")), toasts.join(" | ").slice(0, 140)]);
+  out.push(["bouton test, ancien serveur : il dit que le compte n'est pas deploye",
+    /n'est pas encore d\u00E9ploy\u00E9e/.test(toasts.join(" | ")), toasts.join(" | ").slice(0, 160)]);
+
+  toasts.length = 0;
+  window.fbTestPush = async () => ({ ok: true, appareils: 1, parties: 1, echecs: [] });
+  window.settingsTestPush(); await attendre(150);
+  out.push(["bouton test, un seul appareil : le francais est correct",
+    /ton seul appareil enregistr/.test(toasts.join(" | ")) && !/de tes 1/.test(toasts.join(" | ")),
+    toasts.join(" | ").slice(0, 140)]);
+
+  toasts.length = 0;
+  window.fbTestPush = async () => ({ ok: true, appareils: 3, parties: 2, echecs: [] });
+  window.settingsTestPush(); await attendre(150);
+  out.push(["bouton test, trois appareils : le compte exact est dit",
+    /pour 2 de tes 3 appareils/.test(toasts.join(" | ")), toasts.join(" | ").slice(0, 140)]);
+
+  toasts.length = 0;
+  window.fbTestPush = async () => ({ ok: true, appareils: 0, parties: 0, echecs: [] });
+  window.settingsTestPush(); await attendre(150);
+  out.push(["bouton test, zero appareil annonce : on dit quoi faire, pas « accepte pour 0 »",
+    /AUCUN appareil/.test(toasts.join(" | ")) && /rallume les notifications/i.test(toasts.join(" | ")),
+    toasts.join(" | ").slice(0, 160)]);
+  out.push(["aucun toast du bouton test ne promet qu'une notification s'affichera",
+    !/la notification devrait arriver/i.test(toasts.join(" | ")), ""]);
+  window.toast = vraiToast;
 
   out.push(["aucun emoji dans le diagnostic",
     !/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u.test(s), ""]);

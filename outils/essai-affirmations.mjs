@@ -11,12 +11,17 @@
        magasin, y compris a cote d'une pastille disant « Ouvert » ;
      - la vignette de la feuille de carte etait peinte en rouge « ferme » pour
        tous les magasins, a toute heure. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const R="/home/user/magofeed";
+/* LA RACINE EST DEDUITE DE L'EMPLACEMENT DE CE FICHIER, PAS ECRITE EN DUR.
+   Elle valait « /home/user/magofeed » : ce controle ne pouvait donc tourner
+   que sur une seule machine, ce qui explique en partie qu'il n'ait jamais ete
+   branche au deploiement. */
+const R=fileURLToPath(new URL("..", import.meta.url));
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}
@@ -24,7 +29,7 @@ const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+const nav=await ouvrirNavigateur();
 const ctx=await nav.newContext({viewport:{width:390,height:844},
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
@@ -465,8 +470,16 @@ const zeros=await pg.evaluate(async()=>{
 });
 v("aucun horaire connu : pas de « 0 ouvert »",
   !/0\s*ouvert/.test(zeros.sansHoraires),"« "+zeros.sansHoraires.replace(/\s+/g," ").trim()+" »");
-v("horaires connus : le badge revient",
-  /8\s*ouverts/.test(zeros.avecHoraires),"« "+zeros.avecHoraires.replace(/\s+/g," ").trim()+" »");
+/* CE CONTROLE A TOUJOURS ETE ROUGE, A CAUSE DE SON PROPRE MOTIF.
+   Il cherchait « 8 ouverts » contre un badge qui ecrit « ouvert(s) » : avec la
+   parenthese, le motif ne pouvait JAMAIS correspondre, et le nombre affiche
+   depend de l'etat de la liste au moment de l'acte (12 aujourd'hui, 8 avant).
+   Resultat : « 1 CONTROLE(S) EN ECHEC » sur une app qui va bien, a chaque
+   lancement — et un controle qui crie au loup sans raison apprend a ignorer
+   les controles. Ce qu'on veut savoir est : le badge revient-il, avec un
+   nombre ? C'est ca qu'on mesure maintenant. */
+v("horaires connus : le badge revient avec un nombre",
+  /\d+\s*ouvert/.test(zeros.avecHoraires),"« "+zeros.avecHoraires.replace(/\s+/g," ").trim()+" »");
 v("magasin allege : on ne dit pas « 0 referencee »",
   !/^0\s/.test(zeros.compteAllege)&&/Lecture/i.test(zeros.compteAllege),
   "« "+zeros.compteAllege+" »");

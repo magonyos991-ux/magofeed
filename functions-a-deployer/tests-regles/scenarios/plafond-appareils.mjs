@@ -165,16 +165,50 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   note("document deja empoisonne : 301 jetons presents, le serveur en lit " + liste.length);
   await doit("le VRAI jetonsDuDoc plafonne un document deja empoisonne a 12 appareils",
     async () => { if (liste.length !== 12) throw new Error("il en a lu " + liste.length); });
-  /* ORDRE STABLE : deux lectures du meme document doivent rendre les memes
-     douze appareils, sinon le silence change d'appareil a chaque envoi et
-     devient introuvable. */
-  const liste2 = jetonsDuDoc(snap.data());
-  await doit("deux lectures rendent les MEMES douze appareils",
+  /* ══ L'ORDRE EST STABLE, ET ON LE COMPARE A UNE ATTENTE ECRITE ═══════════
+     CETTE ASSERTION ETAIT UNE TAUTOLOGIE. Elle appelait jetonsDuDoc DEUX FOIS
+     sur le meme objet en memoire et comparait les deux resultats. Object.keys
+     rend toujours le meme ordre pour un meme objet : elle passait donc que le
+     tri soit la ou non. Mesure faite en retirant le .sort() de jetonsDuDoc :
+     aucun des huit controles du depot ne bougeait, alors que ce sont douze
+     AUTRES appareils qui sont servis — ici « faux0299 » a « faux0288 » au lieu
+     de « faux0000 » a « faux0011 ». Autrement dit, le silence changerait
+     d'appareil selon l'ordre de serialisation, exactement ce que le
+     commentaire de outils-admin.js dit vouloir empecher.
+
+     On compare donc a une attente ECRITE : les douze premieres cles dans
+     l'ordre alphabetique, et le champ « token » historique en tete. */
+  const attendu = ["token"].concat(
+    Array.from({ length: 11 }, (_, i) => "jetons.faux" + String(i).padStart(4, "0"))).join(",");
+  await doit("le serveur sert les douze PREMIERES cles, dans l'ordre alphabetique",
     async () => {
-      const a = liste.map((x) => x.cle).join(","), b = liste2.map((x) => x.cle).join(",");
-      if (a !== b) throw new Error(a + " != " + b);
+      const vu = liste.map((x) => x.cle).join(",");
+      if (vu !== attendu) throw new Error("lu : " + vu + "\n  attendu : " + attendu);
     });
+  note("les douze servis : " + liste.map((x) => x.cle).slice(0, 3).join(", ") + " … "
+     + liste[liste.length - 1].cle + " (sur 301 entrees)");
 });
+
+/* ══ ET LE TRI, EPROUVE LA OU IL SERT VRAIMENT ═════════════════════════════
+   L'ACTE CI-DESSUS NE SUFFIT PAS, ET IL FAUT LE DIRE : mesure faite en
+   retirant le .sort() de jetonsDuDoc, il reste vert. La raison est que
+   Firestore rend les cles d'une carte DEJA triees, et que ce banc les insere
+   de toute facon dans l'ordre. Le tri n'y change donc rien — ce qui veut aussi
+   dire qu'en production il est probablement redondant.
+
+   Mais le serveur lit aussi des documents que l'Admin SDK a ecrits, et rien ne
+   garantit cet ordre pour toujours. Le tri est donc eprouve ici sur un objet
+   JavaScript ordinaire dont les cles sont posees A L'ENVERS : c'est le seul
+   endroit ou son retrait se voit, et sans lui ce sont douze AUTRES appareils
+   qui seraient servis. */
+await doit("sur une carte posee a l'envers, le serveur sert quand meme les douze premieres",
+  async () => {
+    const carte = {};
+    for (let i = 19; i >= 0; i--) carte["app" + String(i).padStart(2, "0")] = { token: jeton(i), appareil: "a" + i };
+    const lu = jetonsDuDoc({ jetons: carte }).map((x) => x.cle).join(",");
+    const veut = Array.from({ length: 12 }, (_, i) => "jetons.app" + String(i).padStart(2, "0")).join(",");
+    if (lu !== veut) throw new Error("lu : " + lu + "\n  attendu : " + veut);
+  });
 
 /* ACTE 5 — LE FILTRE DE VRAISEMBLANCE ───────────────────────────────────── */
 await doit("le serveur ignore ce qui ne peut pas etre un jeton", async () => {

@@ -31,25 +31,135 @@
    une ligne juste dans un message d'echec. */
 const blanc = (s) => s.replace(/[^\n]/g, " ");
 
-/* LES COMMENTAIRES D'UN FICHIER .js. Pas de piege HTML ici, mais le meme
-   piege peut venir d'une chaine de caracteres ou d'une expression
-   rationnelle. On n'ouvre donc un commentaire que si le caractere non blanc
-   qui le precede ne peut pas terminer une expression : ni lettre, ni chiffre,
-   ni guillemet, ni parenthese fermante. « accept="image/* » est precede d'un
-   « e », « catch (e) { /* » d'une accolade. */
-export function sansCommentairesJs(src) {
-  let dedans = String(src);
-  dedans = dedans.replace(/\/\*[\s\S]*?\*\//g, (bloc, i, tout) => {
-    let j = i - 1;
-    while (j >= 0 && /[ \t]/.test(tout[j])) j--;
-    const avant = j < 0 ? "\n" : tout[j];
-    if (/[A-Za-z0-9_$"'`)\]]/.test(avant)) return bloc;   // pas un commentaire
-    return blanc(bloc);
-  });
-  return dedans.replace(/(^|[^:])\/\/[^\n]*/g, (m, p) => p + blanc(m.slice(p.length)));
+/* ══ UN SEUL NETTOYEUR, ET C'EST LE BON ════════════════════════════════════
+   CE FICHIER EN AVAIT UN AUTRE, A EXPRESSIONS REGULIERES, ET IL ETAIT AVEUGLE
+   LA OU IL NE FAUT PAS. Il effacait tout « // » non precede d'un « : » ET LA
+   FIN DE LA LIGNE AVEC — y compris a l'interieur d'une chaine de caracteres.
+   Demonstration executee : une phrase interdite posee sur une ligne contenant
+   par ailleurs « var _sep = "a // b"; » disparaissait du texte controle, le
+   garde-fou affichait tout vert, et la phrase partait bel et bien en ligne. Le
+   meme defaut, exactement, que celui que ce depot vient de corriger : un
+   controle d'absence qui ne regarde pas le texte livre.
+
+   ET alleger-site.mjs — celui qui fabrique le fichier REELLEMENT publie — en
+   avait un troisieme, caractere par caractere, qui savait reconnaitre une
+   chaine mais ne retirait un « // » que s'il etait seul sur sa ligne. Un
+   commentaire en fin de ligne n'etait donc pas retire, et la premiere
+   apostrophe francaise qui s'y trouvait (« ce n'est PAS msgs.length ») ouvrait
+   une chaine que rien ne refermait : tout le reste du fichier passait pour du
+   texte, et les commentaires suivants partaient en ligne. Mesure : 31,2 %
+   retire par le garde-fou, 29,1 % par la production.
+
+   CELUI-CI EST LE SEUL DES TROIS, ET IL PREND LE MEILLEUR DE CHACUN : il lit
+   caractere par caractere (donc il sait ce qu'est une chaine), et il retire
+   aussi les commentaires de fin de ligne (donc une apostrophe francaise ne
+   l'aveugle plus). Les deux seules exceptions sont les cas ou « // » n'est pas
+   un commentaire hors chaine : precede de « : » (une URL) ou de « \ » (les
+   deux slashs echappes d'une expression rationnelle, comme /^https?:\/\//).
+
+   DEUX MODES, UNE SEULE LOGIQUE. Les garde-fous BLANCHISSENT (les numeros de
+   ligne sont conserves, pour pouvoir citer une ligne juste) ; la production
+   RETIRE (c'est tout l'objet de l'allegement). alleger-site.mjs verifie en
+   plus, pour chaque bloc, que le resultat se compile encore, et livre le bloc
+   d'origine si ce n'est pas le cas. */
+/* UNE EXPRESSION RATIONNELLE N'EST NI UNE CHAINE NI UNE DIVISION, et l'ignorer
+   coutait cher. outils-admin.js:68 contient « .replace(/"/g, "&quot;") » : sans
+   cette reconnaissance, le guillemet DANS l'expression ouvre une chaine que
+   rien ne referme, et plus un seul commentaire du reste du fichier n'est
+   retire. Mesure : le bloc qui cite l'ancien code de la diffusion de zone
+   survivait, et le controle « une seule fonction parle a Google » comptait
+   deux occurrences de getMessaging() au lieu d'une.
+
+   Un « / » commence une expression rationnelle quand ce qui le precede ne peut
+   pas terminer une valeur — apres « = », « ( », « , », « return »… — et une
+   division sinon. C'est l'heuristique habituelle, et elle suffit ici. */
+const AVANT_REGEX = "(,=:[!&|?{};+-*%~^<>\n";
+const MOTS_AVANT_REGEX = ["return", "typeof", "case", "in", "of", "new",
+  "delete", "void", "do", "else", "yield", "await", "instanceof"];
+function debutDeRegex(out) {
+  let k = out.length - 1;
+  while (k >= 0 && /\s/.test(out[k])) k--;
+  if (k < 0) return true;
+  const c = out[k];
+  if (AVANT_REGEX.indexOf(c) !== -1) return true;
+  if (/[A-Za-z0-9_$]/.test(c)) {
+    let j = k;
+    while (j >= 0 && /[A-Za-z0-9_$]/.test(out[j])) j--;
+    return MOTS_AVANT_REGEX.indexOf(out.slice(j + 1, k + 1)) !== -1;
+  }
+  return false;
+}
+/* La fin de l'expression : le premier « / » non echappe et hors classe
+   « [...] », ou un « / » n'a pas besoin d'etre echappe. */
+function finDeRegex(js, i) {
+  let k = i + 1, ech = false, classe = false;
+  while (k < js.length) {
+    const c = js[k];
+    if (c === "\n") return -1;                  // pas une expression apres tout
+    if (ech) { ech = false; k++; continue; }
+    if (c === "\\") { ech = true; k++; continue; }
+    if (classe) { if (c === "]") classe = false; k++; continue; }
+    if (c === "[") { classe = true; k++; continue; }
+    if (c === "/") return k;
+    k++;
+  }
+  return -1;
 }
 
-/* LES COMMENTAIRES D'UN index.html. On ne retire « slash-etoile » QUE dans le
+function parcourir(js, surCommentaire) {
+  let out = "", dans = null, ech = false, i = 0;
+  while (i < js.length) {
+    const c = js[i], d = js[i + 1];
+    if (dans) {
+      /* DANS UNE CHAINE : rien n'est un commentaire, meme « // ». */
+      out += c;
+      if (ech) ech = false;
+      else if (c === "\\") ech = true;
+      else if (dans === "`" && c === "`") dans = null;
+      else if (dans !== "`" && c === dans) dans = null;
+      i++; continue;
+    }
+    if (c === '"' || c === "'" || c === "`") { dans = c; out += c; i++; continue; }
+    if (c === "/" && d === "*") {
+      const f = js.indexOf("*/", i + 2);
+      if (f === -1) { out += surCommentaire(js.slice(i), false); break; }
+      out += surCommentaire(js.slice(i, f + 2), false);
+      i = f + 2; continue;
+    }
+    if (c === "/" && d === "/") {
+      const avant = i > 0 ? js[i - 1] : "\n";
+      /* « : » = une URL hors chaine ; « \ » = le slash final d'une expression
+         rationnelle qui suit un slash echappe. */
+      if (avant !== ":" && avant !== "\\") {
+        let f = js.indexOf("\n", i);
+        if (f === -1) f = js.length;
+        out += surCommentaire(js.slice(i, f), true);
+        i = f; continue;
+      }
+    }
+    if (c === "/" && debutDeRegex(out)) {
+      const f = finDeRegex(js, i);
+      if (f !== -1) { out += js.slice(i, f + 1); i = f + 1; continue; }
+    }
+    out += c; i++;
+  }
+  return out;
+}
+
+/* LES COMMENTAIRES D'UN FICHIER .js, BLANCHIS. Le piege HTML
+   (« accept="image/*" ») est couvert sans regle speciale : cet asterisque est
+   DANS une chaine, donc le scanner n'y voit aucun commentaire. */
+export function sansCommentairesJs(src) {
+  return parcourir(String(src), (txt) => blanc(txt));
+}
+
+/* LA MEME CHOSE POUR LA PRODUCTION : on RETIRE. Un espace pour un bloc, afin
+   que « a/*x*\/b » reste « a b » et non « ab ». */
+export function retirerCommentairesJs(src) {
+  return parcourir(String(src), (txt, ligne) => (ligne ? "" : " "));
+}
+
+/* LES COMMENTAIRES D'UN index.html. On ne lit « slash-etoile » QUE dans le
    corps des <script> et des <style>, et « <!-- --> » partout. */
 export function sansCommentairesHtml(html) {
   return String(html)
