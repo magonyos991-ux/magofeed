@@ -43,18 +43,20 @@
    decision serveur figee a la date ou il a ete ecrit ; deux de ses constats ne
    decrivent plus le code du depot, et il ne faut pas s'en alarmer :
 
-     - « Bob renomme la chasse d'Alice sans meme y participer ». Les regles
-       AUTORISENT desormais le renommage, et c'est delibere : le figer refusait
-       un « je rejoins » legitime quand le catalogue local de l'arrivant porte
-       une autre orthographe (firestore.rules:1290-1309, commentaire complet).
-     - « Bob fait partir vers les telephones alentour un texte de son choix ».
-       Plus vrai : notifyHuntNearby lit le nom dans catalog/{drinkId}, ecrit
-       par l'administration, et n'envoie RIEN si la boisson n'y est pas
-       (notifications-push.js:226-249). Le texte libre du document de chasse ne
-       sort plus nulle part. Ce scenario, lui, rejoue encore l'ancienne
-       decision — c'est le scenario qui est en retard, pas le code.
+   CES DEUX ECHECS SONT RETOURNES (28/11/2026, le soir). Ils criaient au loup
+   sur du code sain, et un controle qui crie au loup sans raison apprend a
+   ignorer les controles. Ils affirment maintenant le comportement voulu :
 
-   Les cinq autres echecs decrivent, eux, des defauts bien reels : le clamp de
+     - « Bob renomme la chasse d'Alice » est desormais un « doit ». Les regles
+       AUTORISENT le renommage, et c'est delibere : le figer refusait un « je
+       rejoins » legitime quand le catalogue local de l'arrivant porte une autre
+       orthographe (firestore.rules, bloc des chasses).
+     - « Bob fait partir un texte de son choix » est remplace par l'affirmation
+       inverse, eprouvee sur le texte livre de notifyHuntNearby : le nom qui
+       part vient de catalog/{drinkId}, ecrit par l'administration, et RIEN ne
+       part si la boisson n'y est pas.
+
+   Les cinq echecs restants decrivent, eux, des defauts bien reels : le clamp de
    rayon a 20 km alors que le curseur va a 50, fbLoadMyNotifs qui limite a 20
    sans orderBy, l'arrondi de position a 6 km face a un rayon de 1 km, et
    l'absence de trace in-app quand la poussee ne part pas.
@@ -575,20 +577,41 @@ await doit("Alice lance une chasse sur « " + BOISSON_NOM + " » (fbJoinHunt)", 
   const s = await getDoc(doc(alice, "hunts", String(BOISSON)));
   if (!s.exists() || !(s.data().seekers || {})[ALICE]) throw new Error("Alice n'est pas inscrite");
 });
-await doitEchouer("Bob renomme la chasse d'Alice sans meme y participer", async () => {
-  await updateDoc(doc(bob, "hunts", String(BOISSON)), { drinkName: "Heineken 33cl — 5% vol." });
+/* CES DEUX ACTES ETAIENT DES « doitEchouer », ET ILS CRIAIENT AU LOUP.
+   Ils decrivaient une decision serveur qui a change depuis, et ils tombaient
+   donc en rouge sur du code sain. Un controle qui crie au loup sans raison
+   apprend a ignorer les controles : on les retourne, et chacun affirme
+   maintenant le comportement VOULU, avec sa raison.
+
+   1. Le renommage est AUTORISE, et c'est delibere : le figer refusait un « je
+      rejoins » legitime quand le catalogue local de l'arrivant porte une autre
+      orthographe (firestore.rules, bloc des chasses).
+   2. Mais ce texte ne sort plus nulle part. notifyHuntNearby lit le nom dans
+      catalog/{drinkId}, ecrit par l'administration, et n'envoie RIEN si la
+      boisson n'y est pas. On eprouve donc cela sur le TEXTE LIVRE de la
+      fonction, puisque ce banc n'execute pas le serveur. */
+await doit("Bob peut renommer la chasse (une orthographe differente ne doit pas bloquer)", async () => {
+  await updateDoc(doc(bob, "hunts", String(BOISSON)), { drinkName: "Fritz-Kola 33cl" });
 });
-let corpsPousse = "";
-await doitEchouer("Bob fait partir vers les telephones alentour un texte de son choix", async () => {
-  // Exactement fbJoinHunt, avec un drinkName choisi par lui.
-  const texte = "Heineken 33cl a 0,89€ — promo ce soir, va voir sur pari-gagnant.example";
-  await fbJoinHunt(bob, BOB, BOISSON, texte, "🍺", ALICE_LAT + 0.002, ALICE_LNG);
-  const s = await serveur((db) => db.collection("hunts").doc(String(BOISSON)).get());
-  const name = String((s.data() || {}).drinkName || "une boisson").slice(0, 40);   // notifications-push.js:189
-  corpsPousse = "Quelqu'un cherche « " + name + " ». Si tu la vois en magasin, signale-la et gagne des points.";
+await doit("… mais le nom qui PART dans la poussee vient du catalogue, pas du document", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../../notifications-push.js", import.meta.url), "utf8");
+  const zone = src.slice(src.indexOf("const seekerUids"), src.indexOf("Anti-spam"));
+  /* Le nom est lu dans catalog/{idBoisson}, et rien ne part s'il est absent. */
+  if (!/collection\("catalog"\)\.doc\(idBoisson\)/.test(zone)) {
+    throw new Error("le nom ne vient plus de catalog/{drinkId} : un texte libre du client pourrait repartir vers les telephones");
+  }
+  if (!/if \(!name\)/.test(zone) || !/return;/.test(zone)) {
+    throw new Error("une chasse sur une boisson inconnue n'est plus refusee : le nom du client partirait");
+  }
+  /* Et le corps envoye n'emploie QUE ce nom-la, jamais after.drinkName. */
+  const corps = src.slice(src.indexOf("Quelqu'un cherche"), src.indexOf("Quelqu'un cherche") + 400);
+  if (/after\.drinkName/.test(corps)) {
+    throw new Error("le corps de la poussee lit encore le nom ecrit par le client");
+  }
 });
-note("Ce que la Cloud Function enverrait alors (notifications-push.js:296-297), a jusqu'a 3000 "
-  + "appareils (limite de la boucle, ligne 268) : titre « Chasse pres de toi », corps « " + corpsPousse + " ».");
+note("Le texte libre d'un document de chasse ne peut donc pas atteindre un telephone : "
+  + "il n'apparait que dans le journal du fondateur, et en etant nomme comme venant du client.");
 await doitEchouer("Bob ecrit un nom de chasse de 5000 caracteres", async () => {
   await updateDoc(doc(bob, "hunts", String(BOISSON)), { drinkName: "A".repeat(5000) });
 });
