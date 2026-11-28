@@ -6007,8 +6007,20 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
 window.fbDisablePush = async function() {
   try {
     var user = auth.currentUser; if (!user) return { ok: false, reason: "no-user" };
+    /* ON RETIRE L'ENTREE, ON NE LA VIDE PLUS. Avant, l'extinction ecrivait
+       « jetons.<id> = { token: null } ». jetonsDuDoc ignore une entree sans
+       jeton : aucun envoi ne partait donc vers elle, donc Google ne la
+       refusait jamais, donc rien ne l'elaguait — elle etait IMMORTELLE. Depuis
+       que les regles plafonnent la carte a douze appareils, ces entrees vides
+       prenaient des places pour de bon : quelqu'un qui change souvent de
+       navigateur finissait par ne plus pouvoir reactiver ses notifications du
+       tout. deleteField() libere la place. Verifie contre l'emulateur :
+       Firestore accepte deleteField() imbrique dans une carte avec merge,
+       l'autre appareil et la position restent intacts. */
+    var _vide = {};
+    _vide[window.magoIdAppareil()] = deleteField();
     await setDoc(doc(db, "pushTokens", user.uid),
-      { token: null, updatedAt: serverTimestamp(), jetons: _chargeAppareil(null) }, { merge: true });
+      { token: null, updatedAt: serverTimestamp(), jetons: _vide }, { merge: true });
     try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
     return { ok: true };
   } catch (e) {
@@ -6169,6 +6181,14 @@ window.fbLireAlertesAdmin = async function(n) {
            trois cas s'est produit ; les lignes ecrites avant ce correctif
            n'ont pas le champ, et on ne pretend rien pour elles. */
         envoi: String(x.envoi || ""),
+        /* POURQUOI LE SECOURS PAR COURRIEL N'EST PAS PARTI. Deux pannes
+           differentes donnaient la MEME ligne a l'ecran : pas de cle Brevo
+           dans l'environnement de la fonction, ou pas d'adresse dans Firebase
+           Auth. L'une se repare avec « firebase functions:secrets:set »,
+           l'autre en ajoutant une adresse au compte : ce n'est pas la meme
+           journee de travail. Aucune adresse n'est jamais rendue — seulement
+           laquelle des deux pannes c'est. */
+        secours: String(x.secours || ""),
         echecs: Array.isArray(x.echecs) ? x.echecs.map(String).slice(0, 3) : []
       };
     });
@@ -35050,6 +35070,9 @@ window._rafraichirListeAlertes=function(){
       else if(a.fini){ etat="aucun appareil enregistr\u00E9 \u00B7 ancienne version du serveur"; coul="#b42318"; }
       else { etat="\u00E9tat inconnu : trace \u00E9crite par une version du serveur ant\u00E9rieure au 28/11"; coul="var(--s3)"; }
       if(a.courriel)etat+=" \u00B7 e-mail de secours envoy\u00E9";
+      else if(a.secours==="sans-cle")etat+=" \u00B7 pas d'e-mail de secours : la cl\u00E9 Brevo n'est pas dans l'environnement de la fonction (firebase functions:secrets:set BREVO_API_KEY)";
+      else if(a.secours==="sans-adresse")etat+=" \u00B7 pas d'e-mail de secours : aucune adresse sur ce compte dans Firebase Auth";
+      else if(a.secours==="refuse")etat+=" \u00B7 Brevo a refus\u00E9 l'e-mail de secours";
       /* LE CODE D'ERREUR, PAS SEULEMENT « refuse ». Un jeton mort se reactive en
          deux gestes ; une cle VAPID fausse demande d'ouvrir la console Firebase.
          Ce n'est pas la meme journee de travail. */

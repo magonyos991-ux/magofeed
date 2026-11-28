@@ -329,3 +329,84 @@ nommer tes appareils.
 Ce que l'ecran ne dira plus jamais, et c'est volontaire : que la poussee est
 arrivee. Le serveur sait seulement que Google a accepte le message. Personne,
 dans cette architecture, ne peut savoir qu'une notification a ete affichee.
+
+### Ce que la relecture adverse a trouve dans ce correctif-la (28/11/2026)
+
+Seize constats, aucun refute. Les voici dans l'ordre de ce qui te concerne.
+
+**Il fallait un plafond, et il n'y en avait aucun.** En remplacant un champ
+unique par une **carte**, le correctif avait ouvert une porte : la regle
+Firestore ne verifiait rien du contenu de `pushTokens/{uid}`. Or l'app cree un
+compte anonyme pour **chaque visiteur**, sans inscription. N'importe qui
+pouvait donc ouvrir la console de son navigateur et poser **4648 entrees
+inventees** dans son propre document — chiffre mesure contre l'emulateur, le
+seul plafond etant la limite de 1 Mio d'un document. Comme le serveur fait un
+appel a Google **par entree**, et que la diffusion de zone lit jusqu'a 3000
+documents, un seul document gonfle suffisait a faire exploser une chasse. Sans
+que l'attaquant depense un centime, et avec la facture pour toi.
+La regle plafonne maintenant a **douze appareils** et type chaque champ ; le
+serveur plafonne **aussi a la lecture**, parce qu'une regle ne protege que les
+ecritures futures, jamais un document deja gonfle.
+→ C'est pour ca que la commande complete est obligatoire : elle deploie les
+**regles** en meme temps que les fonctions.
+
+**Ce qui n'est pas resolu, et que tu dois savoir.** Rien n'empeche quelqu'un de
+creer des milliers de comptes anonymes et donc des milliers de documents
+`pushTokens`. Ca ne fait plus exploser les envois (douze appareils par compte,
+au maximum), mais ca peut pousser tes 169 comptes reels hors de la fenetre des
+3000 documents que la diffusion de zone lit. Si un jour tes alertes de chasse
+ne touchent plus personne alors que tout le reste va bien, regarde le nombre de
+**comptes lus** dans la ligne du journal : il est ecrit la exprès. Le fermer
+pour de bon demande une autre facon d'interroger la base, et c'est un autre
+chantier.
+
+**La reponse de Google n'etait pas lue.** La diffusion de zone et le recap
+appelaient `sendEach` sans regarder ce qu'il rend. Or `sendEach` ne leve pas
+quand un message echoue : il rend une reponse **par message**. Donc aucun jeton
+mort n'etait jamais elague par ces chemins, et le journal inscrivait le nombre
+de messages **empiles** comme s'il s'agissait du nombre accepte. Nouvelle porte
+de sortie partagee, `envoyerLot`, qui lit la reponse, elague par personne, et
+rend des chiffres vrais.
+
+**Le journal devinait, et il se trompait.** Sa regle disait « jetons > 0,
+poussees 0 : Google a refuse ». Or l'appel passait le nombre de comptes de
+**toute la base** en « jetons » — 169 chez toi. Donc la sortie **la plus
+frequente** d'une chasse — personne dans sa zone, aucun appel a Google —
+s'affichait « envoi refuse par Google », et t'aurait envoye chercher une cle
+VAPID qui n'a jamais eu de probleme. C'est l'erreur du 28 novembre a l'envers :
+au lieu d'accuser le telephone, on accusait Google. Le serveur dit maintenant
+lui-meme lequel des cas s'est produit.
+
+**Trois phrases disaient encore « va voir ailleurs ».** « si rien n'arrive ici,
+c'est qu'un autre appareil l'a recue » (faux : cet appareil-ci fait partie des
+acceptes) ; « Tout est bon cote telephone […] c'est la fonction serveur
+notifyHuntNearby » (cet ecran ne lit jamais l'etat de cette fonction) ; et une
+legende qui promettait « tu dois recevoir la notif » sous un bouton qui
+n'envoie rien. Les trois sont retirees et interdites par un controle.
+
+**Eteindre les notifications n'etait pas fiable.** L'ecriture n'etait pas
+attendue, son erreur etait avalee. Hors reseau, l'ecran disait OFF et le
+serveur continuait d'envoyer — **a vie**, puisque rien ne rejouait jamais
+l'ecriture. Desormais l'echec est dit, et le demarrage suivant rattrape.
+
+**Une alerte ne pouvait plus jamais partir.** « Compte Google lie » attendait
+un champ que les regles Firestore **interdisent** d'ecrire. Tu croyais etre
+prevenu quand quelqu'un relie son Gmail ; tu ne l'as jamais ete. La branche est
+retiree plutot que de promettre ce qui ne peut pas arriver.
+
+**Et mes propres garde-fous ne voyaient pas le defaut.** Trois d'entre eux :
+le nettoyage des commentaires de `index.html` avalait 33 % du fichier — dont la
+totalite du panneau des notifications — a cause d'un `accept="image/*"` pris
+pour un debut de commentaire ; le detecteur de suppression du document ne
+reconnaissait pas la forme que le defaut avait reellement prise ; et le
+scenario qui « prouvait » le correctif recopiait le code de l'app, si bien
+qu'en cassant l'original il affichait encore 17/17. Tous les trois sont
+reparés, chacun eprouve sur le defaut remis en place. Et ils entrent dans le
+gate de publication : ils existaient depuis des semaines **sans qu'aucune
+machine ne les lance**.
+
+**Enfin : rouvre l'app une fois sur CHAQUE appareil.** Un compte ne porte
+aujourd'hui qu'un seul jeton, ecrit par l'ancien code. Le premier appareil qui
+tourne le code neuf prend sa place — exactement comme avant, et une seule fois
+au lieu de chaque ouverture. La fenetre se referme des que l'appareil victime
+rouvre Magofeed. C'est mesure dans `scenarios/jeton-par-appareil.mjs`, acte 8.

@@ -480,6 +480,8 @@ const dom = await pg.evaluate(async () => {
             { titre: "refusee", corps: "", at: Date.now(), poussees: 0, jetons: 1, courriel: false, fini: true, envoi: "refuse", echecs: ["x"] },
             { titre: "rien a envoyer", corps: "Personne dans sa zone", at: Date.now(), poussees: 0, jetons: 169, courriel: false, fini: true, envoi: "rien-tente", echecs: [] },
             { titre: "liste illisible", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "illisible", echecs: [] },
+            { titre: "sans cle brevo", corps: "", at: Date.now(), poussees: 0, jetons: 1, courriel: false, fini: true, envoi: "refuse", secours: "sans-cle", echecs: ["x"] },
+            { titre: "sans adresse", corps: "", at: Date.now(), poussees: 0, jetons: 1, courriel: false, fini: true, envoi: "refuse", secours: "sans-adresse", echecs: ["x"] },
             { titre: "ancienne ligne", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "", echecs: [] }]; };
   window.renderAlertes(); await attendre(200);
   const jrn = txtDe("alertes-liste");
@@ -489,13 +491,25 @@ const dom = await pg.evaluate(async () => {
      volontaire : l'ecran n'a pas le droit de parler de Google. */
   out.push(["« rien a envoyer » n'accuse PAS Google, meme avec 169 comptes lus",
     /aucun envoi tent\u00E9/.test(jrn), jrn.slice(0, 120)]);
-  out.push(["une seule ligne parle d'un refus de Google",
-    (jrn.match(/Google a refus\u00E9/g) || []).length === 1,
-    `${(jrn.match(/Google a refus\u00E9/g) || []).length} fois`]);
+  /* TROIS lignes « refuse » dans ce jeu d'essai, et AUCUNE pour la ligne
+     « rien a envoyer » : c'est ca qu'on mesure. Avant le correctif, cette
+     derniere tombait dans la branche « envoi refuse par Google » avec ses 169
+     comptes lus, et envoyait chercher une panne chez Google qui n'existait pas. */
+  out.push(["« Google a refuse » n'apparait QUE sur les lignes refusees",
+    (jrn.match(/Google a refus\u00E9 tous les envois/g) || []).length === 3,
+    `${(jrn.match(/Google a refus\u00E9 tous les envois/g) || []).length} fois sur 3 lignes refusees`]);
   out.push(["« liste illisible » est dit, et pas confondu avec « aucun appareil »",
     /n'a pas pu LIRE la liste/.test(jrn), ""]);
   out.push(["une trace d'avant le correctif est nommee comme telle, sans conclusion",
     /version du serveur ant\u00E9rieure/.test(jrn), ""]);
+  /* DEUX PANNES DIFFERENTES, DEUX REPARATIONS DIFFERENTES. Elles donnaient la
+     meme ligne : « envoi refuse par Google », sans dire pourquoi le secours
+     n'avait pas pris le relais. */
+  out.push(["le journal distingue « pas de cle Brevo » de « pas d'adresse »",
+    /cl\u00E9 Brevo n'est pas dans l'environnement/.test(jrn) && /aucune adresse sur ce compte/.test(jrn),
+    jrn.slice(0, 100)]);
+  out.push(["et il ne revele AUCUNE adresse e-mail",
+    !/@/.test(jrn), "le journal ne doit jamais ecrire l'adresse de quiconque"]);
   out.push(["le journal n'invente plus « envoi interrompu avant la fin »",
     !/envoi interrompu avant la fin/.test(jrn),
     "ce texte s'affichait sur CHAQUE trace de chasse : seul sendToAdmins posait « fini »"]);

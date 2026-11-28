@@ -92,8 +92,9 @@ const CHARGES_ATTENDUES = [
   'var _payload = { token: token, updatedAt: serverTimestamp(),\n                     appareil: window.magoNomAppareil(), jetons: _chargeAppareil(token) };',
   /* chemin natif (Capacitor) */
   'var chargeN = { token: jeton, updatedAt: serverTimestamp(), natif: true,\n                      appareil: window.magoNomAppareil(), jetons: _chargeAppareil(jeton) };',
-  /* extinction d'un seul appareil */
-  '{ token: null, updatedAt: serverTimestamp(), jetons: _chargeAppareil(null) }, { merge: true });'
+  /* extinction d'un seul appareil : on RETIRE l'entree au lieu de la vider */
+  "_vide[window.magoIdAppareil()] = deleteField();",
+  "{ token: null, updatedAt: serverTimestamp(), jetons: _vide }, { merge: true });"
 ];
 await doit("les charges rejouees ici sont encore celles du index.html livre", async () => {
   const manquantes = CHARGES_ATTENDUES.filter((c) => !HTML.includes(c));
@@ -111,10 +112,11 @@ async function fbEnablePush(db, uid, jeton, id, nom, lat, lng) {
   if (lat != null && lng != null) { charge.lat = lat; charge.lng = lng; }
   return setDoc(doc(db, "pushTokens", uid), charge, { merge: true });
 }
-async function fbDisablePush(db, uid, id, nom) {
-  _idCourant = id; _nomCourant = nom || "";
+async function fbDisablePush(db, uid, id) {
+  const vide = {};
+  vide[id] = deleteField();
   return setDoc(doc(db, "pushTokens", uid),
-    { token: null, updatedAt: serverTimestamp(), jetons: _chargeAppareil(null) }, { merge: true });
+    { token: null, updatedAt: serverTimestamp(), jetons: vide }, { merge: true });
 }
 
 /* LES JETONS DE CE SCENARIO ONT LA LONGUEUR DES VRAIS. jetonsDuDoc ecarte

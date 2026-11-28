@@ -319,10 +319,11 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
   /* LES DEUX CHEMINS. Le natif (Capacitor) et le web ecrivent chacun leur
      charge : en corriger un seul laissait l autre voler le jeton. */
   ok("les DEUX chemins d ecriture posent l entree d appareil",
-     (html.match(/jetons:\s*_chargeAppareil\(/g) || []).length >= 3,
-     `${(html.match(/jetons:\s*_chargeAppareil\(/g) || []).length} ecriture(s) (web, natif, extinction)`);
+     (html.match(/jetons:\s*_chargeAppareil\(/g) || []).length >= 2,
+     `${(html.match(/jetons:\s*_chargeAppareil\(/g) || []).length} ecriture(s) (web, natif)`);
   ok("l extinction ne coupe QUE cet appareil",
-     /fbDisablePush[\s\S]{0,600}jetons:\s*_chargeAppareil\(null\)/.test(html), "");
+     /fbDisablePush[\s\S]{0,1600}_vide\[window\.magoIdAppareil\(\)\] = deleteField\(\)/.test(html),
+     "et elle RETIRE l entree : une entree vide n est jamais elaguee, elle prenait une place a vie");
 }
 
 /* ── 9. L ECRAN N AFFIRME PLUS CE QU IL NE SAIT PAS ──────────────────────── */
