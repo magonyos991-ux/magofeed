@@ -19,8 +19,9 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R = "/home/user/magofeed";
+const R = RACINE;
 const etapes = [];
 const ok = (n, c, d) => etapes.push([n, !!c, d || ""]);
 

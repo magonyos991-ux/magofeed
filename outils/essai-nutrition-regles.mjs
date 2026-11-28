@@ -4,8 +4,9 @@
    donne un couple couverture/precision ; on ne retient une regle que si sa
    precision est assez haute pour ne pas mentir. */
 import fs from "node:fs";
+import { RACINE } from "./racine.mjs";
 const UA={headers:{"User-Agent":"Magofeed/1.0 (github magonyos991-ux/magofeed)"}};
-const racine="/home/user/magofeed";
+const racine=RACINE;
 const cacheFic="/tmp/claude-0/-home-user-magofeed/a4554d7d-14ce-523f-8a9e-0a25d074053d/scratchpad/off-hits.json";
 globalThis.window={};
 (0,eval)(fs.readFileSync(racine+"/data/drinks.js","utf8"));

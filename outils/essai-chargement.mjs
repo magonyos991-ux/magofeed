@@ -27,8 +27,9 @@ const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/inde
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R="/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 let LENT=0; /* ms de retard sur data/drinks.js : garantit une lecture PENDANT le remplissage */
 const srv=createServer(async(q,s)=>{

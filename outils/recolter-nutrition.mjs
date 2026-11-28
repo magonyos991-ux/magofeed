@@ -7,13 +7,14 @@
    repart ou elle s'etait arretee, sans refaire ce qui est deja fait.
    Usage : node outils/recolter-nutrition.mjs [--max N] */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { RACINE } from "./racine.mjs";
 const ETAT="/tmp/claude-0/-home-user-magofeed/a4554d7d-14ce-523f-8a9e-0a25d074053d/scratchpad/recolte/etat.json";
 const UA={"User-Agent":"Magofeed/1.0 (application communautaire de boissons sans alcool; contact via github.com/magonyos991-ux/magofeed)"};
 const PAUSE=620;                       /* ~97 requetes/minute, sous la limite */
 const MAX=(()=>{const i=process.argv.indexOf("--max");return i>0?Number(process.argv[i+1]):Infinity;})();
 
 globalThis.window={};
-const src=readFileSync("/home/user/magofeed/data/drinks.js","utf8");
+const src=readFileSync(RACINE + "/data/drinks.js","utf8");
 const DRINKS=(new Function(src+";return typeof DRINKS!=='undefined'?DRINKS:window.DRINKS;"))();
 
 let etat={faits:{},requetes:0,debut:Date.now()};

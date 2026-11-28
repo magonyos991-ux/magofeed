@@ -34,8 +34,9 @@
 import { createServer } from "node:http";
 import { readFile, access } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R = "/home/user/magofeed";
+const R = RACINE;
 const LEAFLET = R + "/node_modules/leaflet/dist/leaflet.js";
 try {
   await access(LEAFLET);

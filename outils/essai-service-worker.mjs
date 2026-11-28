@@ -50,8 +50,9 @@ import { readFile, readdir, writeFile, mkdtemp, cp, rm } from "node:fs/promises"
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R = process.env.MAGO_RACINE || "/home/user/magofeed";
+const R = RACINE;
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const etapes = [];
 function verifier(nom, cond, detail) { etapes.push([nom, !!cond, detail || ""]); }

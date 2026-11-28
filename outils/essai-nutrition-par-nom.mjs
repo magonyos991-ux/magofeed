@@ -7,8 +7,9 @@
    on lance la recherche par nom, et on compare. Le taux d'accord obtenu est
    la precision de la methode. */
 import fs from "node:fs";
+import { RACINE } from "./racine.mjs";
 const UA={headers:{"User-Agent":"Magofeed/1.0 (github magonyos991-ux/magofeed)"}};
-const racine="/home/user/magofeed";
+const racine=RACINE;
 globalThis.window={};
 /* eval indirect : un module ESM est en mode strict, ou « var » resterait
    enferme dans l'eval. (0,eval) execute au scope global et pose bien

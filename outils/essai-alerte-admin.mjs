@@ -28,8 +28,9 @@ import { createServer } from "node:http";
 import { readFile, mkdir, writeFile, copyFile, rm } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { createRequire } from "node:module";
+import { RACINE } from "./racine.mjs";
 
-const R = "/home/user/magofeed";
+const R = RACINE;
 const F = join(R, "functions-a-deployer");
 const v = [];
 const ok = (n, c, d) => v.push([n, !!c, d || ""]);

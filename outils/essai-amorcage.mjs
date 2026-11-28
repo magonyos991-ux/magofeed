@@ -43,8 +43,9 @@ import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createServer as serveurNet } from "node:net";
+import { RACINE } from "./racine.mjs";
 
-const R=process.env.MAGO_RACINE||"/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const PROJET="magofeed-7f621";   /* celui de firebaseConfig : l'app en mode repetition parle a cet espace */
 

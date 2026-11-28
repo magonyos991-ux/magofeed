@@ -646,3 +646,23 @@ controles.
   `tests-regles/scenarios/verif-*`, par un commit sans rapport. Ils ne genent
   personne et ne tournent dans aucun workflow ; plus aucun nouveau ne peut
   entrer par accident. Si tu veux les retirer un jour, dis-le.
+
+#### Les deux echecs de deploiement du 28/11 au soir, et ce qu'ils ont revele
+
+Brancher les essais d'ecran au gate a fait echouer le deploiement deux fois.
+Les deux echecs etaient des defauts reels, invisibles jusque-la.
+
+**1. Playwright ne tournait plus en CI depuis qu'Ubuntu est passe a 26.04.**
+« ERROR: Playwright does not support chromium on ubuntu26.04-x64 ». L'etape qui
+l'installait deja etait marquee non bloquante : son echec etait invisible, et
+les pages d'apercu de lien (`/f/*.html`) n'etaient plus regenerees du tout.
+Les deux jobs sont fixes sur `ubuntu-24.04`, avec la raison ecrite sur place.
+
+**2. Trente-neuf outils ne pouvaient tourner que sur une seule machine.** Ils
+portaient `const R = "/home/user/magofeed"`. Sur un runner GitHub, le depot vit
+ailleurs : « ENOENT: no such file or directory ». C'est une des raisons pour
+lesquelles un seul des 46 essais du depot etait branche au deploiement — on ne
+peut pas brancher a une mise en ligne un controle qui ne demarre nulle part
+ailleurs. La racine vient maintenant de `outils/racine.mjs`, deduite de la
+position du fichier. Verifie en recopiant le depot a un autre chemin : les cinq
+essais du gate y passent a l'identique.

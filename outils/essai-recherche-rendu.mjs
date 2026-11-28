@@ -31,8 +31,9 @@ const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/inde
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R=process.env.MAGO_RACINE||"/home/user/magofeed";
+const R=RACINE;
 const CPU=Number(process.env.CPU||4);
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 let LENT=0; /* ms de retard sur data/drinks.js : force un lancement « a froid » (app prete apres le plancher du splash) */
