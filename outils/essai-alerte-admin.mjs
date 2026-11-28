@@ -596,6 +596,20 @@ dom.forEach((x) => v.push(x));
    ne depasse jamais « Autorise les notifications » — l'essai n'aurait alors
    rien controle du tout. */
 await ctx.grantPermissions(["notifications"], { origin: `http://127.0.0.1:${port}` });
+/* ET ON VERIFIE QUE LA PERMISSION A VRAIMENT ETE ACCORDEE. Le 28/11 au soir,
+   trois controles sont tombes en CI et pas en local : le navigateur du runner
+   etait le « Chromium Headless Shell », qui n'implemente pas l'API des
+   permissions — grantPermissions n'y faisait rien, en silence, et le
+   diagnostic s'arretait a « Autorise les notifications » sans jamais atteindre
+   les branches eprouvees plus bas. Trois echecs sans rapport apparent, et on
+   cherche le defaut dans l'application. Un seul controle, ici, nomme la cause. */
+{
+  const { permissionAccordee } = await import("./navigateur.mjs");
+  ok("la permission des notifications est vraiment accordee dans ce navigateur",
+     await permissionAccordee(pg),
+     "sinon le diagnostic s'arrete avant les branches eprouvees ci-dessous : "
+     + "lance avec le VRAI Chromium, pas le « headless shell »");
+}
 const diag = await pg.evaluate(async () => {
   const out = [];
   const attendre = (ms) => new Promise((r) => setTimeout(r, ms));

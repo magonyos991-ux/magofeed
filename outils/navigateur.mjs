@@ -16,7 +16,9 @@
    Ici : on essaie les emplacements possibles, et on ne force l'executable que
    s'il est vraiment la. Partout ailleurs, Playwright trouve son navigateur
    tout seul. */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 const EMPLACEMENTS = [
   "/opt/node22/lib/node_modules/playwright/index.js",   // conteneur de dev
@@ -37,11 +39,83 @@ export async function playwright() {
     + String((derniere && derniere.message) || derniere));
 }
 
+/* ══ LE VRAI CHROMIUM, PAS LE « HEADLESS SHELL » ═══════════════════════════
+   CE QUI S'EST PASSE LE 28/11 AU SOIR. Les essais d'ecran venaient d'entrer
+   dans le gate. En local ils passaient (95/95), en CI ils rendaient 91/95 :
+   trois controles tombaient, tous sur des branches que le diagnostic n'atteint
+   que si la permission des notifications est accordee. A l'ecran, le CI lisait
+   « Etat : denied » apres un grantPermissions pourtant reussi.
+
+   LA CAUSE. Depuis Playwright 1.49, « chromium.launch() » sans affichage lance
+   par defaut le « Chromium Headless Shell » — un binaire allege qui
+   n'implemente pas l'API des permissions. grantPermissions n'y a donc aucun
+   effet, en silence. Ce conteneur-ci porte le VRAI Chromium a
+   /opt/pw-browsers/chromium, d'ou l'ecart entre les deux machines. Reproduit
+   en pointant executablePath sur le headless shell : 91/95, exactement les
+   trois memes controles.
+
+   ON CHERCHE DONC LE BINAIRE, PAS UN CANAL. « channel: "chromium" » ferait
+   l'affaire sur les versions recentes, mais son sens a change entre versions
+   et on ne peut pas le verifier depuis une machine qui n'a pas celle du
+   runner. Un chemin de fichier, lui, se verifie : existsSync. L'ordre est
+   explicite, et le dernier recours est dit a voix haute — un essai qui mesure
+   moins sans le dire est exactement ce que ce depot passe ses journees a
+   retirer. */
+const CANDIDATS_CHROMIUM = [
+  () => process.env.MAGO_CHROMIUM,
+  () => CHROMIUM_PREINSTALLE,                       // ce conteneur de dev
+  () => chercherDansLeCache()                       // un runner GitHub
+];
+
+/* Dans le cache de Playwright : un dossier « chromium-<revision> », puis
+   « chrome-linux64 » ou « chrome-linux », puis « chrome ». On prend la
+   revision la plus haute, et on ecarte explicitement les dossiers
+   « chromium_headless_shell- », qui portent le binaire allege. */
+function chercherDansLeCache() {
+  const base = process.env.PLAYWRIGHT_BROWSERS_PATH
+    || join(homedir(), ".cache", "ms-playwright");
+  let noms = [];
+  try { noms = readdirSync(base); } catch (e) { return null; }
+  const revs = noms
+    .filter((n) => /^chromium-\d+$/.test(n))
+    .map((n) => ({ n: n, r: Number(n.split("-")[1]) }))
+    .sort((a, b) => b.r - a.r);
+  for (const { n } of revs) {
+    for (const d of ["chrome-linux64", "chrome-linux"]) {
+      const c = join(base, n, d, "chrome");
+      if (existsSync(c)) return c;
+    }
+  }
+  return null;
+}
+
 export async function ouvrirNavigateur(options) {
   const pw = await playwright();
   const opts = Object.assign({}, options || {});
-  if (!opts.executablePath && existsSync(CHROMIUM_PREINSTALLE)) {
-    opts.executablePath = CHROMIUM_PREINSTALLE;
+  if (!opts.executablePath && !opts.channel) {
+    for (const trouver of CANDIDATS_CHROMIUM) {
+      let c = null;
+      try { c = trouver(); } catch (e) { c = null; }
+      if (c && existsSync(c)) { opts.executablePath = c; break; }
+    }
+  }
+  if (!opts.executablePath && !opts.channel) {
+    console.warn("ATTENTION : aucun Chromium complet trouve (ni MAGO_CHROMIUM, ni "
+      + "/opt/pw-browsers/chromium, ni le cache de Playwright). Playwright va lancer son "
+      + "navigateur par defaut, qui peut etre le « headless shell » : les controles qui "
+      + "dependent d'une permission de notification ne mesureront alors rien. "
+      + "Remede : npx playwright install chromium");
   }
   return pw.chromium.launch(opts);
+}
+
+/* LA PERMISSION EST-ELLE VRAIMENT ACCORDEE ? A appeler apres grantPermissions,
+   avant tout controle qui en depend. Rend true ou false, sans rien affirmer.
+   Sans cela, un mauvais navigateur fait tomber trois controles sans rapport
+   apparent, et on cherche le defaut dans l'application. */
+export async function permissionAccordee(pg) {
+  try {
+    return await pg.evaluate(() => (typeof Notification !== "undefined")
+      && Notification.permission === "granted");
+  } catch (e) { return false; }
 }
