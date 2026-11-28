@@ -273,10 +273,58 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ── Tokens push : chacun le sien. (Les Cloud Functions utilisent l'Admin
-    //    SDK et contournent ces règles pour lire les tokens.)
+    /* ══ TOKENS PUSH : CHACUN LE SIEN, ET PAS PLUS DE DOUZE APPAREILS ═════
+       (Les Cloud Functions utilisent l'Admin SDK et contournent ces regles
+       pour lire les jetons.)
+
+       CE QUE CETTE REGLE EMPECHE, MESURE LE 28/11/2026. Avant, la seule
+       condition etait « c'est bien ton document ». Aucun schema, aucun type,
+       aucun plafond. Or l'app cree un compte anonyme pour CHAQUE visiteur,
+       sans inscription : n'importe qui pouvait donc ouvrir la console de son
+       navigateur et poser dans SON document une carte « jetons » de 4648
+       entrees inventees — chiffre mesure contre l'emulateur, le seul plafond
+       etant la limite physique de 1 Mio d'un document Firestore.
+
+       Ce que ca coutait : envoyerPush fait un appel FCM par entree, l'un
+       apres l'autre. 4648 entrees, c'est 4648 appels pour UNE notification.
+       Et la diffusion de zone lit jusqu'a 3000 documents : un seul document
+       gonfle suffisait a faire exploser une chasse, sans que l'attaquant
+       depense quoi que ce soit. La facture tombait entierement sur Magofeed.
+
+       DOUZE. Trente-et-un appareils tenaient dans 4 ko : douze est largement
+       au-dela de ce qu'une personne reelle possede, et borne les appels FCM
+       par compte a douze. Le plafond est AUSSI applique cote serveur
+       (jetonsDuDoc, outils-admin.js) : une regle protege les ecritures
+       futures, pas les documents deja empoisonnes.
+
+       CE QUE CETTE REGLE N'EMPECHE PAS, et il faut le dire : le langage des
+       regles ne sait pas boucler sur les entrees d'une carte. On ne peut donc
+       pas verifier ici la taille de CHAQUE jeton. Quelqu'un peut encore
+       gonfler son propre document avec douze tres grosses valeurs ; ca coute
+       des lectures, plus des envois. Le filtre de vraisemblance de
+       jetonsDuDoc les ignore a la lecture.
+
+       AUCUN « hasOnly » SUR LES CLES DE PREMIER NIVEAU, volontairement. Des
+       documents de production ecrits par des versions anterieures peuvent
+       porter des champs dont ce depot n'a plus la trace ; comme
+       request.resource.data est le document RESULTANT, un hasOnly ferait
+       echouer toute ecriture de ces personnes et les priverait de
+       notifications sans aucun moyen de s'en sortir. On valide donc les champs
+       qu'on connait, et on laisse passer les inconnus. */
+    function pushValide(d) {
+      return (!('token' in d) || d.token == null
+              || (d.token is string && d.token.size() <= 4096))
+        && (!('appareil' in d) || (d.appareil is string && d.appareil.size() <= 48))
+        && (!('natif' in d) || d.natif is bool)
+        && (!('secours' in d) || d.secours is bool)
+        && (!('rayon' in d) || (d.rayon is number && d.rayon >= 1 && d.rayon <= 50))
+        && (!('lat' in d) || (d.lat is number && d.lat >= -90 && d.lat <= 90))
+        && (!('lng' in d) || (d.lng is number && d.lng >= -180 && d.lng <= 180))
+        && (!('jetons' in d) || (d.jetons is map && d.jetons.keys().size() <= 12));
+    }
     match /pushTokens/{uid} {
-      allow read, write: if isSelf(uid);
+      allow read, delete: if isSelf(uid);
+      allow create, update: if isSelf(uid) && pushValide(request.resource.data);
     }
 
     // ── Notifications in-app : le destinataire lit les siennes et peut les

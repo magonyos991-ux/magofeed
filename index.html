@@ -5875,10 +5875,22 @@ window.magoIdAppareil = function() {
     }
     return id;
   } catch (e) {
-    /* Navigation privee, stockage refuse : un identifiant de session suffit.
-       On n'empile pas d'entrees pour autant, Firestore ecrase la meme cle. */
-    if (!window._idAppareilVolatile) window._idAppareilVolatile = "tmp" + Math.random().toString(36).slice(2, 10);
-    return window._idAppareilVolatile;
+    /* NAVIGATION PRIVEE, STOCKAGE REFUSE : UNE SEULE PLACE, TOUJOURS LA MEME.
+       Le commentaire d'avant disait « on n'empile pas d'entrees pour autant,
+       Firestore ecrase la meme cle » — et c'etait faux. L'identifiant etait
+       tire au hasard et ne vivait que le temps d'un chargement de page : mesure
+       faite, quatre ouvertures posaient QUATRE entrees. Rien ne les elaguait
+       (aucun envoi ne partait vers un jeton deja connu, donc aucun refus de
+       Google, donc aucun elagage), et le document grossissait d'environ 240
+       octets par ouverture jusqu'au mur de 1 Mio — apres quoi la personne ne
+       pouvait plus jamais reactiver ses notifications. Depuis que les regles
+       plafonnent la carte a douze appareils, ce mur arriverait a la treizieme
+       ouverture.
+       Une place fixe, donc. Deux appareils qui refusent tous deux le stockage
+       sur le MEME compte se la partagent : le second prend la place du premier,
+       comme avant le correctif. C'est le defaut d'origine, limite a un cas rare,
+       et c'est infiniment moins grave qu'un document qu'on ne peut plus ecrire. */
+    return "sansstockage";
   }
 };
 /* La charge ecrite dans pushTokens/{uid} pour CET appareil, en plus du champ
@@ -6104,6 +6116,16 @@ window.fbLireAlertesAdmin = async function(n) {
            donnaient « aucun appareil enregistre ». Les lignes anterieures a ce
            correctif n'ont pas le champ : on ne pretend rien pour elles. */
         fini: x.fini === true,
+        /* L'ETAT D'ENVOI, DIT PAR LE SERVEUR LUI-MEME. Le journal le devinait
+           a partir de deux compteurs et se trompait sur la sortie LA PLUS
+           FREQUENTE d'une chasse : quand personne n'est dans sa zone, aucun
+           appel n'est fait a Google, et l'ecran affichait pourtant « envoi
+           refuse par Google » — parce que « jetons » valait 169, le nombre de
+           comptes de toute la base. Ilias serait alle chercher une cle VAPID
+           qui n'a jamais eu de probleme. Le serveur dit maintenant lequel des
+           trois cas s'est produit ; les lignes ecrites avant ce correctif
+           n'ont pas le champ, et on ne pretend rien pour elles. */
+        envoi: String(x.envoi || ""),
         echecs: Array.isArray(x.echecs) ? x.echecs.map(String).slice(0, 3) : []
       };
     });
@@ -34677,10 +34699,22 @@ function _dateCourte(v){
   }catch(e){ return null; }
 }
 /* CE QUE MONTRE CE PANNEAU, ET CE QU'IL N'A PAS LE DROIT DE DIRE.
-     jetons 0    aucun appareil enregistre, OU fonction interrompue avant la fin
-                 (voir « fini » dans fbLireAlertesAdmin)
-     jetons > 0, poussees 0   l'appareil existe mais Google a refuse l'envoi
-     poussees > 0             Google a accepte le message. RIEN DE PLUS.
+     Le serveur ecrit un champ « envoi » qui dit LEQUEL des cas s'est produit :
+     rien-tente   la fonction est allee au bout et n'a volontairement rien envoye
+     accepte      Google a accepte au moins un appareil. RIEN DE PLUS.
+     refuse       Google a ete appele et a tout refuse (le code est affiche)
+     illisible    le serveur n'a meme pas pu lire la liste des destinataires
+     champ absent ligne ecrite avant le 28/11 : on ne conclut rien
+
+   CE PANNEAU DEVINAIT, ET IL S'EST TROMPE DEUX FOIS. La regle ecrite ici
+   disait « jetons > 0, poussees 0 : l'appareil existe mais Google a refuse ».
+   Or l'appel passait le nombre de comptes de TOUTE la base en « jetons » (169
+   en production). Donc le cas le plus frequent d'une chasse — personne dans sa
+   zone, personne au second tour, aucun appel a Google — sortait avec 169 et 0,
+   et s'affichait « envoi refuse par Google ». C'est l'erreur du 28 novembre a
+   l'envers : au lieu d'accuser le telephone, on accusait Google, sans
+   davantage de preuve. Un ecran n'a pas le droit de deduire une cause de deux
+   compteurs ; c'est a celui qui sait de la dire.
 
    LA LIGNE QUI A COUTE DES SEMAINES. Le dernier cas disait : « l'envoi est
    parti : le probleme est cote telephone ». C'etait faux, et c'etait la cause
@@ -34917,10 +34951,23 @@ window._rafraichirListeAlertes=function(){
          Le serveur ne sait qu'une chose : Google a accepte le message. Le
          journal disait « notification envoyee » pour les deux arrivants du
          28 novembre a 07h24, et rien n'est jamais apparu. */
-      if(a.poussees>0){ etat="envoi accept\u00E9 par Google ("+a.poussees+")"; coul="var(--s2)"; }
-      else if(a.jetons>0){ etat="envoi refus\u00E9 par Google"; coul="#b45309"; }
-      else if(a.fini){ etat="aucun appareil enregistr\u00E9"; coul="#b42318"; }
-      else { etat="aucun appareil enregistr\u00E9, ou envoi interrompu avant la fin"; coul="#b42318"; }
+      /* L'ETAT VIENT DU SERVEUR, ON NE LE DEVINE PLUS. Les quatre branches
+         d'avant lisaient deux compteurs et en tiraient une cause. Elles se
+         trompaient sur la sortie la plus frequente d'une chasse : « personne
+         dans sa zone » sortait avec jetons=169 et poussees=0, donc « envoi
+         refuse par Google » — alors que Google n'avait jamais ete appele.
+         « ou envoi interrompu avant la fin » s'affichait de meme sur chaque
+         trace de chasse, parce que seul sendToAdmins posait « fini ».
+         Les branches du bas restent pour les lignes ECRITES AVANT ce
+         correctif, qui n'ont pas le champ : elles sont nommees comme telles
+         plutot que de servir a conclure. */
+      if(a.envoi==="accepte"){ etat="envoi accept\u00E9 par Google ("+a.poussees+" appareil(s))"; coul="var(--s2)"; }
+      else if(a.envoi==="refuse"){ etat="Google a refus\u00E9 tous les envois"; coul="#b45309"; }
+      else if(a.envoi==="rien-tente"){ etat="aucun envoi tent\u00E9 \u2014 la raison est dans la ligne au-dessus"; coul="var(--s3)"; }
+      else if(a.envoi==="illisible"){ etat="le serveur n'a pas pu LIRE la liste des destinataires"; coul="#b42318"; }
+      else if(a.poussees>0){ etat="envoi accept\u00E9 par Google ("+a.poussees+") \u00B7 ancienne version du serveur"; coul="var(--s2)"; }
+      else if(a.fini){ etat="aucun appareil enregistr\u00E9 \u00B7 ancienne version du serveur"; coul="#b42318"; }
+      else { etat="\u00E9tat inconnu : trace \u00E9crite par une version du serveur ant\u00E9rieure au 28/11"; coul="var(--s3)"; }
       if(a.courriel)etat+=" \u00B7 e-mail de secours envoy\u00E9";
       /* LE CODE D'ERREUR, PAS SEULEMENT « refuse ». Un jeton mort se reactive en
          deux gestes ; une cle VAPID fausse demande d'ouvrir la console Firebase.

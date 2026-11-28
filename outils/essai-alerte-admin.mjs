@@ -74,6 +74,15 @@ const faux = {
 };
 for (const [n, c] of Object.entries(faux)) await writeFile(join(LAB, "node_modules", "firebase-admin", n), c);
 
+/* ══ DES JETONS DE LA LONGUEUR DES VRAIS ══════════════════════════════════
+   Depuis le 28/11, jetonsDuDoc ecarte a la lecture ce qui ne peut pas etre un
+   jeton FCM — moins de vingt caracteres, ou un espace dedans. C'est le filtre
+   qui borne le cout d'un document empoisonne. Les noms courts de ce banc
+   (« mort », « vivant », « bon ») tombaient donc tous dans le filtre, et le
+   banc mesurait le filtre au lieu de mesurer l'envoi. On garde les noms
+   lisibles, et monterLab leur donne la longueur d'un vrai jeton. */
+const J = (n) => String(n) + ":APA91b" + "x".repeat(140);
+
 /* `jetons` : le champ « token » historique, un par compte (forme d'avant).
    `appareils` : la carte « jetons » — une entree par appareil (forme neuve).
    Les deux peuvent coexister, et c'est meme le cas NORMAL pour l'appareil qui
@@ -98,9 +107,9 @@ function monterLab({ admins, jetons, appareils = {}, envoyer, adresses, brevoOk 
             async get() {
               if (nom !== "pushTokens") return { exists: false, data: () => ({}) };
               const carte = {};
-              for (const a of (appareils[id] || [])) carte[a.id] = { token: a.token, appareil: a.nom || "" };
+              for (const a of (appareils[id] || [])) carte[a.id] = { token: J(a.token), appareil: a.nom || "" };
               const existe = (id in jetons) || !!(appareils[id] || []).length;
-              return { exists: existe, data: () => ({ token: jetons[id], jetons: carte }) };
+              return { exists: existe, data: () => ({ token: jetons[id] ? J(jetons[id]) : jetons[id], jetons: carte }) };
             },
             async update(u) { maj.push({ id, u }); },
             async delete() { efface.push(id); }
@@ -180,7 +189,7 @@ function neuf() { delete req.cache[req.resolve(join(LAB, "outils-admin.js"))]; r
   const r = await neuf().sendToAdmins("Nouvel utilisateur", "corps", "ilias");
   ok("deux appareils : DEUX envois partent", r.parties === 2 && recus.length === 2, `parties=${r.parties}`);
   ok("deux appareils : l'iPhone est servi lui aussi",
-     recus.indexOf("jeton-de-l-iphone") !== -1, recus.join(","));
+     recus.indexOf(J("jeton-de-l-iphone")) !== -1, recus.join(","));
   ok("un meme jeton present deux fois n'est envoye qu'une fois",
      new Set(recus).size === recus.length, recus.join(","));
   ok("le compte de l'appelant est rendu a part du total",
@@ -199,7 +208,7 @@ function neuf() { delete req.cache[req.resolve(join(LAB, "outils-admin.js"))]; r
                          { id: "tel1", token: "vivant", nom: "iPhone \u00B7 Safari" }] },
     adresses: { ilias: "admin@exemple.test" },
     envoyer: async (m) => {
-      if (m.token === "mort") { const e = new Error("gone"); e.code = "messaging/registration-token-not-registered"; throw e; }
+      if (m.token === J("mort")) { const e = new Error("gone"); e.code = "messaging/registration-token-not-registered"; throw e; }
       return { name: "ok" };
     }
   });
@@ -455,22 +464,41 @@ const dom = await pg.evaluate(async () => {
   out.push(["ancienne fonction : l'ecran dit que le serveur n'est pas deploye",
     /pas encore deployee/.test(o.textContent), o.textContent.slice(0, 70)]);
 
-  /* Cas 4quater : LE JOURNAL. Trois lignes, trois etats, et aucun qui promette
-     un affichage que personne n'a constate. */
+  /* Cas 4quater : LE JOURNAL. Cinq lignes, cinq etats, et aucun qui promette
+     un affichage que personne n'a constate.
+
+     L'ECRAN NE DEVINE PLUS. Il lisait deux compteurs et en tirait une cause :
+     « jetons > 0, poussees 0 » voulait dire « Google a refuse ». Or l'appel de
+     la diffusion de zone passait le nombre de comptes de TOUTE la base en
+     « jetons » (169 en production), donc la sortie la plus frequente d'une
+     chasse — personne dans sa zone, aucun appel a Google — s'affichait « envoi
+     refuse par Google ». Le serveur dit maintenant lequel des cas s'est
+     produit, et les lignes sans le champ sont nommees comme anciennes au lieu
+     de servir a conclure. */
   window.fbLireAlertesAdmin = async () => { lectures++; await attendre(10);
-    return [{ titre: "acceptee", corps: "", at: Date.now(), poussees: 2, jetons: 2, courriel: false, fini: true, echecs: [] },
-            { titre: "refusee", corps: "", at: Date.now(), poussees: 0, jetons: 1, courriel: false, fini: true, echecs: ["x"] },
-            { titre: "sans appareil", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, echecs: [] },
-            { titre: "interrompue", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, echecs: [] }]; };
+    return [{ titre: "acceptee", corps: "", at: Date.now(), poussees: 2, jetons: 2, courriel: false, fini: true, envoi: "accepte", echecs: [] },
+            { titre: "refusee", corps: "", at: Date.now(), poussees: 0, jetons: 1, courriel: false, fini: true, envoi: "refuse", echecs: ["x"] },
+            { titre: "rien a envoyer", corps: "Personne dans sa zone", at: Date.now(), poussees: 0, jetons: 169, courriel: false, fini: true, envoi: "rien-tente", echecs: [] },
+            { titre: "liste illisible", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "illisible", echecs: [] },
+            { titre: "ancienne ligne", corps: "", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "", echecs: [] }]; };
   window.renderAlertes(); await attendre(200);
   const jrn = txtDe("alertes-liste");
   out.push(["le journal ne dit plus « notification envoyee »", !/notification envoy/.test(jrn), jrn.slice(0, 80)]);
-  out.push(["le journal dit « envoi accepte par Google »", /envoi accept\u00E9 par Google \(2\)/.test(jrn), ""]);
-  out.push(["le journal distingue une trace jamais terminee",
-    /envoi interrompu avant la fin/.test(jrn), ""]);
-  out.push(["le journal ne dit PAS « interrompu » pour une ligne terminee",
-    (jrn.match(/envoi interrompu avant la fin/g) || []).length === 1,
-    `${(jrn.match(/envoi interrompu avant la fin/g) || []).length} fois`]);
+  out.push(["le journal dit « envoi accepte par Google »", /envoi accept\u00E9 par Google/.test(jrn), ""]);
+  /* LA LIGNE LA PLUS FREQUENTE D'UNE CHASSE. 169 comptes lus, zero envoi
+     volontaire : l'ecran n'a pas le droit de parler de Google. */
+  out.push(["« rien a envoyer » n'accuse PAS Google, meme avec 169 comptes lus",
+    /aucun envoi tent\u00E9/.test(jrn), jrn.slice(0, 120)]);
+  out.push(["une seule ligne parle d'un refus de Google",
+    (jrn.match(/Google a refus\u00E9/g) || []).length === 1,
+    `${(jrn.match(/Google a refus\u00E9/g) || []).length} fois`]);
+  out.push(["« liste illisible » est dit, et pas confondu avec « aucun appareil »",
+    /n'a pas pu LIRE la liste/.test(jrn), ""]);
+  out.push(["une trace d'avant le correctif est nommee comme telle, sans conclusion",
+    /version du serveur ant\u00E9rieure/.test(jrn), ""]);
+  out.push(["le journal n'invente plus « envoi interrompu avant la fin »",
+    !/envoi interrompu avant la fin/.test(jrn),
+    "ce texte s'affichait sur CHAQUE trace de chasse : seul sendToAdmins posait « fini »"]);
 
   /* Cas 5 : fonction pas deployee. Il doit lire quoi deployer, pas un code. */
   window.fbTesterAlerteAdmin = async () => { const e = new Error("not found"); e.code = "functions/not-found"; throw e; };

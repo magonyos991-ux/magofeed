@@ -24,7 +24,6 @@ const { initializeApp, getApps } = require("firebase-admin/app");
    parfaitement muette. Un journal qui n'ecrit rien et ne le dit pas est pire
    que pas de journal du tout. */
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
-const { getMessaging } = require("firebase-admin/messaging");
 
 if (!getApps().length) initializeApp();
 const db = getFirestore();
@@ -48,7 +47,7 @@ const APP_URL = "https://magonyos991-ux.github.io/magofeed/";
    supprime jamais le document entier : effacer pushTokens/{uid} emportait la
    position, le rayon de zone et le choix du secours de la personne, pour un
    seul appareil remplace. Voir le bloc complet dans outils-admin.js. */
-const { envoyerPush, jetonsDuDoc, message } = require("./outils-admin");
+const { envoyerPush, envoyerLot, jetonsDuDoc, message } = require("./outils-admin");
 
 /* Le lien profond d'une notification de chasse. La route de l'app est
    /#drink=(\d+)/ (index.html:26833) : elle n'accepte que des chiffres, et les
@@ -213,6 +212,7 @@ exports.notifyHuntNearby = onDocumentWritten(
                + "Sans centre, on ne sait pas qui pr\u00e9venir. L'app la repositionne d\u00e8s que le GPS r\u00e9pond.",
           at: FieldValue.serverTimestamp(),
           pousseesEnvoyees: 0, jetonsTrouves: 0, courrielEnvoye: false,
+          envoi: "rien-tente", fini: true, echecs: [],
           type: "hunt",
           drinkId: String(after.drinkId != null ? after.drinkId : event.params.drinkId)
         });
@@ -293,7 +293,23 @@ exports.notifyHuntNearby = onDocumentWritten(
        Mesure faite : « Cannot access '_tracer' before initialization ». Une
        declaration de fonction, elle, est hissee avec sa valeur dans tout le
        corps : elle est appelable d'ou que ce soit, au-dessus comme en dessous. */
-    async function _tracer(titre, corps, jetons, poussees) {
+    /* « envoi » : TROIS ETATS, PARCE QUE DEUX NOMBRES NE SUFFISENT PAS.
+       Le journal devinait l'etat a partir de deux compteurs, et se trompait sur
+       la sortie LA PLUS FREQUENTE d'une chasse. « jetons > 0, poussees 0 » y
+       voulait dire « Google a refuse » — or l'ancien appel passait le nombre
+       de comptes de toute la base en « jetons » (169 en production). Donc le
+       cas « personne dans sa zone, personne au second tour », pour lequel la
+       fonction n'appelle JAMAIS Google, sortait avec 169 et 0 et s'affichait
+       en orange : « envoi refuse par Google ». Ilias serait alle chercher une
+       cle VAPID ou un probleme de projet Firebase qui n'existent pas. C'est
+       l'erreur du 28 novembre a l'envers : au lieu d'accuser le telephone, on
+       accusait Google, sans davantage de preuve.
+         rien-tente : la fonction a volontairement n'envoye aucun message
+         accepte    : Google a accepte au moins un appareil
+         refuse     : Google a ete appele et a tout refuse
+       « fini: true » dit que la fonction est allee au bout : sans lui, l'ecran
+       ne peut pas distinguer « rien a envoyer » de « tuee en cours de route ». */
+    async function _tracer(titre, corps, jetons, poussees, envoi, codes) {
       try {
         await db.collection("alertesAdmin").add({
           titre: String(titre).slice(0, 120),
@@ -302,6 +318,9 @@ exports.notifyHuntNearby = onDocumentWritten(
           pousseesEnvoyees: Number(poussees) || 0,
           jetonsTrouves: Number(jetons) || 0,
           courrielEnvoye: false,
+          envoi: String(envoi || "rien-tente"),
+          fini: true,
+          echecs: Array.isArray(codes) ? codes.slice(0, 3) : [],
           type: "hunt",
           drinkId: String(after.drinkId != null ? after.drinkId : event.params.drinkId)
         });
@@ -332,9 +351,10 @@ exports.notifyHuntNearby = onDocumentWritten(
     /* Diffusion aux tokens proches (hors chercheurs). Borne : sans limite, une
        vague lisait la collection entiere — le cout grandit avec la base. */
     const tokensSnap = await db.collection("pushTokens").limit(3000).get();
-    const msgs = [];
+    const msgs = [];             // { uid, cle, msg } — un par APPAREIL
     const secours = [];          // hors zone, gardes pour le second tour
     let aideLointaine = 0;
+    let personnes = 0;           // un par COMPTE : ce n'est PAS msgs.length
     tokensSnap.forEach(function(d){
       if (seekerUids.has(d.id)) return;         // pas le(s) chercheur(s)
       const t = d.data();
@@ -362,15 +382,20 @@ exports.notifyHuntNearby = onDocumentWritten(
         /* HORS DE SA ZONE — mais peut-etre le seul a portee. On le met de cote
            pour un second tour, qui ne servira QUE si personne, absolument
            personne, n'est dans sa propre zone. */
-        secours.push({ jetons: _tks, km: Math.round(dKm), rayon: rayon, ouvert: t.secours === true });
+        secours.push({ uid: d.id, jetons: _tks, km: Math.round(dKm), rayon: rayon, ouvert: t.secours === true });
         return;
       }
+      /* UID ET CLE VOYAGENT AVEC LE MESSAGE. Sans eux, on ne saurait pas a
+         quelle entree appartient un jeton que Google refuse, et aucun
+         elagage ne serait possible : c'est pour ca que ce chemin gardait ses
+         entrees mortes a vie. */
+      personnes++;
       for (const _j of _tks) {
-        msgs.push(Object.assign(message(
+        msgs.push({ uid: d.id, cle: _j.cle, msg: Object.assign(message(
           "Chasse pres de toi",
           "Quelqu'un cherche \u00ab " + name + " \u00bb. Si tu la vois en magasin, signale-la et gagne des points.",
           { type: "hunt", drinkId: String(after.drinkId || "") },
-          lienChasse(after.drinkId)), { token: _j.token }));
+          lienChasse(after.drinkId)), { token: _j.token }) });
       }
     });
 
@@ -393,12 +418,13 @@ exports.notifyHuntNearby = onDocumentWritten(
         .sort((a2, b2) => a2.km - b2.km)
         .slice(0, SECOURS_MAX_PERSONNES);
       for (const x of eligibles) {
-        for (const _j of x.jetons) msgs.push(Object.assign(message(
+        personnes++;
+        for (const _j of x.jetons) msgs.push({ uid: x.uid, cle: _j.cle, msg: Object.assign(message(
           "Personne n'est plus pres",
           "Quelqu'un cherche \u00ab " + name + " \u00bb \u00e0 " + x.km + " km de toi. "
             + "Tu es la personne la plus proche a pouvoir aider.",
           { type: "hunt", drinkId: String(after.drinkId || ""), secours: "1" },
-          lienChasse(after.drinkId)), { token: _j.token }));
+          lienChasse(after.drinkId)), { token: _j.token }) });
       }
       aideLointaine = eligibles.length;
     }
@@ -431,23 +457,43 @@ exports.notifyHuntNearby = onDocumentWritten(
     } else {
       try { await event.data.after.ref.set({ sansPortee: false }, { merge: true }); } catch (e) {}
     }
-    // Envoi (par lots de 500 max côté FCM)
-    for (let i = 0; i < msgs.length; i += 500) {
-      try { await getMessaging().sendEach(msgs.slice(i, i + 500)); } catch (e) { console.warn("hunt push batch:", e && e.message); }
-    }
-    console.log("Chasse « " + name + " » : " + msgs.length + " notifiés.");
+    /* ══ L'ENVOI, ET LA REPONSE DE GOOGLE, ENFIN LUE ════════════════════
+       Avant : sendEach dans un try/catch dont on jetait la valeur de retour.
+       sendEach NE LEVE PAS sur un echec par message — il rend une reponse par
+       message. Donc aucun jeton mort n'etait elague par ce chemin, et le
+       journal inscrivait le nombre de messages EMPILES comme s'il s'agissait
+       du nombre accepte par Google. envoyerLot lit la reponse, elague les
+       entrees mortes de chaque personne, et rend des chiffres vrais. */
+    const envoi = await envoyerLot(msgs);
+    console.log("Chasse \u00ab " + name + " \u00bb : " + personnes + " personne(s), "
+      + envoi.acceptes + "/" + envoi.envoyes + " appareil(s) accept\u00e9s par Google"
+      + (envoi.elagues ? ", " + envoi.elagues + " entr\u00e9e(s) morte(s) retir\u00e9e(s)" : "")
+      + (envoi.codes.length ? " \u2014 " + envoi.codes.join(" / ") : ""));
+    /* LES ETIQUETTES ETAIENT FAUSSES, LES DEUX, EN SENS INVERSE. « msgs.length
+       personne(s) prevenue(s) » comptait des APPAREILS depuis que chacun a son
+       entree : une personne a deux appareils s'affichait comme deux personnes.
+       Et « tokensSnap.size appareil(s) enregistre(s) » comptait des DOCUMENTS,
+       donc des personnes. Au second tour les deux unites se contredisaient
+       dans la meme phrase : « 18 personne(s) prevenue(s) dont 6 au second
+       tour », alors que les 18 messages venaient TOUS de ces 6 personnes.
+       Ilias lit ce journal pour savoir combien de monde sa diffusion a touche.
+       Chaque nombre dit maintenant son unite. */
     await _tracer(
       "Chasse \u00ab " + name + " \u00bb",
-      msgs.length
-        ? (msgs.length + " personne(s) pr\u00e9venue(s) autour de " + center.lat + ", " + center.lng
+      personnes
+        ? (personnes + " personne(s) pr\u00e9venue(s) autour de " + center.lat + ", " + center.lng
            + (aideLointaine
               ? " \u2014 dont " + aideLointaine + " au second tour : PERSONNE n'\u00e9tait dans sa propre zone."
               : "")
-           + " \u00b7 " + tokensSnap.size + " appareil(s) enregistr\u00e9(s) au total.")
+           + " \u00b7 " + envoi.acceptes + " appareil(s) sur " + envoi.envoyes + " accept\u00e9(s) par Google"
+           + (envoi.elagues ? ", " + envoi.elagues + " entr\u00e9e(s) morte(s) retir\u00e9e(s)" : "")
+           + " \u00b7 " + tokensSnap.size + " compte(s) lu(s) au total.")
         : ("Personne, ni dans sa zone ni au second tour, autour du centre (" + center.lat + ", " + center.lng + "). "
-           + secours.length + " appareil(s) hors zone, dont aucun ouvert au secours ou assez proche (max "
+           + secours.length + " compte(s) hors zone, dont aucun ouvert au secours ou assez proche (max "
            + SECOURS_MAX_KM + " km). Le chasseur a \u00e9t\u00e9 pr\u00e9venu ; la chasse est marqu\u00e9e sansPortee."),
-      tokensSnap.size, msgs.length);
+      tokensSnap.size, envoi.acceptes,
+      personnes ? (envoi.acceptes ? "accepte" : "refuse") : "rien-tente",
+      envoi.codes);
   }
 );
 

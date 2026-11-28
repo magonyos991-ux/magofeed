@@ -31,6 +31,15 @@ const EXPEDITEUR = { name: "Magofeed", email: "magofeed@outlook.com" };
    ca marchait, maintenant ca ne marche plus ». Une adresse e-mail, elle, ne
    tourne pas. On ne l'utilise QUE si aucune poussee n'est partie : le but est
    de ne jamais rater un evenement, pas de doubler chaque alerte. */
+/* LA CLE EST-ELLE LA ? On ne rend JAMAIS sa valeur — seulement presente ou
+   absente. Sans ce renseignement, « le secours n'est pas parti » se confondait
+   avec « cet administrateur n'a pas d'adresse », et les deux se reparent
+   autrement. Rappel : un secret n'arrive dans process.env que si la fonction
+   qui s'en sert le DECLARE (secrets: [BREVO_API_KEY]). */
+function cleBrevoPresente() {
+  return !!process.env.BREVO_API_KEY;
+}
+
 async function envoyerCourriel(a, sujet, texte) {
   const cle = process.env.BREVO_API_KEY;
   if (!cle || !a) return false;
@@ -87,22 +96,59 @@ const APP_URL = "https://magonyos991-ux.github.io/magofeed/";
    seul appareil remplace, et les notifications « pres de toi » de la personne
    devenaient muettes pour une raison qui n'avait aucun rapport. On retire
    maintenant l'appareil mort, et lui seul. */
+/* ══ LE PLAFOND, ET POURQUOI IL EXISTE ════════════════════════════════════
+   L'app cree un compte anonyme pour CHAQUE visiteur, sans inscription. Les
+   regles Firestore ne verifiaient rien du contenu de pushTokens/{uid} : mesure
+   faite le 28/11/2026 contre l'emulateur, n'importe qui pouvait poser 4648
+   entrees inventees dans SON document, le seul plafond etant la limite
+   physique de 1 Mio d'un document. Comme envoyerPush fait un appel FCM par
+   entree, l'un apres l'autre, c'etait 4648 appels pour UNE notification — et
+   la diffusion de zone lit jusqu'a 3000 documents.
+
+   LES REGLES PLAFONNENT MAINTENANT A 12 ENTREES, mais une regle ne protege que
+   les ecritures FUTURES. Un document deja gonfle avant le deploiement garderait
+   ses 4648 entrees, et c'est le serveur qui les lirait. Le plafond vit donc
+   AUSSI ici, a la lecture. Les deux chiffres doivent rester egaux.
+
+   LE FILTRE DE VRAISEMBLANCE, ET POURQUOI IL EST LARGE. Les regles ne savent
+   pas boucler sur les entrees d'une carte : la taille de CHAQUE jeton ne peut
+   pas y etre verifiee. On ecarte donc a la lecture ce qui ne peut pas etre un
+   jeton du tout. Mais on reste DELIBEREMENT large : un filtre trop serre qui
+   se tromperait sur le format exact d'un vrai jeton FCM ferait taire le
+   telephone d'une personne reelle, sans rien pour le lui dire — exactement la
+   panne qu'on vient de reparer. Le cout de l'abus est borne par le PLAFOND,
+   pas par ce filtre ; celui-ci n'economise que des appels inutiles a Google et
+   des « envoi refuse » dans le journal pour du charabia. */
+const MAX_APPAREILS = 12;
+const JETON_MIN = 20, JETON_MAX = 4096;
+
+function jetonPlausible(t) {
+  return typeof t === "string"
+    && t.length >= JETON_MIN && t.length <= JETON_MAX
+    && !/\s/.test(t);
+}
+
 function jetonsDuDoc(d) {
   const data = d || {};
   const vus = new Set();
   const liste = [];
   /* Le champ historique d'abord : c'est l'appareil ouvert le plus recemment. */
-  if (data.token) {
+  if (jetonPlausible(data.token)) {
     vus.add(data.token);
     liste.push({ cle: "token", token: data.token, appareil: String(data.appareil || "") });
   }
   const carte = (data.jetons && typeof data.jetons === "object") ? data.jetons : {};
-  for (const cle of Object.keys(carte)) {
+  /* ORDRE STABLE : sans tri, l'ordre des cles d'un objet JSON decide quels
+     appareils tiennent sous le plafond. Les cles sont triees, donc le meme
+     document rend toujours les memes douze appareils — un silence qui change
+     d'appareil a chaque envoi serait introuvable. */
+  for (const cle of Object.keys(carte).sort()) {
+    if (liste.length >= MAX_APPAREILS) break;
     const e = carte[cle] || {};
     /* MEME JETON DANS LES DEUX ENDROITS : c'est le cas NORMAL pour l'appareil
        qui vient d'ecrire. Sans ce garde-fou, il recevrait deux notifications
        identiques pour chaque alerte. */
-    if (e.token && !vus.has(e.token)) {
+    if (jetonPlausible(e.token) && !vus.has(e.token)) {
       vus.add(e.token);
       liste.push({ cle: "jetons." + cle, token: e.token, appareil: String(e.appareil || "") });
     }
@@ -124,9 +170,120 @@ async function oublierJeton(uid, cle) {
   } catch (e) { console.warn("oublierJeton:", e && e.message); }
 }
 
-function jetonMort(e) {
-  return !!e && (e.code === "messaging/registration-token-not-registered" ||
-                 e.code === "messaging/invalid-registration-token");
+/* ══ QUAND FAUT-IL OUBLIER UN JETON ? ═════════════════════════════════════
+   Il n'y avait que DEUX codes ici, et c'etait trop peu : une entree que
+   Google refuse pour une autre raison n'etait JAMAIS elaguee, donc retentee a
+   chaque notification, pour toujours. Quelqu'un qui avait pose de faux jetons
+   dans son document les faisait donc retenter indefiniment.
+
+   MAIS ELARGIR SANS REFLECHIR EST PIRE QUE NE RIEN FAIRE. « invalid-argument »
+   veut dire soit « ce jeton est du charabia », soit « ce MESSAGE est
+   malforme ». Dans le second cas, il revient pour TOUS les destinataires : un
+   elagage aveugle effacerait les appareils de tout le monde d'un coup, et ces
+   personnes ne recevraient plus jamais rien. On ne peut pas revenir
+   d'une erreur comme celle-la.
+
+   D'ou le deuxieme argument, « lotSain » : vrai quand au moins un envoi du
+   meme lot a ete ACCEPTE. Si le message est passe pour quelqu'un, le message
+   n'est pas le probleme — le jeton l'est. Les envois a une seule personne
+   (envoyerPush) n'ont pas cette information : ils restent donc sur les codes
+   certains, et c'est tres bien ainsi. */
+const CODES_CERTAINS = [
+  "messaging/registration-token-not-registered",  // l'abonnement n'existe plus
+  "messaging/invalid-registration-token",         // ce n'est pas un jeton
+  "messaging/invalid-recipient",
+  "messaging/mismatched-credential"               // jeton d'un AUTRE projet Firebase
+];
+const CODES_SI_LOT_SAIN = [
+  "messaging/invalid-argument"                    // le jeton, ou le message : voir ci-dessus
+];
+function jetonMort(e, lotSain) {
+  if (!e) return false;
+  const c = String(e.code || "");
+  if (CODES_CERTAINS.indexOf(c) !== -1) return true;
+  return lotSain === true && CODES_SI_LOT_SAIN.indexOf(c) !== -1;
+}
+
+/* ══ LA DEUXIEME PORTE DE SORTIE : L'ENVOI EN MASSE ═══════════════════════
+   LE DEFAUT QU'ELLE REPARE. La diffusion de zone — « quelqu'un cherche cette
+   boisson pres de toi », la fonction centrale de l'app — faisait :
+
+       try { await getMessaging().sendEach(msgs.slice(i, i + 500)); }
+       catch (e) { console.warn(...); }
+
+   sendEach NE LEVE PAS quand un message echoue : il rend un BatchResponse avec
+   successCount, failureCount et une reponse par message. Cette valeur de
+   retour n'etait jamais lue. Trois consequences, toutes mesurees :
+   1. aucun jeton mort n'etait jamais elague par ce chemin, donc une personne
+      qui ne recoit que des alertes de chasse gardait ses entrees mortes a vie ;
+   2. le journal du fondateur inscrivait « msgs.length poussees envoyees », soit
+      le nombre de messages EMPILES, jamais le nombre accepte — 4648 refus de
+      Google s'y lisaient comme 4648 poussees parties ;
+   3. l'ecran annoncait ensuite « Google a accepte le message » sur ce chiffre.
+      C'est exactement l'affirmation sans preuve que ce depot a passe trois
+      commits a retirer, laissee intacte dans le chemin le plus volumineux.
+
+   envoyerLot lit donc la reponse, rend des chiffres vrais, et elague.
+   envois : [{ uid, cle, msg }] — uid et cle disent a QUI appartient le jeton,
+   sans quoi on ne saurait pas quelle entree retirer. */
+async function envoyerLot(envois) {
+  const liste = Array.isArray(envois) ? envois : [];
+  let acceptes = 0, refuses = 0;
+  const codes = new Map();
+  const morts = [];
+  for (let i = 0; i < liste.length; i += 500) {
+    const tranche = liste.slice(i, i + 500);
+    let rep = null;
+    try {
+      rep = await getMessaging().sendEach(tranche.map((e) => e.msg));
+    } catch (e) {
+      /* LA TRANCHE ENTIERE A ECHOUE. Ce n'est pas un jeton mort : c'est une
+         panne de notre cote — reseau, identifiants de service, quota. On
+         n'elague RIEN. Effacer cinq cents appareils sur une panne passagere
+         rendrait cinq cents personnes muettes pour toujours, et personne ne
+         saurait pourquoi. */
+      refuses += tranche.length;
+      const c = String((e && e.code) || (e && e.message) || e).slice(0, 80);
+      codes.set(c, (codes.get(c) || 0) + tranche.length);
+      continue;
+    }
+    const reponses = (rep && rep.responses) || [];
+    const lotSain = reponses.some(function (r) { return r && r.success; });
+    for (let k = 0; k < tranche.length; k++) {
+      const r = reponses[k];
+      if (r && r.success) { acceptes++; continue; }
+      refuses++;
+      const err = r && r.error;
+      const c = String((err && err.code) || (err && err.message) || "inconnu").slice(0, 80);
+      codes.set(c, (codes.get(c) || 0) + 1);
+      if (jetonMort(err, lotSain) && tranche[k].uid && tranche[k].cle) {
+        morts.push({ uid: String(tranche[k].uid), cle: tranche[k].cle });
+      }
+    }
+  }
+  /* L'ELAGAGE, GROUPE PAR PERSONNE : une ecriture par compte, pas une par
+     appareil mort. Et JAMAIS le document entier — il porte aussi la position,
+     le rayon de zone et le choix du secours. */
+  const parCompte = new Map();
+  for (const m of morts) {
+    if (!parCompte.has(m.uid)) parCompte.set(m.uid, []);
+    parCompte.get(m.uid).push(m.cle);
+  }
+  let elagues = 0;
+  for (const [uid, cles] of parCompte) {
+    const maj = {};
+    for (const c of cles) maj[c] = FieldValue.delete();
+    try { await db.collection("pushTokens").doc(uid).update(maj); elagues += cles.length; }
+    catch (e) { console.warn("elagage:", e && e.message); }
+  }
+  return {
+    envoyes: liste.length,
+    acceptes: acceptes,
+    refuses: refuses,
+    elagues: elagues,
+    codes: Array.from(codes.entries()).sort(function (a, b) { return b[1] - a[1]; })
+      .slice(0, 3).map(function (e) { return e[0] + (e[1] > 1 ? " x" + e[1] : ""); })
+  };
 }
 
 /* LA SEULE PORTE DE SORTIE DES POUSSEES. Tout envoi a une personne passe par
@@ -198,8 +355,27 @@ async function sendToAdmins(title, body, uidAppelant) {
   const sansPoussee = [];     // administrateurs qui n'ont RIEN recu
   const echecs = [];
   const moi = { appareils: 0, parties: 0, courriel: false };
+  /* ══ A-T-ON SEULEMENT PU LIRE LA LISTE ? ═════════════════════════════════
+     Le try/catch avalait l'echec de db.collection("admins").get() avec un
+     simple console.warn. Donc quand Firestore etait indisponible, ou que le
+     compte de service perdait son droit de lecture : jetons restait a 0,
+     sansPoussee restait VIDE — donc la boucle du secours ne tournait sur
+     personne et AUCUN courriel ne partait — puis la trace etait marquee
+     « fini: true », et le journal concluait « aucun appareil enregistre ».
+     Une affirmation que la fonction n'avait aucun moyen de faire, puisqu'elle
+     n'avait pas pu regarder. Le fondateur serait alle reactiver des
+     notifications sur un telephone qui n'avait jamais eu de probleme : c'est
+     exactement le symptome du 28 novembre, par une autre porte.
+     testerAlerteAdmin portait DEJA ce drapeau, et l'ecran le disait
+     honnetement — mais seulement quand on appuyait sur le bouton de test. Le
+     chemin d'un vrai arrivant etait aveugle a la panne que le chemin de test
+     savait nommer. */
+  let lectureAdmins = false;
+  let nbAdmins = 0;
   try {
     const admins = await db.collection("admins").get();
+    lectureAdmins = true;
+    nbAdmins = admins.size;
     if (!admins.empty) {
       for (const a of admins.docs) {
           /* TOUT REFUS OUVRE LE SECOURS, pas seulement le jeton mort : une
@@ -231,20 +407,45 @@ async function sendToAdmins(title, body, uidAppelant) {
      la facture d'une rafale reste bornee elle aussi. */
   let courriel = false;
   let courriels = 0;
+  /* sans-objet : personne n'avait besoin du secours. sans-cle : BREVO_API_KEY
+     n'est pas dans l'environnement de cette fonction. sans-adresse : cet
+     administrateur n'a pas d'e-mail dans Firebase Auth. refuse : Brevo a dit
+     non. envoye : parti. */
+  let secoursEtat = sansPoussee.length ? "a-faire" : "sans-objet";
+  if (!cleBrevoPresente() && sansPoussee.length) secoursEtat = "sans-cle";
   for (const uid of sansPoussee.slice(0, 3)) {
     const a = await adresseAdmin(uid);
-    if (a && await envoyerCourriel(a, title, body)) {
+    if (!a) { if (secoursEtat === "a-faire") secoursEtat = "sans-adresse"; continue; }
+    if (await envoyerCourriel(a, title, body)) {
       courriel = true;
       courriels++;
+      secoursEtat = "envoye";
       /* ON NE REVELE JAMAIS L'ADRESSE D'UN AUTRE ADMINISTRATEUR a celui qui
          clique. On dit seulement a l'appelant si SON courriel est parti. */
       if (uidAppelant && uid === String(uidAppelant)) moi.courriel = true;
-    }
+    } else if (secoursEtat === "a-faire") { secoursEtat = "refuse"; }
   }
 
   if (trace) {
     try {
       await trace.update({ pousseesEnvoyees: parties, jetonsTrouves: jetons, courrielEnvoye: courriel,
+                           /* L'ETAT, DIT ET NON DEVINE. Le journal le deduisait de
+                              deux compteurs, et « 0 appareil » se confondait avec
+                              « liste illisible » et avec « rien a envoyer ». */
+                           envoi: !lectureAdmins ? "illisible"
+                                : parties ? "accepte"
+                                : jetons ? "refuse"
+                                : "rien-tente",
+                           admins: nbAdmins,
+                           /* POURQUOI LE SECOURS N'EST PAS PARTI : deux pannes
+                              differentes donnaient la meme ligne a l'ecran. Sans cle
+                              Brevo, ca se repare avec « firebase functions:secrets:set » ;
+                              sans adresse dans Firebase Auth, en ajoutant une adresse au
+                              compte. Ce n'est pas la meme journee de travail, et c'est
+                              l'argument que ce fichier se fait a lui-meme pour les codes
+                              d'erreur de Google. Aucune adresse n'est jamais ecrite ici,
+                              seulement « presente » ou « absente ». */
+                           secours: secoursEtat,
                            /* « FINI » SEPARE DEUX PANNES QUI S'AFFICHAIENT PAREIL.
                               La trace est ecrite AVANT tout envoi, a 0/0/false, puis
                               mise a jour a la fin. Si la fonction depasse son delai ou
@@ -261,6 +462,7 @@ async function sendToAdmins(title, body, uidAppelant) {
     } catch (e) { /* la trace vaut mieux qu'aucune trace, meme incomplete */ }
   }
   return { parties: parties, jetons: jetons, courriel: courriel, courriels: courriels,
+           lectureAdmins: lectureAdmins, admins: nbAdmins, secours: secoursEtat,
            echecs: echecs.slice(0, 5), moi: moi };
 }
 
@@ -308,4 +510,4 @@ module.exports = { sendToAdmins, pushToUser, prevenir,
                       appareils, et qu'un jeton mort n'emporte pas sa position
                       ni son rayon de zone. jetonsDuDoc sert aux envois en lot,
                       qui lisent la collection entiere en une fois. */
-                   envoyerPush, jetonsDe, jetonsDuDoc, message, jetonMort, oublierJeton, APP_URL };
+                   envoyerPush, envoyerLot, jetonsDe, jetonsDuDoc, message, jetonMort, oublierJeton, APP_URL };

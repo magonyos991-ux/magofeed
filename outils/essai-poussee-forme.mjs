@@ -25,6 +25,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { sansCommentairesJs, sansCommentairesHtml, nettoyageFiable, REPERES_NOTIFS } from "./sans-commentaires.mjs";
 
 const R = "/home/user/magofeed";
 const F = join(R, "functions-a-deployer");
@@ -159,7 +160,7 @@ function lancer(charge, { jsonCasse = false } = {}) {
 /* ON RETIRE LES COMMENTAIRES AVANT DE CHERCHER. Troisieme fois dans cette
    session qu un controle attrape le commentaire qui EXPLIQUE le defaut au lieu
    du defaut : ici, le commentaire cite volontairement l ancienne ligne. */
-const swNu = sw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+const swNu = sansCommentairesJs(sw);
 ok("la sortie anticipee sans rien afficher a disparu du code",
    !/if\s*\(!n\.title\s*&&\s*!n\.body\)\s*return;/.test(swNu),
    "aucun navigateur n affiche une poussee tout seul : cette ligne cassait le canal");
@@ -201,26 +202,108 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
      remplace rendait les notifications « pres de toi » muettes pour une raison
      sans aucun rapport. */
   const fichiers = (await readdir(F)).filter((f) => f.endsWith(".js"));
-  let coupables = [];
-  let passants = 0;
-  for (const f of fichiers) {
-    const src = await readFile(join(F, f), "utf8");
-    const nu = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
-    if (/collection\("pushTokens"\)\s*\.doc\([^)]*\)\s*\.delete\(\)/.test(nu)) coupables.push(f);
-    if (/envoyerPush|jetonsDe|jetonsDuDoc/.test(nu)) passants++;
+
+  /* ══ LE DETECTEUR DE SUPPRESSION, ET SON CONTROLE POSITIF ════════════════
+     L EXPRESSION D AVANT NE POUVAIT PAS VOIR LE DEFAUT. Elle s ecrivait
+     .doc\([^)]*\).delete\(\) : la classe [^)]* ne franchit pas la parenthese
+     de String(uid), donc la forme REELLEMENT presente dans le depot avant le
+     correctif — db.collection("pushTokens").doc(String(uid)).delete(), trois
+     fois dans notifications-push.js — n etait PAS reconnue. Le garde-fou pose
+     pour empecher le retour de la regression ne voyait pas la regression
+     telle qu elle existait. Preuve faite le 28/11 : la ligne a ete remise
+     dans anti-farm.js, et les huit controles du depot ont dit vert.
+
+     LE CONTROLE POSITIF CI-DESSOUS EST LA PARTIE QUI COMPTE. Un controle d
+     ABSENCE passe d autant plus facilement qu il ne sait rien chercher : on
+     lui donne donc d abord les formes que le defaut a reellement prises, et
+     il doit les reconnaitre toutes. */
+  function supprimeLeDocument(src) {
+    const nu = sansCommentairesJs(src);
+    const coupables = [];
+    /* On cherche chaque .delete() qui n est pas un FieldValue.delete() (celui-la
+       efface UN champ, c est precisement le remede), puis on regarde si
+       « pushTokens » est nomme juste avant. Plus souple qu une expression
+       unique, et ca attrape les formes qu on n a pas prevues. */
+    const re = /\.delete\(\s*\)/g;
+    let m;
+    while ((m = re.exec(nu)) !== null) {
+      const avant = nu.slice(Math.max(0, m.index - 160), m.index);
+      if (/FieldValue\s*$|deleteField\s*\(\s*\)\s*$/.test(avant)) continue;
+      if (/pushTokens/.test(avant)) coupables.push(avant.slice(-70).replace(/\s+/g, " ") + ".delete()");
+    }
+    return coupables;
   }
-  ok("aucun fichier ne supprime le document pushTokens entier", !coupables.length, coupables.join(", "));
-  ok("les envois passent par le module partage", passants >= 5, `${passants} fichier(s)`);
+  const FORMES_DU_DEFAUT = [
+    'await db.collection("pushTokens").doc(String(uid)).delete();',   // notifications-push.js avant 245ab84, l. 78, 128, 171
+    'await db.collection("pushTokens").doc(uid).delete();',
+    'db.doc("pushTokens/" + uid).delete()',
+    'await db.collection("pushTokens").doc(String(t.id))\n  .delete()'
+  ];
+  const aveugles = FORMES_DU_DEFAUT.filter((f) => !supprimeLeDocument(f).length);
+  ok("le detecteur reconnait les formes que le defaut a REELLEMENT prises",
+     !aveugles.length, aveugles.join(" | "));
+  ok("et il ne confond pas l effacement d UN champ avec celui du document",
+     !supprimeLeDocument('db.collection("pushTokens").doc(uid).update({ [cle]: FieldValue.delete() })').length,
+     "sinon le remede lui-meme serait signale comme le defaut");
+
+  let coupables = [];
+  for (const f of fichiers) {
+    const trouve = supprimeLeDocument(await readFile(join(F, f), "utf8"));
+    if (trouve.length) coupables.push(f + " : " + trouve[0]);
+  }
+  ok("aucun fichier ne supprime le document pushTokens entier", !coupables.length, coupables.join(" / "));
+
+  /* ══ LES DEUX PORTES DE SORTIE, ET PAS UNE TROISIEME ═════════════════════
+     « envoyerPush est LA SEULE porte de sortie » etait FAUX, et le controle
+     qui l affirmait comptait les fichiers ou les mots envoyerPush|jetonsDe|
+     jetonsDuDoc apparaissent, en se contentant de « cinq ou plus » : il
+     comptait des IMPORTS, pas des usages. Preuve faite le 28/11 : la lecture
+     d un jeton unique a ete remise dans la diffusion de zone — la fonction
+     centrale de l app — et les six controles du depot ont dit vert.
+
+     Il y a DEUX portes, parce qu il en faut deux : envoyerPush envoie a UNE
+     personne, un appel par appareil ; envoyerLot envoie a des milliers de
+     personnes par paquets de 500, ce que FCM exige. Les deux vivent dans
+     outils-admin.js, et les deux elaguent les jetons morts. Ce qu on verifie
+     donc : getMessaging n est appele QUE la. */
+  let appelants = [];
+  for (const f of fichiers) {
+    const nu = sansCommentairesJs(await readFile(join(F, f), "utf8"));
+    if (/getMessaging\s*\(\s*\)\s*\./.test(nu)) appelants.push(f);
+  }
+  ok("un seul fichier parle a Google : outils-admin.js",
+     appelants.length === 1 && appelants[0] === "outils-admin.js",
+     appelants.join(", ") + " — tout envoi doit passer par envoyerPush ou envoyerLot, qui elaguent les jetons morts");
 
   /* LA LECTURE D UN JETON UNIQUE NE DOIT PLUS EXISTER : c est elle qui ne
      servait que le dernier appareil ouvert. */
   let lecteursUniques = [];
   for (const f of fichiers) {
-    const src = await readFile(join(F, f), "utf8");
-    const nu = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
-    if (/\.data\(\)\s*\.token|\.data\(\)\s*\|\|\s*\{\}\)\.token/.test(nu)) lecteursUniques.push(f);
+    const nu = sansCommentairesJs(await readFile(join(F, f), "utf8"));
+    if (/\.data\(\)\s*\.token|\.data\(\)\s*\|\|\s*\{\}\)\.token|token:\s*t\.token/.test(nu)) lecteursUniques.push(f);
   }
   ok("plus personne ne lit un jeton unique par compte", !lecteursUniques.length, lecteursUniques.join(", "));
+
+  /* ══ LA DIFFUSION DE ZONE, NOMMEMENT ════════════════════════════════════
+     C est la fonction centrale de l app : « quelqu un cherche cette boisson
+     pres de toi ». Elle ne passe pas par envoyerPush et aucun essai ne la
+     regardait. On eprouve donc son texte livre. */
+  const np = sansCommentairesJs(await readFile(join(F, "notifications-push.js"), "utf8"));
+  const dz = np.slice(np.indexOf("const tokensSnap"), np.indexOf("console.log(\"Chasse"));
+  ok("la diffusion de zone lit la carte d appareils, pas un jeton",
+     /jetonsDuDoc\s*\(\s*t\s*\)/.test(dz) && !/t\.token/.test(dz),
+     "c est ici que le telephone redeviendrait muet sans qu un seul controle bouge");
+  ok("la diffusion de zone pousse un message par appareil",
+     /for\s*\(\s*const _j of _tks\s*\)/.test(dz), "");
+  ok("la diffusion de zone LIT la reponse de Google",
+     /const envoi = await envoyerLot\(msgs\)/.test(dz) && /envoi\.acceptes/.test(np),
+     "sendEach ne leve pas sur un echec par message : sans lire la reponse, aucun jeton mort n est elague et le journal compte des messages empiles");
+  ok("la trace porte un etat d envoi explicite, pas deux nombres a interpreter",
+     /envoi: String\(envoi \|\| "rien-tente"\)/.test(np) && /"rien-tente"/.test(np),
+     "« jetons>0 et poussees=0 » faisait ecrire « envoi refuse par Google » alors que Google n avait jamais ete appele");
+  ok("le second tour garde les appareils PAR PERSONNE",
+     /secours\.push\(\{\s*uid:[^}]*jetons:/.test(dz),
+     "sinon « 18 personnes prevenues dont 6 au second tour » : une phrase arithmetiquement impossible");
 }
 
 /* ── 8. LE CLIENT ECRIT UNE ENTREE PAR APPAREIL ──────────────────────────── */
@@ -242,8 +325,25 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
   const html = await readFile("/home/user/magofeed/index.html", "utf8");
   /* ON RETIRE LES COMMENTAIRES : ils citent volontairement les phrases
      fautives pour expliquer pourquoi elles ont disparu. Quatrieme fois dans
-     cette session qu un controle attrape l explication au lieu du defaut. */
-  const nu = html.replace(/\/\*[\s\S]*?\*\//g, "");
+     cette session qu un controle attrape l explication au lieu du defaut.
+
+     ET ON VERIFIE QUE LE NETTOYAGE N A PAS MANGE L ECRAN. C etait le cas, et
+     personne ne l a vu pendant trois commits : un simple replace de
+     slash-etoile voyait un debut de commentaire dans accept="image/*"
+     (index.html:808) et avalait 859 lignes d un coup — 33,4 % du fichier au
+     total, dont la TOTALITE du panneau des notifications. Les quatre
+     controles ci-dessous sont des controles d ABSENCE : moins le texte
+     contient de code, plus ils passent. Preuve faite le 28/11 : les deux
+     phrases interdites ont ete remises dans ce panneau, et les cinq controles
+     du depot ont dit TOUT EST VERT.
+
+     Un controle d absence qui ne prouve pas qu il regarde encore la bonne
+     page ne mesure rien. C est ce que prouve la ligne suivante. */
+  const nu = sansCommentairesHtml(html);
+  const etat = nettoyageFiable(html, nu, REPERES_NOTIFS);
+  ok("le nettoyage des commentaires n a PAS mange le panneau des notifications",
+     !etat.perdus.length,
+     etat.perdus.length ? "disparus du texte controle : " + etat.perdus.join(", ") : `${etat.part}% du fichier retire`);
   ok("l app ne dit plus « le blocage est dans les reglages de l appareil, pas dans l app »",
      !/blocage est dans les reglages de notification de l\\?.appareil, pas dans l/.test(nu),
      "elle l a dit le 28 novembre a 08h23, et c etait faux");
