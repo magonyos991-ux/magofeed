@@ -6,13 +6,19 @@
  * 2026 depuis la source deployee, avant que le nettoyage des dossiers ne le
  * fasse disparaitre pour de bon.
  *
- * Le declencheur est onDocumentWritten et non onDocumentCreated : lier son
- * compte Google ne cree pas le profil, ca le MET A JOUR. Avec
- * onDocumentCreated, la liaison Gmail n'aurait jamais ete signalee. En
- * contrepartie la fonction se declenche a chaque ecriture de profil, d'ou les
- * deux tests ci-dessous qui la font sortir tout de suite dans les autres cas :
- * le gel des soldes, par exemple, a ecrit dans 115 profils d'un coup sans
- * envoyer la moindre notification.
+ * Le declencheur est onDocumentWritten et non onDocumentCreated : l'alerte
+ * « un nouveau a choisi son nom » vient d'une MISE A JOUR du profil, pas de sa
+ * creation, et onDocumentCreated ne l'aurait jamais vue. En contrepartie la
+ * fonction se declenche a chaque ecriture de profil, d'ou les tests ci-dessous
+ * qui la font sortir tout de suite dans les autres cas : le gel des soldes,
+ * par exemple, a ecrit dans 115 profils d'un coup sans envoyer la moindre
+ * notification.
+ *
+ * CETTE JUSTIFICATION A ETE CORRIGEE LE 28/11/2026. Elle parlait de la liaison
+ * Gmail : « avec onDocumentCreated, la liaison Gmail n'aurait jamais ete
+ * signalee ». Or l'alerte de liaison Gmail dependait d'un champ que les regles
+ * Firestore INTERDISENT d'ecrire, et ne pouvait donc plus jamais partir. Elle
+ * a ete retiree ; le declencheur, lui, reste justifie par le renommage.
  */
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 /* BREVO_API_KEY : le secours par courriel de sendToAdmins. Un secret n'arrive
@@ -64,10 +70,27 @@ exports.notifyAdminNewUser = onDocumentWritten(
         pseudo + " vient d'ouvrir l'app pour la premiere fois");
       return;
     }
-    if (!before.email && after.email) {
-      await sendToAdmins("Compte Google lie",
-        pseudo + " a connecte son Gmail (" + String(after.email).slice(0, 60) + ")");
-    }
+    /* ══ L'ALERTE « COMPTE GOOGLE LIE » A ETE RETIREE ════════════════════
+       Elle exigeait « !before.email && after.email » sur users/{uid}. Or
+       profilValide() porte « !('email' in d) » (firestore.rules:153) : AUCUN
+       client ne peut poser ce champ, ni a la creation, ni en modification, ni
+       en remplacant le document — verifie contre les vraies regles sur
+       l'emulateur, 5/5. index.html efface meme les restes des anciennes
+       versions au premier passage (deleteField, index.html:2304), et aucune
+       Cloud Function n'ecrit email sur users/.
+
+       Cette branche ne pouvait donc PLUS JAMAIS partir. Le fondateur croyait
+       etre prevenu quand quelqu'un relie son Gmail, et il ne l'etait jamais.
+       Mieux vaut une alerte en moins qu'une alerte qu'on croit avoir.
+
+       SI ELLE COMPTE VRAIMENT, le signal disponible est « emailOptIn », que le
+       client PEUT ecrire, ou un appel explicite au moment de la liaison.
+       L'adresse, elle, continue de vivre dans Firebase Auth — qui est faite
+       pour ca, et que seul le serveur lit.
+
+       ET LE DECLENCHEUR RESTE onDocumentWritten : l'en-tete de ce fichier le
+       justifiait par cette branche, mais la raison tient toujours pour le
+       renommage ci-dessous, qui est une MISE A JOUR du profil. */
 
     /* IL A CHOISI SON VRAI NOM. Un pseudo tire au hasard, c'est quelqu'un qui
        passe. Quelqu'un qui prend la peine de le remplacer par « Clement », il

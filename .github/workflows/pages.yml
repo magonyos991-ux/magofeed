@@ -65,6 +65,20 @@ jobs:
       - name: Epreuves du compte Magofeed (emulateur Auth)
         working-directory: functions-a-deployer/tests-regles
         run: npm run test:comptes
+      # LES DEUX SCENARIOS QUI GARDENT L'ARCHITECTURE DES POUSSEES. Ils
+      # existaient depuis le 28/11 et ne tournaient NULLE PART en automatique :
+      # ecrits precisement pour empecher le retour d'une panne qui a coute des
+      # semaines, ils ne bloquaient aucun deploiement. Un garde-fou qu'aucune
+      # machine ne lance est un garde-fou qu'on oublie de lancer.
+      #   jeton-par-appareil : le PC ne doit plus voler les alertes du telephone,
+      #                        et un jeton mort ne doit pas emporter la position.
+      #   plafond-appareils  : un visiteur anonyme ne doit pas pouvoir poser des
+      #                        milliers de faux appareils dans son document.
+      - name: Scenarios des poussees (un jeton par appareil, plafond)
+        working-directory: functions-a-deployer/tests-regles
+        run: |
+          node lancer-scenario.mjs scenarios/jeton-par-appareil.mjs
+          node lancer-scenario.mjs scenarios/plafond-appareils.mjs
 
   deploy:
     needs: regles
@@ -93,6 +107,14 @@ jobs:
         run: npm install eslint@9.15.0 eslint-plugin-html@8.1.2 --no-save
       - name: Lint (bloque le déploiement en cas d'erreur)
         run: npx eslint .
+      # L'HONNETETE DES ECRANS, VERIFIEE AVANT PUBLICATION. essai-poussee-forme
+      # eprouve le vrai gestionnaire push de sw.js, la porte de sortie unique
+      # des envois, et les phrases que l'app n'a pas le droit de dire — « le
+      # blocage est dans les reglages de l'appareil », « notification envoyee »,
+      # « un autre appareil l'a recue ». Il ne tournait pas en automatique : les
+      # trois phrases ont donc pu vivre des semaines en ligne.
+      - name: Honnetete des ecrans de notification
+        run: node outils/essai-poussee-forme.mjs
       - name: Generate share pages
         run: |
           npm install playwright@1.55.0 --no-save

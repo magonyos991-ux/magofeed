@@ -65,7 +65,9 @@ Module._load = charge_;
    livre et on l'execute, avec l'identifiant et le nom d'appareil fournis de
    l'exterieur. Si quelqu'un la vide, ce scenario tombe en rouge — c'est
    exactement ce qu'il ne savait pas faire avant. */
-const HTML = readFileSync("/home/user/magofeed/index.html", "utf8");
+/* Chemin deduit de l'emplacement de ce fichier : ecrit en dur, ce scenario ne
+   pouvait tourner que sur une seule machine. */
+const HTML = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
 function sourceDe(depart, fin) {
   const d = HTML.indexOf(depart);
   if (d === -1) throw new Error("introuvable dans index.html : " + depart);

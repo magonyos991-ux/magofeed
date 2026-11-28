@@ -25,9 +25,14 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { sansCommentairesJs, sansCommentairesHtml, nettoyageFiable, REPERES_NOTIFS } from "./sans-commentaires.mjs";
 
-const R = "/home/user/magofeed";
+/* LA RACINE EST DEDUITE DE L'EMPLACEMENT DE CE FICHIER, PAS ECRITE EN DUR.
+   Elle valait « /home/user/magofeed » : ce controle ne pouvait donc tourner
+   que sur une seule machine, ce qui explique en partie qu'il n'ait jamais ete
+   branche au deploiement. */
+const R = fileURLToPath(new URL("..", import.meta.url));
 const F = join(R, "functions-a-deployer");
 const v = [];
 const ok = (n, c, d) => v.push([n, !!c, d || ""]);
@@ -308,7 +313,7 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
 
 /* ── 8. LE CLIENT ECRIT UNE ENTREE PAR APPAREIL ──────────────────────────── */
 {
-  const html = await readFile("/home/user/magofeed/index.html", "utf8");
+  const html = await readFile(join(R, "index.html"), "utf8");
   ok("le client nomme l appareil", /window\.magoNomAppareil\s*=/.test(html), "");
   ok("le client donne un identifiant stable a l appareil", /window\.magoIdAppareil\s*=/.test(html), "");
   /* LES DEUX CHEMINS. Le natif (Capacitor) et le web ecrivent chacun leur
@@ -322,7 +327,7 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
 
 /* ── 9. L ECRAN N AFFIRME PLUS CE QU IL NE SAIT PAS ──────────────────────── */
 {
-  const html = await readFile("/home/user/magofeed/index.html", "utf8");
+  const html = await readFile(join(R, "index.html"), "utf8");
   /* ON RETIRE LES COMMENTAIRES : ils citent volontairement les phrases
      fautives pour expliquer pourquoi elles ont disparu. Quatrieme fois dans
      cette session qu un controle attrape l explication au lieu du defaut.
@@ -354,6 +359,51 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
      /r\.mesPoussees/.test(nu) && /r\.mesJetons/.test(nu), "");
   ok("le verdict dit explicitement que l acceptation n est pas une preuve d affichage",
      /PAS UNE PREUVE QUE TON TELEPHONE/.test(nu), "");
+
+  /* ══ LES TROIS PHRASES QUE LA RELECTURE DU 28/11 A TROUVEES ══════════════
+     Elles disaient toutes la meme chose sous trois formes : « ce n est pas
+     chez nous, va voir ailleurs ». C est la faute d origine, pas une variante. */
+  ok("le bouton de test ne renvoie plus vers « un autre appareil »",
+     !/autre appareil l.a re\u00e7ue|autre appareil l'a re/.test(nu),
+     "cet appareil-ci FAISAIT partie des acceptes : son silence ne s expliquait pas par un autre");
+  ok("le verdict vert n accuse plus une fonction serveur qu il n a pas lue",
+     !/c'est la fonction serveur \(notifyHuntNearby\)/.test(nu),
+     "aucune ligne du diagnostic ne lit l etat de notifyHuntNearby");
+  ok("le verdict vert ne delivre plus de certificat d innocence au telephone",
+     !/Tout est bon c\u00f4t\u00e9 t\u00e9l\u00e9phone/.test(nu),
+     "« granted » ne dit rien du mode Concentration ni de l economiseur de batterie");
+  ok("plus aucune legende ne promet l arrivee d une notification",
+     !/tu dois recevoir la notif/.test(nu),
+     "elle legendait un bouton retire, et se lisait sous « Enregistrer ma position »");
+  ok("et le bouton « Enregistrer ma position » dit ce qu il fait vraiment",
+     /envoie aucune notification/.test(nu), "");
+}
+
+/* ── 10. AUCUNE ALERTE NE DEPEND D UN CHAMP QUE LES REGLES INTERDISENT ──────
+   « Compte Google lie » exigeait « !before.email && after.email » sur
+   users/{uid}. Or profilValide() porte « !('email' in d) » : aucun client ne
+   peut poser ce champ, et aucune fonction ne l ecrit. L alerte ne pouvait donc
+   PLUS JAMAIS partir, et le fondateur croyait etre prevenu. Le controle lit la
+   liste des champs interdits DANS les regles — il n en garde pas sa propre
+   copie — et verifie qu aucune condition d alerte ne s appuie dessus. */
+{
+  const regles = await readFile(join(F, "firestore.rules"), "utf8");
+  /* INTERDIT, PAS FACULTATIF. Les regles emploient la MEME forme pour deux
+     sens opposes : « !('x' in d) || <contrainte> » veut dire « ce champ est
+     facultatif », alors que « !('x' in d) » tout seul veut dire « ce champ est
+     interdit ». Premiere version de ce controle : elle prenait les deux pour
+     des interdits, donc elle signalait « pseudo » — un champ parfaitement
+     legitime — et le controle serait mort d'un faux positif le jour meme. */
+  const interdits = Array.from(regles.matchAll(/!\('([A-Za-z0-9_]+)' in d\)(\s*\|\|)?/g))
+    .filter((m) => !m[2]).map((m) => m[1]);
+  ok("les regles declarent bien au moins un champ interdit",
+     interdits.length > 0, interdits.join(", ") + " (si cette liste est vide, le controle suivant ne mesure rien)");
+
+  const na = sansCommentairesJs(await readFile(join(F, "notif-admin.js"), "utf8"));
+  const fautifs = interdits.filter((champ) => new RegExp("(before|after)\\." + champ + "\\b").test(na));
+  ok("aucune alerte ne se declenche sur un champ que les regles interdisent",
+     !fautifs.length,
+     fautifs.length ? "notif-admin.js attend " + fautifs.join(", ") + " : cette alerte ne partira jamais" : "");
 }
 
 let ko = 0;

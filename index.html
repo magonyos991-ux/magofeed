@@ -2278,6 +2278,13 @@ onAuthStateChanged(auth, async function(user) {
       });
     }
   } catch (e) {}
+  /* UNE EXTINCTION QUI N'EST JAMAIS PARTIE EST REJOUEE ICI. togglePush posait
+     l'ecriture sans l'attendre et avalait son erreur : hors reseau, l'ecran
+     disait OFF et le serveur continuait d'envoyer, pour toujours. Il n'y avait
+     aucun rattrapage : fbDisablePush n'avait qu'un seul appelant, le cache
+     Firestore n'est pas persistant, et le garde-fou de consentement empechait
+     meme fbEnablePush de repasser par la. */
+  try { if (window.magoRejouerExtinction) window.magoRejouerExtinction(); } catch (e) {}
   window.fbCheckAdmin();
   window.fbLoadCatalog();
   window.fbLoadDrinkMerges();
@@ -5999,10 +6006,46 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
    entree propre. */
 window.fbDisablePush = async function() {
   try {
-    var user = auth.currentUser; if (!user) return;
+    var user = auth.currentUser; if (!user) return { ok: false, reason: "no-user" };
     await setDoc(doc(db, "pushTokens", user.uid),
       { token: null, updatedAt: serverTimestamp(), jetons: _chargeAppareil(null) }, { merge: true });
-  } catch (e) { console.warn("Push off:", e); }
+    try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+    return { ok: true };
+  } catch (e) {
+    /* L'ERREUR N'EST PLUS AVALEE, ET L'EXTINCTION EST RETENUE.
+       Avant : catch + console.warn, aucune valeur rendue, et togglePush
+       n'attendait meme pas. Dans un magasin sans reseau, la personne mettait
+       l'interrupteur sur OFF, l'ecran annoncait « Notifications desactivees »,
+       et l'ecriture restait en attente EN MEMOIRE — db est cree sans
+       persistentLocalCache. L'app fermee ou tuee en arriere-plan, ce qui est
+       la norme sur telephone, l'ecriture etait perdue. Le serveur gardait
+       alors le jeton et continuait d'envoyer, l'interrupteur restait sur OFF
+       (lui avait ete persiste), et RIEN ne rattrapait jamais : fbDisablePush
+       n'avait qu'un seul appelant et aucun demarrage ne reconciliait. La
+       personne recevait indefiniment des notifications qu'elle avait coupees,
+       et l'ecran affirmait le contraire. On pose donc une ardoise locale, que
+       le prochain demarrage rejoue. */
+    try { localStorage.setItem("magoPushOffAFaire", "1"); } catch (e2) {}
+    console.warn("Push off:", e);
+    return { ok: false, reason: String((e && e.message) || e) };
+  }
+};
+
+/* ══ REJOUER UNE EXTINCTION QUI N'EST JAMAIS PARTIE ═══════════════════════
+   Appelee au demarrage, une fois la session connue. Si l'ardoise est posee,
+   c'est qu'une extinction n'a pas atteint le serveur : on la refait. Tant
+   qu'elle echoue, l'ardoise reste et on reessaiera au demarrage suivant. */
+window.magoRejouerExtinction = async function() {
+  try {
+    if (localStorage.getItem("magoPushOffAFaire") !== "1") return { ok: true, rien: true };
+  } catch (e) { return { ok: true, rien: true }; }
+  /* On ne rejoue PAS si la personne a rallume les notifications entre-temps :
+     son dernier geste gagne. */
+  if (window.pushWanted && window.pushWanted()) {
+    try { localStorage.removeItem("magoPushOffAFaire"); } catch (e) {}
+    return { ok: true, rien: true };
+  }
+  return window.fbDisablePush();
 };
 /* App installee (Capacitor) : la permission se lit en asynchrone, on la met
    en cache pour l'interrupteur des reglages, et si elle est deja accordee
@@ -29658,12 +29701,23 @@ function togglePush(){
     // Extinction : on efface le jeton côté serveur, donc plus AUCUN envoi.
     // (La permission du téléphone, elle, ne se retire que dans ses réglages —
     //  mais sans jeton, le serveur n'a plus rien à qui parler.)
+    /* ON ATTEND LA CONFIRMATION DU SERVEUR AVANT DE L'ANNONCER.
+       Avant : l'appel n'etait pas attendu, son erreur etait avalee, et le
+       toast « Notifications desactivees » partait aussitot. Hors reseau,
+       l'ecran disait OFF et le serveur continuait d'envoyer — a vie, puisque
+       rien ne rejouait jamais l'ecriture. L'intention locale est posee tout de
+       suite (le dernier geste de la personne doit gagner), mais la phrase
+       affichee dit maintenant ce qui s'est reellement passe. */
     setPushWanted(false);
     window._pushToken=null;
-    if(window.fbDisablePush)window.fbDisablePush();
     refreshNotifState();
-    toast("Notifications désactivées");
     playSound("pop");
+    if(!window.fbDisablePush){toast("Notifications désactivées");return;}
+    Promise.resolve(window.fbDisablePush()).then(function(r){
+      if(r&&r.ok){toast("Notifications désactivées");}
+      else{toast("Coupées sur ce téléphone, mais le serveur n'a pas pu être prévenu (réseau). Des notifications peuvent encore arriver ; on réessaiera au prochain démarrage.");}
+      refreshNotifState();
+    });
     return;
   }
   if(pushPerm()==="denied"){
@@ -29740,10 +29794,19 @@ function settingsTestPush(){
        partait vers un AUTRE appareil que celui qu'on tient en main. */
     if(r&&r.ok){
       playSound("win");
+      /* ON NE RENVOIE PLUS CHERCHER AILLEURS. La phrase d'avant disait :
+         « si rien n'arrive ici, c'est qu'un autre appareil l'a reçue ». Deux
+         affirmations fausses dans une ligne. D'abord, cet appareil-ci fait
+         PARTIE des acceptés : son silence ne s'explique donc pas par un
+         autre. Ensuite « l'a reçue » affirme une réception que le serveur ne
+         peut pas connaître — c'est exactement ce que le reste de cet écran
+         vient de cesser de prétendre. C'était la même erreur que « le blocage
+         est dans les réglages de l'appareil » : envoyer fouiller ailleurs sur
+         une déduction que rien ne soutient. */
       var n=Number(r.parties)||0, m=Number(r.appareils)||0;
-      toast(m>1
-        ? ("Envoi accepté pour "+n+" de tes "+m+" appareils. Ferme l'app : si rien n'arrive ici, c'est qu'un autre appareil l'a reçue.")
-        : "Envoi accepté par Google. Ferme l'app : la notification devrait arriver.");
+      toast("Google a accepté l'envoi pour "+n+" de tes "+m+" appareil"+(m>1?"s":"")+". "
+        +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir d'ici. "
+        +"Ferme l'app et regarde.");
     }
     else if(r&&r.reason==="no-token"){toast("Active d'abord les notifications");playSound("err");}
     else if(r&&r.reason==="stale-token"){toast("Jeton expiré — réactive les notifications");playSound("err");}
@@ -29790,7 +29853,17 @@ async function runNotifDiagnostic(){
      restera muet quoi qu'on change dans ses réglages. */
   else if(apps.length&&!ceTelInscrit){verdict="C'EST ÇA LE BLOCAGE : le serveur connaît "+apps.length+" appareil(s) pour ton compte, mais PAS celui-ci. Les notifications partent ailleurs. Appuie sur « Notifications » juste au-dessus pour inscrire ce téléphone.";vcol="#b45309";}
   else if(!serverPos){verdict="C'EST ÇA LE BLOCAGE : ta position n'est pas enregistrée côté serveur, donc il ne peut pas te notifier par zone. Appuie sur « Enregistrer ma position » ci-dessous, laisse l'app ouverte 5 s, puis relance ce diagnostic.";vcol="#b45309";}
-  else{verdict="Tout est bon côté téléphone. Si une notif de chasse n'arrive toujours pas, c'est la fonction serveur (notifyHuntNearby) — envoie-moi cette capture.";vcol="#15803d";}
+  /* LE VERDICT VERT NOMMAIT UN COUPABLE QUE CET ECRAN N'A JAMAIS LU.
+     Il disait « Tout est bon côté téléphone. […] c'est la fonction serveur
+     (notifyHuntNearby) ». Deux affirmations hors de portée. Aucune ligne de ce
+     diagnostic ne lit l'état de notifyHuntNearby : il ne lit que
+     pushTokens/{uid} et les chasses. Et « tout est bon côté téléphone » est un
+     certificat d'innocence du téléphone — l'image inversée de celui que ce
+     correctif vient de retirer : Notification.permission vaut « granted », ce
+     qui ne dit rien du mode Concentration, de l'autorisation par type de
+     notification, ni de l'économiseur de batterie. On ne désigne donc plus de
+     coupable : on dit ce qui a été vérifié, et ce qui ne l'est pas. */
+  else{verdict="Tout ce que cet écran peut vérifier est en place : permission accordée, ce téléphone inscrit côté serveur, position enregistrée. Ce qu'il ne peut PAS vérifier : si ton téléphone affichera la notification (mode Concentration, autorisations par type, économiseur de batterie) ni si la fonction serveur s'est bien déclenchée. Si rien n'arrive, le journal des alertes dit ce que le serveur a fait — envoie-moi cette capture et celle du journal.";vcol="#15803d";}
   var rows=_diagRow(!ios||installed,"App sur l'écran d'accueil",installed?"Oui":(ios?"NON — indispensable sur iPhone":"Non applicable (Android/PC)"))+
     _diagRow(perm==="granted","Notifications autorisées","État : "+perm)+
     _diagRow(hasToken&&tokenServer&&(ceTelInscrit||!apps.length),"Jeton push actif",(hasToken?"local: oui":"local: non")+" · "+(tokenServer?"serveur: oui":"serveur: non")+(pushDoc&&pushDoc.error?(" · err: "+pushDoc.error):""))+
@@ -29809,7 +29882,15 @@ async function runNotifDiagnostic(){
     '<div style="margin-top:14px;padding:12px 14px;border-radius:14px;background:'+(vcol==="#15803d"?"rgba(21,128,61,.10)":"rgba(180,83,9,.10)")+';border:1px solid '+(vcol==="#15803d"?"rgba(21,128,61,.3)":"rgba(180,83,9,.3)")+';font-size:12.5px;font-weight:700;line-height:1.5;color:'+vcol+'">'+verdict+'</div>'+
     '<div onclick="diagFixPosition()" role="button" tabindex="0" style="margin-top:12px;text-align:center;padding:13px;border-radius:14px;background:var(--s1);color:var(--app-bg);font-size:14px;font-weight:800;cursor:pointer">Enregistrer ma position</div>'+
 
-    '<div style="margin-top:6px;font-size:10.5px;color:var(--s3);text-align:center;line-height:1.4">Simule quelqu\'un qui lance une chasse près de toi. Ferme l\'app après : tu dois recevoir la notif. Test seul, sans 2e téléphone.</div>'+
+    /* CETTE LEGENDE DECRIVAIT UN BOUTON QUI N'EXISTE PLUS. Elle legendait
+       « simuler une chasse voisine », retiré avec fbSimulateHunt ; elle est
+       restée, et se lisait comme la description de « Enregistrer ma position »
+       — qui ne simule aucune chasse. Deux mensonges dans une phrase : le
+       bouton ne fait pas ça, et « tu dois recevoir la notif » promet une
+       réception que personne ne peut constater. C'était la dernière ligne lue
+       par celui qui venait de recevoir le verdict « C'EST ÇA LE BLOCAGE ».
+       Elle dit maintenant ce que le bouton fait vraiment. */
+    '<div style="margin-top:6px;font-size:10.5px;color:var(--s3);text-align:center;line-height:1.4">Écrit ta position côté serveur, pour qu\'il sache qui prévenir près de toi. N\'envoie aucune notification.</div>'+
     (isAdmin?'<div onclick="wipeTestHunts()" role="button" tabindex="0" style="margin-top:12px;text-align:center;padding:12px;border-radius:14px;background:transparent;border:1.5px solid #dc2626;color:#dc2626;font-size:13px;font-weight:800;cursor:pointer">'+icoTrash(15)+' Effacer toutes les chasses de test (repartir propre)</div>':'')+
     '<div onclick="var p=document.getElementById(\'notif-diag\');if(p)p.remove();" role="button" tabindex="0" style="margin-top:10px;text-align:center;padding:11px;font-size:13px;font-weight:700;color:var(--s2);cursor:pointer">Fermer</div>'+
   '</div>';
