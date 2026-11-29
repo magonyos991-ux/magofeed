@@ -806,6 +806,28 @@ const diag = await pg.evaluate(async () => {
   out.push(["bouton test, zero appareil annonce : on dit quoi faire, pas « accepte pour 0 »",
     /AUCUN appareil/.test(toasts.join(" | ")) && /rallume les notifications/i.test(toasts.join(" | ")),
     toasts.join(" | ").slice(0, 160)]);
+
+  /* ══ ET LE RETOUR ANTICIPE, QUI PART AVANT LE SERVEUR ════════════════════
+     CE QUE CE CONTROLE NE POUVAIT PAS VOIR. Il pose window._pushToken juste
+     au-dessus, pour atteindre l'appel au serveur — et il sautait donc la
+     PREMIERE ligne de settingsTestPush, qui rend la main sans rien demander
+     quand ce telephone n'a pas de jeton en memoire. C'est le cas le plus
+     frequent de la panne du 28 novembre, et il disait « Active d'abord les
+     notifications » : un geste deja fait. Trouve en comparant le fichier SERVI
+     au fichier du depot, pas en relisant le code. */
+  toasts.length = 0;
+  const sauveJeton = window._pushToken;
+  window._pushToken = null;
+  window.settingsTestPush(); await attendre(120);
+  {
+    const t = toasts.join(" | ");
+    out.push(["bouton test SANS jeton en memoire : le geste prescrit REPARE",
+      /éteins les notifications puis rallume-les/i.test(t)
+      && !/Active d'abord les notifications/.test(t), t.slice(0, 190)]);
+    out.push(["et il ne pretend pas avoir interroge le serveur",
+      !/Google a accept/.test(t) && !/Envoi du test/.test(t), t.slice(0, 190)]);
+  }
+  window._pushToken = sauveJeton;
   out.push(["aucun toast du bouton test ne promet qu'une notification s'affichera",
     !/la notification devrait arriver/i.test(toasts.join(" | ")), ""]);
 
