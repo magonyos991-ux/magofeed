@@ -443,6 +443,28 @@ jobs:
               echo "::error::La generation a reussi en annoncant $ATTENDU pages, mais $PUBLIEES sont publiees. Rien n'est mis en ligne."
               exit 1
             fi
+            # ET UN ANCRAGE QUI NE PERIME PAS : LE CATALOGUE LUI-MEME.
+            # Les deux controles ci-dessus se comparent a des nombres ecrits par
+            # le passage PRECEDENT du generateur — f/manifest.json dit « 688 »,
+            # gele au 13 octobre parce que le CI ne recommit jamais ce fichier.
+            # Mesure de la relecture du 29/11 : un effondrement du catalogue de
+            # 4450 a 620 boissons passait le garde-fou des 90 % du generateur
+            # (seuil 619), produisait 791 pages, franchissait le plancher des
+            # 692 pages commitees, ET satisfaisait l'egalite avec son propre
+            # manifeste frais. 3 830 liens « Ou trouver X » devenaient des 404
+            # sans que rien ne rougisse.
+            # Le catalogue, lui, est dans le depot a cote des pages : une page
+            # par boisson native, plus les renvois. Le compte publie ne peut
+            # donc pas descendre sous le nombre de boissons.
+            BOISSONS=$(node outils/compter-boissons.mjs) || {
+              echo "::error::Impossible de compter les boissons du catalogue. Ce controle ne mesurerait rien : on ne met rien en ligne."
+              exit 1
+            }
+            echo "le catalogue porte : $BOISSONS boissons"
+            if [ "$PUBLIEES" -lt "$BOISSONS" ]; then
+              echo "::error::Le site publierait $PUBLIEES pages de partage pour $BOISSONS boissons. Il en faut au moins une par boisson : chaque manquante est un lien « Où trouver X » en 404. Rien n'est mis en ligne."
+              exit 1
+            fi
           else
             echo "::warning::Les pages de partage N'ONT PAS ete regenerees (etape « Generate share pages » : ${{ steps.partage.outcome }}). Le site part avec les $PUBLIEES pages deja presentes dans /f/, qui peuvent etre perimees. Les apercus de liens partages seront ceux d'avant."
           fi
