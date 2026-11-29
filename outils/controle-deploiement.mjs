@@ -21,6 +21,7 @@
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { retirerCommentairesJs } from "./sans-commentaires.mjs";
 
 const DOSSIER = "functions-a-deployer";
 const README = join(DOSSIER, "README.md");
@@ -219,6 +220,71 @@ if (liste) {
       }
     }
   }
+}
+
+/* ══ UN ESSAI BRANCHE DANS UN WORKFLOW NE DOIT PAS PORTER DE CHEMIN EN DUR ══
+   CE QUI S'EST PASSE LE 29/11, ET QUE CE CONTROLE AURAIT ARRETE. Quatre essais
+   ont ete branches dans pages.yml apres avoir ete mesures stables trois fois
+   de suite — en local. Le premier passage en CI est tombe sur :
+     « Cannot find module '/opt/node22/lib/node_modules/playwright/index.js'
+       imported from .../outils/essai-recalcul-scores.mjs »
+   Ce chemin, et « /opt/pw-browsers/chromium », n'existent que dans le
+   conteneur de developpement. Le defaut etait DEJA connu et documente le matin
+   meme ; le correctif avait ete borne aux fichiers « qui tournent dans un
+   workflow », et quatre fichiers sont entres dans un workflow apres.
+   « Stable en local trois fois » etait donc une condition necessaire et pas
+   suffisante. Celle-ci l'est : si un fichier lance par un workflow porte un
+   chemin de machine en dur, la mise en ligne s'arrete ici, avant tout.
+   Le passage par outils/navigateur.mjs est la bonne forme : il cherche le vrai
+   Chromium la ou il est et ecarte le « headless shell ». */
+{
+  const dossier = join(RACINE, ".github", "workflows");
+  let fichiersWf = [];
+  try { fichiersWf = readdirSync(dossier).filter((f) => /\.ya?ml$/.test(f)); } catch (e) { fichiersWf = []; }
+  dit(fichiersWf.length > 0, "les workflows sont lisibles ("
+    + (fichiersWf.join(", ") || "AUCUN — ce controle ne mesurerait rien") + ")");
+  /* Les outils que les workflows lancent vraiment, releves sur la commande. */
+  const lances = new Set();
+  for (const w of fichiersWf) {
+    let t = "";
+    try { t = readFileSync(join(dossier, w), "utf8"); } catch (e) { continue; }
+    /* On ignore les lignes de commentaire du YAML : un nom cite dans une
+       explication n'est pas un outil lance. */
+    const code = t.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
+    for (const m of code.matchAll(/node\s+(outils\/[A-Za-z0-9_.-]+\.mjs)/g)) lances.add(m[1]);
+  }
+  dit(lances.size >= 5, lances.size + " outil(s) lance(s) par les workflows"
+    + (lances.size < 5 ? " — trop peu, ce controle ne mesure probablement pas ce qu'il croit" : ""));
+  /* Un chemin de machine en dur : les deux du conteneur de developpement, et
+     toute racine de depot ecrite en clair. navigateur.mjs et racine.mjs ont le
+     droit de les nommer : ce sont eux qui gerent le repli.
+
+     LES MOTIFS SONT ASSEMBLES PAR MORCEAUX, ET CE N'EST PAS UNE COQUETTERIE.
+     Ecrits en clair, ils apparaissaient dans le code de CE fichier, qui est
+     lui-meme lance par les deux workflows : le controle se signalait
+     lui-meme, quatre fois. La solution facile — s'exempter par son nom —
+     donne un detecteur avec un angle mort exactement la ou il compte. En les
+     assemblant, le litteral n'existe nulle part et la regle vaut pour tout le
+     monde, ce fichier compris. */
+  const MOTIFS = ["/opt" + "/node22", "/opt" + "/pw-browsers",
+                  "/home" + "/user/magofeed", "/home" + "/runner/work"];
+  const EXEMPTS = ["outils/navigateur.mjs", "outils/racine.mjs"];
+  const fautifs = [];
+  for (const rel of [...lances].sort()) {
+    if (EXEMPTS.indexOf(rel) !== -1) continue;
+    let src = "";
+    try { src = readFileSync(join(RACINE, rel), "utf8"); } catch (e) { fautifs.push(rel + " (introuvable)"); continue; }
+    /* On ne lit que le CODE : ce depot cite beaucoup ces chemins dans ses
+       commentaires, pour expliquer justement ce defaut-la. */
+    const code = retirerCommentairesJs(src);
+    for (const motif of MOTIFS) {
+      if (code.indexOf(motif) !== -1) fautifs.push(rel + " : " + motif);
+    }
+  }
+  dit(fautifs.length === 0, fautifs.length
+    ? "CHEMIN DE MACHINE EN DUR dans un outil lance par un workflow : " + fautifs.join(" ; ")
+      + " — passe par outils/navigateur.mjs (navigateur) ou outils/racine.mjs (depot)"
+    : "aucun outil lance par un workflow ne porte de chemin de machine en dur");
 }
 
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,

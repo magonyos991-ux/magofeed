@@ -21,6 +21,23 @@ import { retirerCommentairesJs } from "./sans-commentaires.mjs";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs. CE QUI S'EST PASSE LE 29/11.
+   Cet essai a ete branche dans pages.yml apres avoir ete mesure stable trois
+   fois de suite — en local. Il a echoue au premier passage en CI :
+   « Cannot find module '/opt/node22/lib/node_modules/playwright/index.js' ».
+   Ce chemin, et « /opt/pw-browsers/chromium », n'existent que dans le
+   conteneur de developpement. Le defaut etait DEJA connu et documente le matin
+   meme : je l'avais corrige dans un seul fichier, en ecrivant que les autres
+   « ne tournent dans aucun workflow » — puis j'en ai branche quatre sans les
+   convertir. Le portail a bien fait son travail : l'echec est tombe dans le
+   job « regles », donc avant qu'aucun fichier ne bouge, et rien n'a ete
+   publie.
+   navigateur.mjs cherche le VRAI Chromium la ou il est — variable
+   MAGO_CHROMIUM, puis le conteneur de dev, puis le cache de Playwright en
+   ecartant le « headless shell » — et le dit a voix haute s'il ne le trouve
+   pas. Et outils/controle-deploiement.mjs refuse maintenant qu'un essai
+   branche dans un workflow porte un chemin de navigateur en dur. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 
 const R = RACINE;
 const etapes = [];
@@ -122,7 +139,7 @@ ok("la chasse credite pointsChasse, plus pts",
   "la colonne lue par la somme");
 
 /* ── LE BOUTON, DANS UN VRAI NAVIGATEUR ──────────────────────────────────── */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const serveur = createServer(async (q, s) => {
   let u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") u = "/index.html";
@@ -131,7 +148,7 @@ const serveur = createServer(async (q, s) => {
 });
 await new Promise((r) => serveur.listen(0, r));
 const port = serveur.address().port;
-const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const nav = await ouvrirNavigateur({});
 const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE" });
 const pg = await ctx.newPage();
 const errs = [];

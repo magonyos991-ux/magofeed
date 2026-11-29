@@ -49,7 +49,15 @@ try { ({ chromium } = await import("playwright")); }
    sur l'autre : plus de faux vert possible. */
 catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a RIEN mesure (npm i -D playwright)"); process.exit(2); }
 
-const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs, pas par un chemin en dur.
+   Cet essai a ete branche dans pages.yml le 29/11 et a echoue au premier
+   passage en CI : « /opt/pw-browsers/chromium » et
+   « /opt/node22/lib/node_modules/playwright » n'existent que dans le conteneur
+   de developpement. navigateur.mjs cherche le VRAI Chromium la ou il est, et
+   ecarte le « headless shell », qui n'implemente pas l'API des permissions.
+   La constante NAVIGATEUR qui vivait ici a ete retiree : deux endroits qui
+   choisissent le navigateur, c'est un de trop. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
@@ -247,7 +255,7 @@ const srv = createServer(async (q, r) => {
 await new Promise((ok) => srv.listen(8101, ok));
 
 let nav;
-try { nav = await chromium.launch({ executablePath: NAVIGATEUR }); }
+try { nav = await ouvrirNavigateur({}); }
 catch (e) {
   console.log("aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — partie navigateur sautee");
   srv.close();

@@ -6,11 +6,28 @@
    recherche.
    Ce controle part de la recherche, ouvre une boisson, et verifie qu'UN SEUL
    retour ramene a la recherche — sans laisser la carte collee par-dessus. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs. CE QUI S'EST PASSE LE 29/11.
+   Cet essai a ete branche dans pages.yml apres avoir ete mesure stable trois
+   fois de suite — en local. Il a echoue au premier passage en CI :
+   « Cannot find module '/opt/node22/lib/node_modules/playwright/index.js' ».
+   Ce chemin, et « /opt/pw-browsers/chromium », n'existent que dans le
+   conteneur de developpement. Le defaut etait DEJA connu et documente le matin
+   meme : je l'avais corrige dans un seul fichier, en ecrivant que les autres
+   « ne tournent dans aucun workflow » — puis j'en ai branche quatre sans les
+   convertir. Le portail a bien fait son travail : l'echec est tombe dans le
+   job « regles », donc avant qu'aucun fichier ne bouge, et rien n'a ete
+   publie.
+   navigateur.mjs cherche le VRAI Chromium la ou il est — variable
+   MAGO_CHROMIUM, puis le conteneur de dev, puis le cache de Playwright en
+   ecartant le « headless shell » — et le dit a voix haute s'il ne le trouve
+   pas. Et outils/controle-deploiement.mjs refuse maintenant qu'un essai
+   branche dans un workflow porte un chemin de navigateur en dur. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 
 const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
@@ -36,7 +53,7 @@ const srv=createServer(async(q,s)=>{
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+const nav=await ouvrirNavigateur({});
 const ctx=await nav.newContext({viewport:{width:390,height:844},
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
