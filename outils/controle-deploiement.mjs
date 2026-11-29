@@ -20,6 +20,7 @@
 */
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
 const DOSSIER = "functions-a-deployer";
 const README = join(DOSSIER, "README.md");
@@ -131,6 +132,92 @@ if (liste) {
        rougit avant que la phrase ne devienne fausse. */
     dit(/s'arrête au premier\s+problème/.test(md.replace(/>\s*/g, "").replace(/\n/g, " ")),
       "le README annonce bien l'arret au premier probleme (c'est ce que les controles ci-dessus tiennent)");
+  }
+}
+
+/* ══ L'ENVOI ET LE DEPLOIEMENT NE DOIVENT PAS VIVRE DANS LE MEME JOB ═══════
+   CE QUE PERSONNE NE MESURAIT, ET CE QUE CA A COUTE DEUX FOIS.
+   Le 26/11, l'artefact du site est finalise a 05:55:06,077 et deploy-pages
+   interroge l'API a 05:55:06,370 — 293 ms plus tard — « Found 0 artifact(s) ».
+   Le 29/11, run 46234324326 : finalise a 06:41:55,639 (ID 15299223272,
+   7 142 003 octets), interroge a 06:41:56,005 — 363 ms — meme reponse. Dans
+   les deux cas l'artefact EXISTE : c'est l'API de GitHub qui ne l'a pas encore
+   propage. Et dans les deux cas le site est reste sur sa version precedente,
+   sans que rien ne le dise.
+
+   Tant que l'envoi et le deploiement sont dans le MEME job, il n'y a que
+   quelques centaines de millisecondes entre les deux. Un job separe demarre un
+   runner neuf : des dizaines de secondes passent, et la course disparait
+   largement. C'est aussi la forme documentee par GitHub pour un site construit
+   (starter pages/jekyll.yml). Et cela desarme la moitie du piege du bouton
+   « Re-run » : « Re-run failed jobs » ne relance plus le job qui televerse.
+
+   Ce controle-ci tient la separation : sans lui, une refonte future peut
+   remettre les deux dans le meme job sans que rien ne rougisse, et la course
+   revient.
+
+   PAS DE DEPENDANCE : on ne charge PAS js-yaml, qui n'est installe que dans
+   functions-a-deployer/tests-regles et donc absent du job qui publie le site.
+   Un controle qui ne demarre pas la ou il doit tourner ne mesure rien. On
+   decoupe donc le fichier par ses cles de job — une ligne « <nom>: » a deux
+   espaces d'indentation — et on lit le texte de chaque bloc. */
+{
+  const chemin = join(RACINE, ".github", "workflows", "pages.yml");
+  let lignes = null;
+  try { lignes = readFileSync(chemin, "utf8").split(/\r?\n/); } catch (e) { lignes = null; }
+  dit(!!lignes, "pages.yml est lisible" + (lignes ? "" : " — ILLISIBLE, les controles suivants ne mesurent rien"));
+  if (lignes) {
+    /* On ne commence a decouper qu'apres la ligne « jobs: », pour ne pas
+       prendre « on: », « permissions: » ou « concurrency: » pour des jobs. */
+    const iJobs = lignes.findIndex((l) => /^jobs:\s*$/.test(l));
+    dit(iJobs !== -1, "pages.yml porte bien une section « jobs: »"
+      + (iJobs === -1 ? " — introuvable, les controles suivants ne mesurent rien" : ""));
+    const blocs = [];
+    if (iJobs !== -1) {
+      for (let i = iJobs + 1; i < lignes.length; i++) {
+        const m = /^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/.exec(lignes[i]);
+        if (m) blocs.push({ nom: m[1], debut: i, lignes: [] });
+        else if (blocs.length) blocs[blocs.length - 1].lignes.push(lignes[i]);
+      }
+    }
+    dit(blocs.length >= 2, "au moins deux jobs trouves dans pages.yml ("
+      + (blocs.map((b) => b.nom).join(", ") || "aucun") + ")");
+    if (blocs.length >= 2) {
+      /* ON NE LIT PAS LES COMMENTAIRES. Premiere version de ce controle : il
+         cherchait « deploy-pages » dans le texte brut du bloc, et le trouvait
+         dans le long commentaire ci-dessus, qui raconte justement la course de
+         deploy-pages — le commentaire vit entre les deux cles de job, donc
+         dans le bloc du PREMIER. Resultat : « un seul job televerse (publier)
+         et un seul deploie (publier, deployer) », un faux positif sur un
+         fichier parfaitement correct. C'est le defaut que ce depot passe ses
+         journees a retirer, commis en l'ecrivant. On retire donc les lignes de
+         commentaire — celles dont le premier caractere non blanc est un « # »,
+         qui est exactement la forme de cette prose-la. */
+      const texte = (b) => b.lignes.filter((l) => !/^\s*#/.test(l)).join("\n");
+      const porte = (b, motif) => texte(b).indexOf(motif) !== -1;
+      const envoie = blocs.filter((b) => porte(b, "upload-pages-artifact"));
+      const deploie = blocs.filter((b) => porte(b, "deploy-pages"));
+      dit(envoie.length === 1 && deploie.length === 1,
+        "un seul job televerse (" + (envoie.map((b) => b.nom).join(", ") || "aucun")
+        + ") et un seul deploie (" + (deploie.map((b) => b.nom).join(", ") || "aucun") + ")");
+      if (envoie.length === 1 && deploie.length === 1) {
+        dit(envoie[0].nom !== deploie[0].nom,
+          "et ce ne sont PAS les memes : sinon une relance televerse un second artefact du"
+          + " meme nom, deploy-pages repond « Artifact count is 2 », et l'execution devient"
+          + " irreparable (tous les deux dans « " + envoie[0].nom + " »)");
+        const be = new RegExp("^\\s*needs:.*\\b" + envoie[0].nom + "\\b", "m");
+        dit(be.test(texte(deploie[0])),
+          "le job qui deploie attend celui qui televerse (« needs: " + envoie[0].nom + " »)");
+        dit(/name:\s*github-pages/.test(texte(deploie[0])),
+          "et c'est lui qui porte l'environnement github-pages, avec l'URL de la page");
+        /* Une seule etape apres l'envoi, c'est la fenetre d'echec la plus
+           petite possible. Chaque etape de plus dans le job qui deploie est une
+           occasion d'echouer APRES que l'artefact soit parti. */
+        const etapes = (texte(deploie[0]).match(/^\s{6}- /gm) || []).length;
+        dit(etapes >= 1 && etapes <= 2,
+          "le job de deploiement ne fait QUE deployer (" + etapes + " etape(s))");
+      }
+    }
   }
 }
 

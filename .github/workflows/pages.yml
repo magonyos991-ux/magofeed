@@ -31,7 +31,7 @@ jobs:
   # publication, comme ESLint.
   #
   # Si ce controle devenait un obstacle un jour d'urgence : retirer « needs:
-  # regles » sous « deploy », livrer, puis le remettre. Ne pas supprimer le job.
+  # regles » sous « publier », livrer, puis le remettre. Ne pas supprimer le job.
   # ══════════════════════════════════════════════════════════════════════════
   regles:
     # ══════════════════════════════════════════════════════════════════════
@@ -115,8 +115,8 @@ jobs:
       #                        fausse ici l'envoie chercher la panne ailleurs.
       #   essai-affirmations : les phrases que l'app n'a pas le droit de dire.
       #
-      # ILS SONT DANS CE JOB-CI, PAS DANS « deploy », ET C'EST VOULU. Si une
-      # etape de « deploy » tombe, le televersement a deja pu avoir lieu et
+      # ILS SONT DANS CE JOB-CI, PAS DANS « publier », ET C'EST VOULU. Si une
+      # etape de « publier » tombe, le televersement a deja pu avoir lieu et
       # chaque relance ajoute un artefact « github-pages » de plus, ce qui rend
       # le deploiement definitivement irreparable. Ici, un echec arrete tout
       # avant qu'aucun fichier ne bouge.
@@ -159,11 +159,9 @@ jobs:
       - name: Le site REELLEMENT publie s'ouvre sans erreur
         run: node outils/essai-site-allege.mjs
 
-  deploy:
+  publier:
+    name: Construire le site et le televerser
     needs: regles
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     # Meme raison que pour le job « regles » : « Generate share pages » ouvre
     # un navigateur, et Playwright ne connait pas Ubuntu 26.04.
     runs-on: ubuntu-24.04
@@ -416,35 +414,68 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      # ══════════════════════════════════════════════════════════════════════
-      # SI CETTE ETAPE ECHOUE : NE PAS APPUYER SUR « RE-RUN ». JAMAIS.
-      # ----------------------------------------------------------------------
-      # Observe le 26/11/2026, deux fois de suite, et compris seulement apres
-      # avoir aggrave le probleme :
-      #
-      #   Tentative 1 : « Upload site » reussit (6 713 514 octets, artefact
-      #   github-pages finalise a 05:55:06,077) puis deploy-pages interroge
-      #   l'API a 05:55:06,370 — 293 millisecondes plus tard — et repond
-      #   « Found 0 artifact(s) ». L'artefact existe ; l'API ne l'a pas encore
-      #   propage. Rien a corriger ici, c'est une course chez GitHub.
-      #
-      #   Relance des jobs en echec : le job « deploy » contient l'etape
-      #   d'envoi, donc la relance televerse un SECOND artefact du meme nom.
-      #   deploy-pages repond alors « Multiple artifacts named github-pages
-      #   were unexpectedly found. Artifact count is 2 » et echoue encore.
-      #   L'execution est desormais IRREPARABLE : chaque relance en ajoute un.
-      #
-      # LA SEULE ISSUE : lancer une execution NEUVE — onglet Actions, « Deploy
-      # to GitHub Pages », bouton « Run workflow » sur main (ou un nouveau
-      # commit). Une execution neuve a son propre espace d'artefacts.
-      #
-      # ET LE COUT DE L'IGNORER : le site reste sur sa version precedente sans
-      # que rien ne le dise. Le 25/11, un deploiement a echoue ainsi et tout le
-      # travail de la journee est reste dans main sans atteindre personne. Si
-      # un correctif « ne marche pas » chez les gens, verifier D'ABORD ici que
-      # la derniere execution est verte, et comparer l'empreinte « build » que
-      # sert le site a celle du dernier commit.
-      # ══════════════════════════════════════════════════════════════════════
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # LE DEPLOIEMENT EST UN JOB A PART, ET CE N'EST PAS DE L'ESTHETIQUE
+  # --------------------------------------------------------------------------
+  # CE QUI S'EST PASSE, DEUX FOIS, A TROIS JOURS D'ECART.
+  #
+  #   26/11/2026 : « Upload site » reussit (6 713 514 octets, artefact
+  #   github-pages finalise a 05:55:06,077) puis deploy-pages interroge l'API a
+  #   05:55:06,370 — 293 millisecondes plus tard — et repond « Found 0
+  #   artifact(s) ».
+  #
+  #   29/11/2026, run 46234324326 : artefact finalise a 06:41:55,639, ID
+  #   15299223272, 7 142 003 octets. deploy-pages interroge a 06:41:56,005 —
+  #   363 millisecondes plus tard — « Found 0 artifact(s) ». Le job « regles »
+  #   etait vert, tous les garde-fous passes, et le site est reste sur sa
+  #   version precedente.
+  #
+  # L'artefact EXISTE dans les deux cas. C'est l'API de GitHub qui ne l'a pas
+  # encore propage. Tant que l'envoi et le deploiement vivent dans le MEME job,
+  # il n'y a que quelques centaines de millisecondes entre les deux, et la
+  # course se rejoue a chaque fois qu'elle en a envie.
+  #
+  # UN JOB SEPARE DEMARRE UN RUNNER NEUF : des dizaines de secondes passent
+  # entre la finalisation de l'artefact et la premiere question posee a l'API,
+  # au lieu de 300 millisecondes. C'est la forme documentee par GitHub pour un
+  # site construit (starter pages/jekyll.yml : build, puis deploy avec
+  # « needs: build »).
+  #
+  # ET LE PIEGE DU BOUTON « RE-RUN » EST A MOITIE DESARME, PAS ENTIEREMENT.
+  # Avant : le job qui deploie contenait aussi l'envoi, donc toute relance
+  # televersait un SECOND artefact du meme nom, deploy-pages repondait
+  # « Multiple artifacts named github-pages were unexpectedly found. Artifact
+  # count is 2 », et l'execution devenait IRREPARABLE — chaque relance en
+  # ajoutait un. Maintenant « Re-run failed jobs » ne relance que « deployer »,
+  # qui ne televerse rien : c'est sans danger, et c'est meme le bon geste si la
+  # course se rejoue.
+  # MAIS « Re-run all jobs » — l'autre entree du MEME menu — relance
+  # « publier », qui televerse. Le listage des artefacts traverse les
+  # tentatives (@actions/artifact, list-artifacts : la requete ne porte que
+  # workflowRunBackendId et workflowJobRunBackendId, aucun filtre de
+  # tentative), donc cela redonne « count is 2 » et la meme impasse.
+  # EN CLAIR, POUR UNE PROCHAINE FOIS : « Re-run failed jobs » OUI.
+  # « Re-run all jobs » NON — a la place, un nouveau commit, ou « Run
+  # workflow » sur main, qui part avec son propre espace d'artefacts.
+  #
+  # ET LE COUT DE L'IGNORER : le site reste sur sa version precedente sans que
+  # rien ne le dise. Le 25/11, un deploiement a echoue ainsi et tout le travail
+  # de la journee est reste dans main sans atteindre personne. Si un correctif
+  # « ne marche pas » chez les gens, verifier D'ABORD ici que la derniere
+  # execution est verte, et comparer l'empreinte « build » que sert le site a
+  # celle du dernier commit.
+  # ══════════════════════════════════════════════════════════════════════════
+  deployer:
+    name: Mettre le site en ligne
+    needs: publier
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # Aucun navigateur ici, mais on garde la meme image que les deux autres
+    # jobs : une seule version a suivre pour tout le fichier.
+    runs-on: ubuntu-24.04
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
