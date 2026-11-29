@@ -277,12 +277,31 @@ catch (e) {
 const page = await nav.newPage();
 const plantages = [];
 page.on("pageerror", (e) => plantages.push(String(e).slice(0, 160)));
-await page.route("**://*.openfoodfacts.org/**", (r) => r.abort());
+/* ══ AUCUN RESEAU, POUR DE VRAI ═══════════════════════════════════════════
+   Seul OpenFoodFacts etait coupe ici. Sonde du 29/11 : la page chargeait le
+   SDK Firebase depuis gstatic, appelait identitytoolkit/accounts:signUp — un
+   compte anonyme CREE dans la vraie base a chaque passage — puis ecrivait
+   presence/{uid} et lisait la production. Onze passages de pages.yml ce
+   jour-la, et trois essais de ce genre par passage. C'est aussi ce qui a rendu
+   essai-navigateur rouge en CI : l'ecouteur des conversations, demarre apres
+   la connexion anonyme, effaçait l'etat pose par l'essai au milieu de la
+   mesure. On coupe tout sauf notre propre serveur, comme le fait deja
+   outils/essai-alerte-admin.mjs. Mesure apres coupure : les controles restent
+   tous verts — la coupure ne coute aucune mesure. */
+let refusees = 0;
+await page.route("**/*", (r) => {
+  if (r.request().url().startsWith("http://localhost:8101/")) return r.continue();
+  refusees++; return r.abort();
+});
 await page.goto("http://localhost:8101/index.html", { waitUntil: "load" });
 await page.waitForTimeout(2500);
 
 const vu = await page.evaluate(() => {
   const out = {};
+  /* Temoin le plus simple d'un essai qui a touche la production : cette
+     fonction n'existe que si le script de module a tourne, donc que si le SDK
+     Firebase a pu etre importe depuis le CDN. */
+  out.sdk = typeof window.fbMesConversations === "function";
 
   /* Un signalement, quelle que soit la distance : ce qui est ECRIT et ce qui est DIT. */
   const essai = (dist) => {
@@ -585,6 +604,13 @@ dit("aucun garde de presence ne lit s.drinks",
 dit("un magasin importe ne montre que ce qui est confirme", vu.gardeImport.garde && vu.gardeImport.jette);
 dit("un magasin cree par la communaute n'est jamais rogne", vu.gardeCommunautaire);
 dit("aucun plantage pendant l'essai", plantages.length === 0, plantages.join(" ; "));
+
+/* DEUX CONTROLES, PAS UN. « Le SDK n'est pas la » serait vert aussi le jour ou
+   le motif de route ne correspond plus a rien et ou le module echoue pour une
+   autre raison. On exige donc AUSSI que des requetes aient ete refusees. */
+dit("l'essai n'a pas touche la production (le SDK Firebase ne s'est pas charge)", vu.sdk === false);
+dit("et la coupure a bien refuse des requetes vers l'exterieur", refusees > 0,
+  refusees + " requetes refusees");
 
 let ko = 0;
 console.log("");

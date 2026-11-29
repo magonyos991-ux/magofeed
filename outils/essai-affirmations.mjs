@@ -35,6 +35,20 @@ const ctx=await nav.newContext({viewport:{width:390,height:844},
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
+/* ══ AUCUN RESEAU, POUR DE VRAI ═══════════════════════════════════════════
+   CET ESSAI NE COUPAIT RIEN DU TOUT. Sonde du 29/11 : la page chargeait le SDK
+   Firebase depuis gstatic, appelait identitytoolkit/accounts:signUp — donc un
+   compte anonyme CREE dans la vraie base a chaque passage — ecrivait
+   presence/{uid} et lisait la production. Le commentaire plus bas disait meme
+   attendre que « Firebase ait livre ses magasins », c'est-a-dire les vrais
+   magasins d'Ilias : la scene mesurait alors la latence du reseau.
+   On coupe tout sauf notre propre serveur, comme outils/essai-alerte-admin.mjs.
+   Mesure apres coupure : tous les controles restent verts. */
+let refusees = 0;
+await pg.route("**/*", (r) => {
+  if (r.request().url().startsWith(`http://127.0.0.1:${port}/`)) return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&typeof window.openLabel==="function",{timeout:40000});
@@ -485,6 +499,15 @@ v("magasin allege : on ne dit pas « 0 referencee »",
   "« "+zeros.compteAllege+" »");
 v("magasin allege : pas d'« aucune boisson »",
   !/aucune boisson/i.test(zeros.listeAllege),"« "+zeros.listeAllege.slice(0,60)+" »");
+
+/* DEUX CONTROLES, PAS UN. « Le SDK n'est pas la » serait vert aussi le jour ou
+   le motif de route ne correspond plus a rien et ou le module echoue pour une
+   autre raison. On exige donc AUSSI que des requetes aient ete refusees : l'app
+   a bien essaye de sortir, et elle n'a pas pu. */
+const sdkCharge = await pg.evaluate(() => typeof window.fbMesConversations === "function");
+v("l'essai n'a pas touche la production", sdkCharge === false,
+  sdkCharge ? "le SDK Firebase S'EST charge" : "le SDK Firebase ne s'est pas charge");
+v("la coupure a refuse des requetes vers l'exterieur", refusees > 0, refusees + " requetes refusees");
 
 console.log("\n  L'APPLICATION N'AFFIRME QUE CE QU'ELLE SAIT\n");
 let ko=0;

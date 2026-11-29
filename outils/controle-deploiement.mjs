@@ -343,6 +343,154 @@ if (liste) {
     : "chaque outil lance par un workflow a bien ete trouve et lu");
 }
 
+/* ══ UN OUTIL QUI SERT L'APP LUI-MEME NE DOIT PAS SORTIR SUR INTERNET ══════
+   CE QUE LA SONDE DU 29/11 A MESURE, ET CE CONTROLE L'AURAIT ARRETE. Quatre
+   outils ouvraient l'application depuis leur propre serveur local en ne
+   coupant qu'OpenFoodFacts, les tuiles de carte, ou rien du tout. Compteur de
+   requetes du navigateur, sur la machine de developpement comme sur le
+   runner :
+
+       https://www.gstatic.com/firebasejs          le SDK se chargeait
+       POST identitytoolkit.../accounts:signUp     un compte anonyme CREE
+       POST .../Firestore/Write/channel            presence/{uid} ECRIT
+       43 GET + 29 POST .../Firestore/Listen       la PRODUCTION lue
+
+   Chaque passage creait donc un compte et ecrivait un document dans la vraie
+   base d'Ilias. Onze passages de pages.yml ce jour-la, plus les passages en
+   local. Et ce n'etait pas seulement sale : c'est ce qui a rendu
+   essai-navigateur rouge en CI et vert en local. Apres la connexion anonyme,
+   l'ecouteur des conversations repose MSG.rows a [] ; tombe entre deux
+   sections de l'essai, l'ami disparaissait, partagerMagasin partait sur le
+   partage par lien — qui n'ouvre aucune feuille — et le rouge accusait la
+   traduction. La seule difference entre les deux machines etait le moment ou
+   Firestore repondait.
+
+   LA REGLE. Un outil qui sert l'application depuis son propre serveur n'a
+   aucune raison legitime d'atteindre un hote exterieur : tout ce qui sort est
+   involontaire. Il doit donc poser une route universelle qui refuse. Huit
+   outils passent par navigateur.mjs. Six refusent tout sauf leur propre
+   serveur. Deux ont une coupure plus etroite, et chacun ecrit pourquoi chez
+   lui : essai-site-allege laisse passer le CODE du SDK depuis gstatic, qui ne
+   cree aucun compte, parce que sans lui les sept fonctions de poussee qu'il
+   mesure n'existent pas ; essai-retour ne refuse que la creation de compte,
+   parce que le chemin de pick() dans l'app depend de _fbLoading. Dans les deux
+   cas la route universelle existe, et chacun des huit verifie a l'execution
+   qu'elle a bien refuse quelque chose.
+
+   LA PORTEE EST TOUS LES OUTILS, PAS SEULEMENT CEUX DES WORKFLOWS. Le defaut
+   s'est produit aussi en local : un outil lance a la main crée un compte tout
+   autant. On lit donc tout outils/*.mjs et tout *.mjs de la racine.
+
+   LES MOTIFS SONT ASSEMBLES PAR MORCEAUX, pour la meme raison que plus haut :
+   ecrits en clair, ils apparaitraient dans le code de CE fichier, qui est
+   lui-meme lance par deux workflows. Il se serait alors declare « outil a
+   navigateur » et se serait valide tout seul en trouvant ses propres motifs —
+   un detecteur vert pour une raison fausse. Assembles, les litteraux
+   n'existent nulle part et la regle vaut pour tout le monde. */
+{
+  const OUVRE = "ouvrirNav" + "igateur(";
+  const SERT = "createSer" + "ver(";
+  const UNIVERSELLE = 'route("**' + '/*"';
+  const AVORTE = ".abo" + "rt()";
+  /* ET LES OUTILS QUI LANCENT CHROMIUM EUX-MEMES. La premiere version de cette
+     regle ne reconnaissait « ouvre un navigateur » qu'a ouvrirNavigateur(.
+     J'avais ecrit ici « trois outils » : c'etait le chiffre d'avant la mesure,
+     obtenu en cherchant ouvrirNavigateur et process.exit(0). Une fois le motif
+     chromium.launch ajoute, le controle en a compte VINGT-HUIT. Ils portent un
+     executablePath ecrit en dur et passaient tous a travers : un angle mort
+     exactement la ou la regle compte — le meme reproche que je faisais a une
+     exemption par le nom. */
+  const LANCE = "chromium.lau" + "nch(";
+  /* Les outils que les workflows lancent vraiment, releves sur la commande —
+     meme releve que la regle des chemins en dur, plus haut. */
+  const lancesParWorkflow = new Set();
+  {
+    const d = join(RACINE, ".github", "workflows");
+    let fs2 = [];
+    try { fs2 = readdirSync(d).filter((f) => /\.ya?ml$/.test(f)); } catch (e) { fs2 = []; }
+    for (const w of fs2) {
+      let t = "";
+      try { t = readFileSync(join(d, w), "utf8"); } catch (e) { continue; }
+      const c = t.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
+      for (const m of c.matchAll(/node\s+((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.mjs)/g)) lancesParWorkflow.add(m[1]);
+    }
+  }
+  const candidats = [];
+  for (const base of ["outils", "", "functions-a-deployer/tests-regles/scenarios"]) {
+    let noms = [];
+    try { noms = readdirSync(join(RACINE, base)); } catch (e) { noms = []; }
+    for (const n of noms) if (n.endsWith(".mjs")) candidats.push(base ? base + "/" + n : n);
+  }
+  dit(candidats.length >= 10, candidats.length
+    + " outil(s) .mjs lu(s) pour la regle du reseau"
+    + (candidats.length < 10 ? " — trop peu, ce controle ne mesure pas ce qu'il croit" : ""));
+  /* ══ DEUX POPULATIONS, ET CE N'EST PAS LA MEME GRAVITE ════════════════════
+     MESURE DU 29/11. 36 outils de ce depot servent l'application depuis leur
+     propre serveur et ouvrent un navigateur. Huit passent par navigateur.mjs
+     et coupent le reseau (verifie ci-dessous, et chacun le verifie aussi a
+     l'execution). Les 28 autres lancent chromium eux-memes, avec
+     « /opt/pw-browsers/chromium » ecrit en dur, et ne coupent rien ou presque.
+
+     POURQUOI ON NE LES BLOQUE PAS TOUS AUJOURD'HUI. Aucun des 28 n'est lance
+     par un workflow : ils ne tournent que quand quelqu'un les lance a la main.
+     Le defaut est le meme, la portee ne l'est pas — ce qui a sali la base de
+     production onze fois le 29/11, c'est le passage automatique a chaque
+     poussee. Les 28 sont un chantier (un passage mesure : essai-amorcage rend
+     code 0 en touchant la production, essai-carte-doigt n'avait jamais rien
+     mesure ici, interface-chasse-navigateur est rouge a 49/68 sans que
+     personne le voie), pas un detour avant une mise en ligne.
+
+     CE QUE CE CONTROLE EXIGE DONC, ET QUI SUFFIT A EMPECHER LE RETOUR :
+       1. aucun de ces 28 ne peut entrer dans un workflow — c'est exactement le
+          chemin par lequel le defaut est devenu automatique ce matin ;
+       2. leur nombre ne peut pas augmenter ;
+       3. les outils modernes, eux, doivent couper, sans exception.
+     Un compteur plutot qu'une liste de 28 noms : une liste de noms aurait
+     pourri a la premiere renommage, et l'important n'est pas lequel mais
+     combien, et qu'aucun ne soit branche. */
+  const DETTE_MESUREE = 28;
+  const sansCoupure = [];
+  const dette = [];
+  let aNavigateur = 0;
+  for (const rel of candidats.sort()) {
+    let src = "";
+    try { src = readFileSync(join(RACINE, rel), "utf8"); } catch (e) { continue; }
+    const code = retirerCommentairesJs(src);
+    if (code.indexOf(SERT) === -1) continue;
+    const parNavigateurMjs = code.indexOf(OUVRE) !== -1;
+    const lanceLuiMeme = code.indexOf(LANCE) !== -1;
+    if (!parNavigateurMjs && !lanceLuiMeme) continue;
+    aNavigateur++;
+    if (lanceLuiMeme && !parNavigateurMjs) { dette.push(rel); continue; }
+    if (code.indexOf(UNIVERSELLE) === -1 || code.indexOf(AVORTE) === -1) sansCoupure.push(rel);
+  }
+  dit(dette.length <= DETTE_MESUREE, "outils a navigateur qui lancent chromium eux-memes : "
+    + dette.length + " (mesure du 29/11 : " + DETTE_MESUREE + ")"
+    + (dette.length <= DETTE_MESUREE ? "" : " — EN AUGMENTATION : un nouvel outil ne doit pas"
+      + " naitre sur l'ancien modele ; passe par outils/navigateur.mjs et coupe le reseau"));
+  /* ET AUCUN D'EUX NE DOIT ETRE BRANCHE DANS UN WORKFLOW. C'est la regle qui
+     compte vraiment : ce matin, quatre essais sont entres dans pages.yml et le
+     defaut est devenu automatique a chaque poussee. */
+  const branchesHorsNorme = dette.filter((rel) => lancesParWorkflow.has(rel));
+  dit(branchesHorsNorme.length === 0, branchesHorsNorme.length
+    ? "OUTIL HORS NORME BRANCHE DANS UN WORKFLOW : " + branchesHorsNorme.join(", ")
+      + " — il lance chromium lui-meme avec un chemin de machine en dur et ne coupe pas le"
+      + " reseau : en CI il echouerait a l'import, ou creerait un compte anonyme dans la base"
+      + " de PRODUCTION a chaque poussee. Passe par outils/navigateur.mjs et coupe le reseau"
+    : "aucun outil hors norme n'est branche dans un workflow");
+  /* SI ON N'EN TROUVE AUCUN, CE CONTROLE NE MESURE RIEN, ET IL DOIT LE DIRE.
+     Le jour ou ouvrirNavigateur est renomme, la conjonction ne reconnait plus
+     personne et la regle passerait au vert en ne regardant rien. */
+  dit(aNavigateur >= 5, aNavigateur + " outil(s) qui servent l'app et ouvrent un navigateur"
+    + (aNavigateur < 5 ? " — trop peu : les motifs ne reconnaissent plus rien" : ""));
+  dit(sansCoupure.length === 0, sansCoupure.length
+    ? "OUTIL QUI SORT SUR INTERNET : " + sansCoupure.join(", ")
+      + " — il sert l'app depuis son propre serveur et ne pose pas de route universelle qui"
+      + " refuse. Mesure du 29/11 : cela cree un compte anonyme et ecrit dans la base de"
+      + " PRODUCTION a chaque passage, et rend la mesure dependante du reseau"
+    : "chaque outil qui sert l'app coupe le reseau vers l'exterieur");
+}
+
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,
    mais il vaut mieux le savoir que le decouvrir un jour de panne. */
 const surDisque = readdirSync(DOSSIER).filter((f) => f.endsWith(".js") && !f.endsWith(".modele")).map((f) => f.replace(/\.js$/, ""));

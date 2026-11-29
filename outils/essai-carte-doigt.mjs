@@ -41,9 +41,17 @@ const LEAFLET = R + "/node_modules/leaflet/dist/leaflet.js";
 try {
   await access(LEAFLET);
 } catch {
-  console.log("\n  Leaflet n'est pas installe : npm install --no-save leaflet leaflet.markercluster");
+  /* CODE 2, PAS CODE 0. Mesure du 29/11 : sans Leaflet, cet outil s'arretait
+     en code 0 — un SUCCES — apres avoir execute zero controle. Dans ce
+     conteneur, node_modules/leaflet n'est pas installe : il n'a donc JAMAIS
+     rien mesure tout en annonçant que tout allait bien. C'est la classe de
+     defaut que le depot a retiree de cinq autres endroits. Code 2 veut dire
+     « je n'ai pas pu mesurer », et se distingue du code 1 « j'ai mesure et
+     c'est faux ». */
+  console.log("\n  ARRET : Leaflet n'est pas installe, cet essai n'a RIEN mesure");
+  console.log("  Remede : npm install --no-save leaflet leaflet.markercluster");
   console.log("  (le CDN est injoignable depuis ce conteneur, d'ou la copie locale)\n");
-  process.exit(0);
+  process.exit(2);
 }
 const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
 

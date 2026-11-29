@@ -59,7 +59,40 @@ const ctx=await nav.newContext({viewport:{width:390,height:844},
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|quagga/,r=>r.abort());
+/* ══ ON NE CREE PLUS DE COMPTE DANS LA VRAIE BASE ═════════════════════════
+   CE QUE LA SONDE DU 29/11 A MESURE. Cet essai ne coupait que les tuiles de
+   carte. La page chargeait donc le SDK Firebase depuis gstatic, appelait
+   identitytoolkit/accounts:signUp — un compte anonyme CREE dans la base de
+   PRODUCTION a chaque passage — puis ecrivait presence/{uid} et ouvrait des
+   ecouteurs sur les vraies donnees.
+
+   POURQUOI LA COUPURE EST PLUS ETROITE ICI QUE DANS LES AUTRES ESSAIS.
+   Les six autres essais a navigateur coupent TOUT sauf leur propre serveur, et
+   restent verts. Pas celui-ci, et la raison est dans l'app : pick() branche sur
+   « if(!window._fbReady && window._fbLoading) », et _fbLoading n'existe que si
+   le script de module a tourne. Reseau entierement coupe, le module ne tourne
+   pas, pick() prend l'autre chemin, et « UN retour ramene a la recherche »
+   mesurait alors results au lieu de search. Mesure des deux cotes :
+       sans coupure : ecran dessous = results, pile ["search"] -> retour = search
+       tout coupe   : ecran dessous = search,  pile ["search"] -> retour = results
+   Ce controle etait donc vert PARCE QUE l'essai parlait a la production. Le
+   rendre vert en changeant ce qu'il attend serait plier la mesure ; changer le
+   chemin de pick() dans l'app, sur un diagnostic d'un quart d'heure et pour
+   169 personnes, serait pire. L'ecart hors ligne est donc ecrit ici et signale
+   a Ilias, pas efface.
+
+   CE QU'ON COUPE QUAND MEME, ET CE QUI RESTE. On coupe la creation de compte.
+   Mesure apres : zero « Write/channel » — plus aucune ecriture, puisque
+   presence/{uid} a besoin d'un compte — et zero compte cree. Il reste des
+   lectures tentees vers Firestore, que les regles refusent sans compte. Les
+   deux controles en bas de ce fichier le verifient a chaque passage. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  const u=r.request().url();
+  if(u.startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  if(/identitytoolkit\.googleapis\.com/.test(u)){refusees++; return r.abort();}
+  return r.continue();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
@@ -182,6 +215,21 @@ await retourCarte();
 const apresSeule=await etat();
 v("la carte seule se referme sur l'accueil",!apresSeule.carte&&apresSeule.ecran==="home",
   "ecran = "+apresSeule.ecran+", carte = "+apresSeule.carte);
+
+/* LA COUPURE EST-ELLE EN PLACE ? DEUX CONTROLES, PAS UN. Compter les refus
+   seul serait vert si la creation de compte reussissait par un autre chemin ;
+   regarder _fbUser seul serait vert si le SDK ne se chargeait pas du tout, ce
+   qui changerait silencieusement ce que cet essai mesure. Les deux ensemble
+   disent : l'app a bien essaye de creer un compte, elle n'a pas pu, et le
+   module Firebase a bien tourne — donc la mesure est celle qu'on croit. */
+const compte = await pg.evaluate(() => ({
+  user: !!window._fbUser,
+  moduleATourne: typeof window.fbMesConversations === "function"
+}));
+v("aucun compte cree dans la vraie base", !compte.user && refusees > 0,
+  refusees + " appel(s) de creation refuse(s), _fbUser = " + compte.user);
+v("et le module Firebase a bien tourne (sinon cet essai mesure autre chose)",
+  compte.moduleATourne, "fbMesConversations = " + compte.moduleATourne);
 
 console.log("\n  « RETOUR », C'EST L'ECRAN D'AVANT\n");
 let ko=0;

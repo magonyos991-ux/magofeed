@@ -34,6 +34,19 @@ const EXTERIEUR=t=>/blocked by CORS policy/i.test(t)&&!/^https?:\/\/127\.0\.0\.1
 pg.on("console",m=>{ if(m.type()==="error"){const t=m.text();
   if(!/ERR_CERT|ERR_FAILED|ERR_TOO_MANY|net::|Failed to load resource|firestore|Firebase/i.test(t)&&!EXTERIEUR(t))
     erreurs.push("console : "+t.slice(0,140)); }});
+/* ══ AUCUN RESEAU, POUR DE VRAI ═══════════════════════════════════════════
+   Sonde du 29/11 sur les essais qui servent l'app depuis leur propre serveur :
+   la page chargeait le SDK Firebase depuis gstatic, appelait
+   identitytoolkit/accounts:signUp — un compte anonyme CREE dans la vraie base
+   a chaque passage — puis ecrivait presence/{uid} et lisait la production.
+   Un essai qui sert l'app lui-meme n'a aucune raison de sortir : tout ce qui
+   sort est involontaire, et rend la mesure dependante du reseau et des
+   donnees reelles. On coupe tout sauf notre propre serveur. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
