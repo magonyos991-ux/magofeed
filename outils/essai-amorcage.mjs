@@ -115,6 +115,23 @@ const attendre=async(pg,fn,ms)=>{try{await pg.waitForFunction(fn,undefined,{time
 
 const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
+/* ══ UNE SCENE NON JOUEE N'EST PAS UNE SCENE REUSSIE ══════════════════════
+   CE QUE LE CONTROLE NEGATIF DU 29/11 A TROUVE. En voulant verifier que le
+   nouveau code 2 partait bien quand gstatic est injoignable, l'essai a pris un
+   AUTRE chemin : « NON JOUE 7. scene emulateur : firebase-tools absent »,
+   affiche puis oublie. Cette branche n'inscrivait rien dans etapes, donc ko
+   restait a 0, donc la derniere ligne annoncait « TOUT EST VERT » et le code
+   de sortie etait 0 — pour un essai dont une scene sur sept n'avait pas
+   tourne.
+   C'est la forme discrete du faux-vert : pas un process.exit(0) qu'un grep
+   trouve, mais un controle qui n'est ni vert ni rouge et qu'on ne compte pas.
+   Je l'avais manque en cherchant « process.exit(0) » et en annonçant qu'il
+   n'en restait qu'un ; c'est le controle negatif, pas la recherche, qui l'a
+   montre.
+   Desormais : la liste est tenue, elle est reaffichee a la fin, et elle decide
+   du code de sortie. 1 l'emporte sur 2 quand les deux sont vrais : « j'ai
+   mesure et c'est faux » est plus informatif que « il me manque un outil ». */
+const nonJoues=[];
 /* Le bug a injecter dans l'INIT : window.addEventListener("appinstalled", …)
    n'est appele qu'une fois, DANS le bloc INIT. Le faire lever une exception,
    c'est exactement « une nouvelle version qui plante au demarrage ». */
@@ -131,8 +148,20 @@ if(process.env.MAGO_SCENE_JOURNAL){
   await pg.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:"commit"});
   const sdkLa=await attendre(pg,()=>!!window.db&&!!window.__magoRepetition,40000);
   if(!sdkLa){
-    console.log("   NON JOUE  scene emulateur : le SDK Firebase (gstatic) n'est pas joignable d'ici");
-    await ctx.close();await nav.close();await couper(srv);process.exit(0);
+    /* CODE 2, PAS CODE 0. Le message etait honnete — « NON JOUE » — et le code
+       de sortie disait le contraire : 0, un succes, alors que cette ligne
+       abandonne la scene ET tout ce qui suit. C'est le dernier faux-vert de ce
+       genre dans le depot ; les quatre autres ont ete retires le 29/11
+       (essai-navigateur, essai-carte-doigt et les deux de
+       interface-chasse-navigateur). Code 2 veut dire « je n'ai pas pu
+       mesurer », et se distingue du code 1 « j'ai mesure et c'est faux ».
+       Le jour ou cet outil entre dans un workflow — ce que
+       outils/controle-deploiement.mjs interdit pour l'instant, parce qu'il
+       lance chromium lui-meme avec un chemin en dur — l'etape echouera au lieu
+       d'annoncer un succes sans avoir rien regarde. */
+    console.log("   ARRET  scene emulateur : le SDK Firebase (gstatic) n'est pas joignable d'ici");
+    console.log("          cet essai n'a PAS mesure cette scene, ni les suivantes");
+    await ctx.close();await nav.close();await couper(srv);process.exit(2);
   }
   const auth=await attendre(pg,()=>!!window._fbUser,30000);
   verifier("emulateur : l'auth anonyme donne une identite",auth,"window._fbUser");
@@ -326,7 +355,7 @@ if(process.env.MAGO_SCENE_JOURNAL){
   const TESTS=join(R,"functions-a-deployer","tests-regles");
   const FIREBASE=join(TESTS,"node_modules",".bin","firebase");
   if(!existsSync(FIREBASE)){
-    console.log("   NON JOUE  7. scene emulateur : firebase-tools absent (npm install dans functions-a-deployer/tests-regles)");
+    nonJoues.push("7. scene emulateur : firebase-tools absent (npm install dans functions-a-deployer/tests-regles)");
   }else{
     const base=await portLibre(8600+Math.floor(Math.random()*300)); const pAuth=await portLibre(base+1000);
     const tmp=await mkdtemp(join(tmpdir(),"mago-amorcage-"));
@@ -351,6 +380,9 @@ for(const [nom,ok,det] of etapes){
   if(!ok)ko++;
   console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(92)+" "+det);
 }
-console.log("\n  "+(ko===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+for(const n of nonJoues)console.log("   NON JOUE  "+n);
+console.log("\n  "+(ko?ko+" CONTROLE(S) EN ECHEC"
+  :nonJoues.length?nonJoues.length+" SCENE(S) NON JOUEE(S) — cet essai n'a pas tout mesure"
+  :"TOUT EST VERT"));
 await nav.close();
-process.exit(ko===0?0:1);
+process.exit(ko?1:(nonJoues.length?2:0));
