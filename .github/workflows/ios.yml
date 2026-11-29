@@ -49,28 +49,47 @@
 name: Construire l'app iPhone (TestFlight)
 
 on:
+  # DECLENCHEMENT A LA MAIN SEULEMENT, pour l'instant — onglet Actions, bouton
+  # « Run workflow ». Comme android.yml, qui fonctionne ainsi depuis octobre.
+  #
+  # POURQUOI PAS AUTOMATIQUE AUJOURD'HUI. Ce build a besoin des quatre secrets
+  # Apple (voir le point 4 de l'en-tete). Tant qu'ils ne sont pas poses, aucune
+  # poussee ne peut produire d'IPA : elle ne peut produire qu'un signal. Or les
+  # deux signaux possibles mentent tous les deux. Un echec a chaque fusion
+  # (53 courriels rouges entre le 27 et le 29/11) apprend a ne plus regarder
+  # l'onglet Actions ; et un job « saute » est compte comme un SUCCES par
+  # GitHub (« A job that is skipped will report its status as "Success" » —
+  # docs.github.com, Using conditions to control job execution), donc une
+  # execution VERTE sans app. Ce depot refuse les deux. Pas de declenchement
+  # automatique = pas de signal du tout, ce qui est la seule chose vraie tant
+  # qu'il manque une cle.
+  #
+  # DES QUE LES QUATRE SECRETS SONT POSES : enlever le « # » des neuf lignes
+  # « push: » ci-dessous. L'automatique reprend, et un vert voudra alors dire
+  # un vrai IPA depose sur TestFlight.
+  #
+  # push:
+  #   branches: [main]
+  #   # Ce que www/ embarque (scripts/assembler-www.mjs) + le projet natif.
+  #   # Un push qui ne touche que des notes, promo/ ou le code serveur ne
+  #   # reserve pas 25 minutes de Mac pour rien.
+  #   paths:
+  #     - index.html
+  #     - app.css
+  #     - sw.js
+  #     - manifest.json
+  #     - privacy.html
+  #     - terms.html
+  #     - "data/**"
+  #     - "icons/**"
+  #     - "promo/cards-src/bottles/**"
+  #     - capacitor.config.json
+  #     - "ios/**"
+  #     - "scripts/**"
+  #     - package.json
+  #     - package-lock.json
+  #     - .github/workflows/ios.yml
   workflow_dispatch:
-  push:
-    branches: [main]
-    # Ce que www/ embarque (scripts/assembler-www.mjs) + le projet natif.
-    # Un push qui ne touche que des notes, promo/ ou le code serveur ne
-    # reserve pas 25 minutes de Mac pour rien.
-    paths:
-      - index.html
-      - app.css
-      - sw.js
-      - manifest.json
-      - privacy.html
-      - terms.html
-      - "data/**"
-      - "icons/**"
-      - "promo/cards-src/bottles/**"
-      - capacitor.config.json
-      - "ios/**"
-      - "scripts/**"
-      - package.json
-      - package-lock.json
-      - .github/workflows/ios.yml
 
 concurrency:
   group: construire-ios
@@ -79,14 +98,52 @@ concurrency:
 jobs:
   construire:
     name: IPA signé, déposé sur TestFlight
-    # Tant que les secrets Apple ne sont pas posés dans le dépôt (voir
-    # l'en-tête), le job est SAUTÉ, pas mis en échec : un push sur main ne
-    # doit pas réserver un Mac pour s'arrêter à la première ligne, ni envoyer
-    # un courriel d'échec à chaque fusion. Dès que la clé est là, il tourne.
-    if: ${{ secrets.APPSTORE_PRIVATE_KEY != '' }}
+    # PAS DE « if: » SUR CE JOB, ET C'EST LE CORRECTIF DU 29/11.
+    # Il y avait ici « if: ${{ secrets.APPSTORE_PRIVATE_KEY != '' }} », pose le
+    # 27/11 a 14:44 pour que le job soit saute, et non mis en echec, tant que la
+    # cle Apple n'etait pas posee. Cela n'a pas saute le job : le contexte
+    # « secrets » n'existe pas dans un « if: » de job (la table « Context
+    # availability » de docs.github.com n'y autorise que github, needs, vars et
+    # inputs), et GitHub a donc refuse LE FICHIER ENTIER. Son message, lisible
+    # sur la page de n'importe laquelle des executions concernees :
+    # « Invalid workflow file — (Line: 86, Col: 9): Unrecognized named-value:
+    # 'secrets'. » Resultat mesure : 53 executions, 53 echecs, aucun job, aucune
+    # minute, aucun journal — et meme les filtres « branches » et « paths »
+    # cessaient d'etre appliques (37 des 53 executions sont parties d'une
+    # branche de travail que « branches: [main] » excluait).
+    # Ce qui remplace ce « if: » : rien ici, et l'etape « Verifier les secrets »
+    # remontee en PREMIERE position ci-dessous. Elle nomme les secrets qui
+    # manquent et s'arrete en quelques secondes, au lieu de plusieurs minutes.
     runs-on: macos-15
     timeout-minutes: 60
     steps:
+      # EN PREMIER, AVANT TOUT LE RESTE. Cette etape ne demande ni le depot ni
+      # Node : sa place est donc avant le checkout, le « npm ci », l'assemblage
+      # du site, « cap sync » et « pod install --repo-update » — plusieurs
+      # minutes de Mac chacun. Elle etait a la 6e place jusqu'au 29/11.
+      # C'est elle, et elle seule, qui dit ce qui manque : au seul passage de ce
+      # workflow qui ait jamais tourne (27/11 14:39), elle a ecrit en clair
+      # « Secret(s) absent(s) : APPSTORE_ISSUER_ID APPSTORE_KEY_ID
+      # APPSTORE_PRIVATE_KEY APPLE_TEAM_ID ». Un echec ici est un echec UTILE :
+      # il est rouge, il arrive en quelques secondes, et il nomme la cause.
+      - name: Vérifier les secrets
+        env:
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          P8: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          manque=""
+          [ -z "$ISSUER" ] && manque="$manque APPSTORE_ISSUER_ID"
+          [ -z "$KEY_ID" ] && manque="$manque APPSTORE_KEY_ID"
+          [ -z "$P8" ]     && manque="$manque APPSTORE_PRIVATE_KEY"
+          [ -z "$TEAM" ]   && manque="$manque APPLE_TEAM_ID"
+          if [ -n "$manque" ]; then
+            echo "::error::Secret(s) absent(s) :$manque — voir l'en-tete de .github/workflows/ios.yml"
+            exit 1
+          fi
+          echo "Les quatre secrets sont en place."
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -108,25 +165,6 @@ jobs:
         working-directory: ios/App
         run: pod install --repo-update
 
-      # On s'arrete net si un secret manque : mieux vaut un message clair
-      # qu'un build de 20 minutes qui echoue a la derniere seconde.
-      - name: Vérifier les secrets
-        env:
-          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
-          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
-          P8: ${{ secrets.APPSTORE_PRIVATE_KEY }}
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          manque=""
-          [ -z "$ISSUER" ] && manque="$manque APPSTORE_ISSUER_ID"
-          [ -z "$KEY_ID" ] && manque="$manque APPSTORE_KEY_ID"
-          [ -z "$P8" ]     && manque="$manque APPSTORE_PRIVATE_KEY"
-          [ -z "$TEAM" ]   && manque="$manque APPLE_TEAM_ID"
-          if [ -n "$manque" ]; then
-            echo "::error::Secret(s) absent(s) :$manque — voir l'en-tete de .github/workflows/ios.yml"
-            exit 1
-          fi
-          echo "Les quatre secrets sont en place."
 
       # La cle vit le temps du build, dans le dossier ou Apple la cherche.
       # La machine est detruite juste apres le run.

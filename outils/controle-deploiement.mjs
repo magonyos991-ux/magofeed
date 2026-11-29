@@ -245,13 +245,27 @@ if (liste) {
     + (fichiersWf.join(", ") || "AUCUN — ce controle ne mesurerait rien") + ")");
   /* Les outils que les workflows lancent vraiment, releves sur la commande. */
   const lances = new Set();
+  const dossiersDeTravail = new Set();
   for (const w of fichiersWf) {
     let t = "";
     try { t = readFileSync(join(dossier, w), "utf8"); } catch (e) { continue; }
     /* On ignore les lignes de commentaire du YAML : un nom cite dans une
        explication n'est pas un outil lance. */
     const code = t.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
-    for (const m of code.matchAll(/node\s+(outils\/[A-Za-z0-9_.-]+\.mjs)/g)) lances.add(m[1]);
+    /* TOUS LES OUTILS LANCES, PAS SEULEMENT CEUX DE outils/. lint.yml lance
+       « node verifier-css.mjs » et « node verifier-contraste.mjs », a la racine
+       du depot : la premiere version de ce controle ne regardait que
+       « outils/… » et les laissait donc hors de sa portee, alors qu'ils peuvent
+       porter exactement le meme defaut. */
+    for (const m of code.matchAll(/node\s+((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.mjs)/g)) lances.add(m[1]);
+    /* ET LES DOSSIERS DE TRAVAIL DECLARES DANS CE FICHIER. Un « node x.mjs »
+       sous un « working-directory: a/b » se resout dans a/b, pas a la racine.
+       La premiere version de ce controle cherchait tout a la racine et
+       signalait « lancer-scenario.mjs (introuvable) » comme un chemin en dur :
+       un faux rouge, sur un outil parfaitement sain lance depuis
+       functions-a-deployer/tests-regles. On releve donc les dossiers de travail
+       du fichier et on essaie chacun. */
+    for (const m of code.matchAll(/working-directory:\s*([^\s#]+)/g)) dossiersDeTravail.add(m[1]);
   }
   dit(lances.size >= 5, lances.size + " outil(s) lance(s) par les workflows"
     + (lances.size < 5 ? " — trop peu, ce controle ne mesure probablement pas ce qu'il croit" : ""));
@@ -280,21 +294,53 @@ if (liste) {
                   "process" + ".cwd()"];
   const EXEMPTS = ["outils/navigateur.mjs", "outils/racine.mjs"];
   const fautifs = [];
+  const introuvables = [];
   for (const rel of [...lances].sort()) {
     if (EXEMPTS.indexOf(rel) !== -1) continue;
-    let src = "";
-    try { src = readFileSync(join(RACINE, rel), "utf8"); } catch (e) { fautifs.push(rel + " (introuvable)"); continue; }
+    /* La racine d'abord, puis chaque dossier de travail declare. On RETIENT
+       lequel a repondu : c'est ce qui distingue un repertoire courant choisi
+       d'un repertoire courant subi. */
+    let src = null, trouveALaRacine = false;
+    for (const base of ["", ...dossiersDeTravail]) {
+      try {
+        src = readFileSync(join(RACINE, base, rel), "utf8");
+        trouveALaRacine = (base === "");
+        break;
+      } catch (e) { /* on essaie le suivant */ }
+    }
+    if (src === null) { introuvables.push(rel); continue; }
     /* On ne lit que le CODE : ce depot cite beaucoup ces chemins dans ses
        commentaires, pour expliquer justement ce defaut-la. */
     const code = retirerCommentairesJs(src);
     for (const motif of MOTIFS) {
-      if (code.indexOf(motif) !== -1) fautifs.push(rel + " : " + motif);
+      if (code.indexOf(motif) === -1) continue;
+      /* LE REPERTOIRE COURANT N'EST UN DEFAUT QUE QUAND IL EST SUBI.
+         Un outil introuvable a la racine mais trouve sous un
+         « working-directory » est forcement lance avec ce dossier — sinon le
+         workflow serait deja casse. Son repertoire courant est donc CHOISI par
+         le workflow, et s'en servir est correct : c'est le cas de
+         functions-a-deployer/tests-regles/lancer-scenario.mjs.
+         La premiere version de ce controle le signalait, et c'etait un faux
+         rouge sur du code sain. Les chemins de MACHINE, eux, restent fautifs
+         partout : aucun dossier de travail ne les rend portables. */
+      if (motif === "process" + ".cwd()" && !trouveALaRacine) continue;
+      fautifs.push(rel + " : " + motif);
     }
   }
   dit(fautifs.length === 0, fautifs.length
     ? "CHEMIN DE MACHINE EN DUR dans un outil lance par un workflow : " + fautifs.join(" ; ")
       + " — passe par outils/navigateur.mjs (navigateur) ou outils/racine.mjs (depot)"
-    : "aucun outil lance par un workflow ne porte de chemin de machine en dur");
+    : "aucun outil lance par un workflow ne porte de chemin de machine en dur ("
+      + ([...lances].length - introuvables.length) + " outil(s) lu(s))");
+  /* UN OUTIL QU'ON NE TROUVE PAS N'EST PAS UN OUTIL SAIN. Soit le workflow
+     nomme un fichier qui n'existe plus — et alors l'etape echouera en CI —
+     soit ce controle ne sait pas ou le chercher, et il ne mesure donc rien sur
+     lui. Les deux valent un rouge : on ne tait pas ce qu'on n'a pas lu. */
+  dit(introuvables.length === 0, introuvables.length
+    ? "OUTIL INTROUVABLE, donc non verifie : " + introuvables.join(", ")
+      + " — soit le workflow nomme un fichier disparu, soit il le lance depuis un dossier"
+      + " que ce controle n'a pas releve"
+    : "chaque outil lance par un workflow a bien ete trouve et lu");
 }
 
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,

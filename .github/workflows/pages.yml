@@ -79,6 +79,26 @@ jobs:
       # outil lance par un workflow ne porte de chemin de machine en dur.
       - name: La chaine de deploiement tient (README, jobs, chemins)
         run: node outils/controle-deploiement.mjs
+      # ══ LES WORKFLOWS EUX-MEMES COMPILENT-ILS ? ═══════════════════════════
+      # CE QUE PERSONNE NE REGARDAIT, ET CE QUE CA A COUTE. Le 27/11 a 14:44,
+      # ios.yml a recu « if: ${{ secrets.APPSTORE_PRIVATE_KEY != '' }} » au
+      # niveau du JOB, pour sauter le build iPhone tant que les cles Apple ne
+      # sont pas posees. Mais le contexte « secrets » n'existe pas a cet
+      # endroit : GitHub ne saute alors pas le job, il refuse LE FICHIER ENTIER.
+      # « Invalid workflow file — (Line: 86, Col: 9): Unrecognized named-value:
+      # 'secrets'. » Mesure du 29/11 : 53 executions, 53 echecs, zero job, zero
+      # journal, zero check-run sur le commit — donc rien de rouge a voir — et
+      # meme les filtres « branches » et « paths » du fichier cessaient d'etre
+      # appliques. Signe visible par l'API : GitHub rapportait le CHEMIN du
+      # fichier au lieu de son « name: », parce qu'il ne lisait plus la ligne 49.
+      # Le seul outil qui touchait aux workflows, controle-deploiement, annonce
+      # « les workflows sont lisibles » apres un simple readdir.
+      # Il travaille par LISTE BLANCHE, pas en cherchant le mot « secrets » :
+      # « env.X », « secrets['X'] » et « steps.x » dans un « if: » de job cassent
+      # le fichier exactement de la meme facon. Eprouve sur neuf mutants : six
+      # formes cassees rouges, trois formes legales vertes.
+      - name: "Les workflows compilent : contextes, jobs, needs"
+        run: node outils/essai-workflows.mjs
       - name: Installer le banc d'essai
         working-directory: functions-a-deployer/tests-regles
         run: npm ci
