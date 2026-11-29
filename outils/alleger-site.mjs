@@ -134,8 +134,13 @@ function allegerIndex() {
   /* Puis chaque bloc <script> sans attribut src. */
   let res = "", pos = 0;
   const re = /<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/gi;
-  let m, casse = false;
+  /* L'AVERTISSEMENT NOMME LE BLOC ET LA CAUSE. Il disait seulement « un bloc
+     n'a pas pu etre allege ». Avec neuf blocs dans index.html, dont un module
+     de six mille lignes, cela n'aidait personne a trouver la ligne fautive —
+     et le repli coute de 1 a 263 Ko selon le bloc touche. */
+  let m, casses = [], noBloc = 0;
   while ((m = re.exec(out)) !== null) {
+    noBloc++;
     const corps = m[2];
     let net = corps;
     try {
@@ -143,12 +148,18 @@ function allegerIndex() {
       /* Garde-fou : le resultat doit rester analysable. On n'EXECUTE pas (le
          code touche au DOM), on verifie seulement qu'il se compile. */
       if (!/\bmodule\b/i.test(m[1])) new Function(net);
-    } catch (e) { net = corps; casse = true; }
+    } catch (e) {
+      net = corps;
+      casses.push("bloc #" + noBloc + " : " + String((e && e.message) || e).split("\n")[0]);
+    }
     res += out.slice(pos, m.index) + "<script" + m[1] + ">" + net + "</script>";
     pos = m.index + m[0].length;
   }
   res += out.slice(pos);
-  if (casse) console.warn("  index.html : un bloc n'a pas pu etre allege, il est livre tel quel");
+  if (casses.length) {
+    console.warn("  index.html : un bloc n'a pas pu etre allege, il est livre tel quel — "
+      + casses.join(" ; "));
+  }
   writeFileSync(chemin, res);
   const apres = gzipSync(Buffer.from(res)).length;
   gagne += (avant - apres);

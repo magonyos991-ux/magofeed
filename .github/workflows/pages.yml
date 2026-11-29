@@ -210,10 +210,23 @@ jobs:
         run: |
           npm install playwright@1.55.0 --no-save
           npx playwright install --with-deps chromium
-      # La GENERATION, elle, reste non bloquante : si elle echoue, les pages
-      # deja commitees dans /f/ sont publiees. Un apercu de lien perime vaut
+      # La GENERATION, elle, reste non bloquante : si elle echoue, ce sont les
+      # pages deja presentes dans /f/ qui partent. Un apercu de lien perime vaut
       # mieux qu'un site qui ne part pas.
+      #
+      # CE COMMENTAIRE A ETE FAUX PENDANT DES SEMAINES. Il promettait que « les
+      # pages deja commitees dans /f/ sont publiees » — mais le generateur
+      # EFFACAIT tous les *.html du dossier avant d'en ecrire un seul. Une panne
+      # en cours de route laissait donc /f/ vide, cet echec etait avale ici, et
+      # « cp -r ... f _site/ » reussissait quand meme parce que manifest.json
+      # maintient le dossier en vie : le site publiait ZERO page de partage, et
+      # les 4621 liens « Où trouver X » de l'app devenaient des 404. Le
+      # generateur ecrit maintenant d'abord et n'elague qu'a la fin (voir
+      # growth/build-share-pages.js), donc la promesse est enfin vraie — et
+      # l'etape « Les pages de partage sont bien la » ci-dessous la verifie
+      # plutot que de la promettre.
       - name: Generate share pages
+        id: partage
         run: node growth/build-share-pages.js
         continue-on-error: true
       # Version du cache = empreinte du commit. C'est ce qui remplace le bump
@@ -307,18 +320,26 @@ jobs:
           # PROPRIETE-INTELLECTUELLE, non — ce sont des notes de depot de
           # marque et des preuves d'anteriorite, servies jusqu'ici a une
           # adresse devinable.
-          cp LICENSE _site/ 2>/dev/null || true
+          # PAS DE « || true » ICI, NI PLUS BAS. Six copies de cette etape
+          # portaient « 2>/dev/null || true » : la licence, les deux pages de
+          # destination de growth/, les cartes promo, le carrousel et les
+          # visuels de bouteilles pouvaient donc disparaitre du site publie
+          # sans que rien ne rougisse. Or ces six sources sont TOUTES suivies
+          # par git : le « || true » ne protegeait d'aucun cas reel et masquait
+          # tous les autres. Si l'une manque, c'est une vraie panne, et le
+          # deploiement doit s'arreter.
+          cp LICENSE _site/
           cp -r data icons screenshots f _site/
           mkdir -p _site/growth
-          cp growth/partenaire-marque.html growth/waitlist.html _site/growth/ 2>/dev/null || true
+          cp growth/partenaire-marque.html growth/waitlist.html _site/growth/
           mkdir -p _site/promo
-          cp -r promo/cards _site/promo/ 2>/dev/null || true
-          cp -r promo/carrousel _site/promo/ 2>/dev/null || true
+          cp -r promo/cards _site/promo/
+          cp -r promo/carrousel _site/promo/
           # Les notes de legende accompagnent les images, elles n'ont rien a
           # faire en ligne.
-          find _site/promo -name '*.md' -delete 2>/dev/null || true
+          find _site/promo -name '*.md' -delete
           mkdir -p _site/promo/cards-src
-          cp -r promo/cards-src/bottles _site/promo/cards-src/ 2>/dev/null || true
+          cp -r promo/cards-src/bottles _site/promo/cards-src/
           # ALLEGER CE QUI PART EN LIGNE. Les sources du depot gardent leurs
           # commentaires ; _site/ n'en a plus besoin. Et data/textes.js est
           # decoupe par langue : chacun n'en telecharge qu'une, un francophone
@@ -333,6 +354,56 @@ jobs:
           ! find _site -name '*.md' | grep . || (echo "ECHEC : un .md est publie" && exit 1)
           ! test -d _site/promo/n8n || (echo "ECHEC : promo/n8n est publie" && exit 1)
           ! test -d _site/functions-a-deployer || (echo "ECHEC : code serveur publie" && exit 1)
+
+      # ══ LES PAGES DE PARTAGE SONT-ELLES BIEN LA ? ════════════════════════
+      # CE QUE PERSONNE NE COMPTAIT. Chaque boisson native de l'app porte un
+      # bouton « Partager » qui fabrique un lien vers f/<id>.html (index.html,
+      # drinkShareURL). Il y a 4621 pages a produire, et AUCUNE etape de cette
+      # chaine n'en comptait une seule : ni ici, ni dans un garde-fou, ni dans
+      # un controle. L'etape de generation est non bloquante par choix — c'est
+      # le bon choix — mais « non bloquant » ne doit pas vouloir dire « non
+      # mesure ».
+      #
+      # Deux controles, et aucun ne peut rougir a tort :
+      #   1. LE PLANCHER. Le site doit publier AU MOINS autant de pages que le
+      #      depot en porte de commitees : c'est le repli garanti. Le
+      #      generateur ecrit d'abord et n'elague qu'a la fin, donc ce compte
+      #      ne peut pas descendre en dessous — et son propre garde-fou des
+      #      90 % l'arrete avant d'ecrire si le catalogue s'effondre.
+      #   2. L'EXACTITUDE, quand la generation a REUSSI. Le manifeste qu'elle
+      #      vient d'ecrire dit combien de pages elle a produites : le compte
+      #      publie doit etre exactement celui-la. Manifeste frais contre pages
+      #      fraiches, donc l'egalite est stricte.
+      # Et si la generation n'a pas tourne, le journal le DIT, au lieu de
+      # laisser croire que les apercus de liens sont a jour.
+      - name: Les pages de partage sont bien là
+        run: |
+          set -e
+          PUBLIEES=$(find _site/f -maxdepth 1 -name '*.html' | wc -l)
+          COMMITEES=$(git ls-files f/ | grep -c 'html$' || true)
+          echo "pages de partage publiees : $PUBLIEES   (commitees dans le depot : $COMMITEES)"
+          # SI LE PLANCHER LUI-MEME EST ILLISIBLE, ON S'ARRETE. « git ls-files »
+          # en echec rendrait un compte vide, donc zero, donc un plancher que
+          # tout franchit : le controle serait vert sans rien mesurer. Le depot
+          # porte des pages commitees ; ce compte ne peut pas valoir zero.
+          if [ -z "$COMMITEES" ] || [ "$COMMITEES" -eq 0 ]; then
+            echo "::error::Impossible de compter les pages de partage commitees (git ls-files). Ce controle ne mesurerait rien : on ne met rien en ligne."
+            exit 1
+          fi
+          if [ "$PUBLIEES" -lt "$COMMITEES" ]; then
+            echo "::error::Le site publierait $PUBLIEES pages de partage alors que le depot en porte $COMMITEES. Chaque page manquante est un lien « Où trouver X » en 404. Rien n'est mis en ligne."
+            exit 1
+          fi
+          if [ "${{ steps.partage.outcome }}" = "success" ]; then
+            ATTENDU=$(node -e 'const m=require("./_site/f/manifest.json");process.stdout.write(String((m.count||0)+(m.renvois||0)))')
+            echo "le manifeste de ce passage en annonce : $ATTENDU"
+            if [ "$PUBLIEES" -ne "$ATTENDU" ]; then
+              echo "::error::La generation a reussi en annoncant $ATTENDU pages, mais $PUBLIEES sont publiees. Rien n'est mis en ligne."
+              exit 1
+            fi
+          else
+            echo "::warning::Les pages de partage N'ONT PAS ete regenerees (etape « Generate share pages » : ${{ steps.partage.outcome }}). Le site part avec les $PUBLIEES pages deja presentes dans /f/, qui peuvent etre perimees. Les apercus de liens partages seront ceux d'avant."
+          fi
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:

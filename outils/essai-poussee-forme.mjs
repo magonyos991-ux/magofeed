@@ -328,11 +328,20 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
      personne, un appel par appareil ; envoyerLot envoie a des milliers de
      personnes par paquets de 500, ce que FCM exige. Les deux vivent dans
      outils-admin.js, et les deux elaguent les jetons morts. Ce qu on verifie
-     donc : getMessaging n est appele QUE la. */
+     donc : getMessaging n est appele QUE la.
+
+     ET LE MOTIF NE DOIT PAS EXIGER UN POINT. Il cherchait « getMessaging()
+     suivi d un point », donc seulement la forme directe
+     « getMessaging().sendEach(...) ». La forme indirecte — mettre le resultat
+     dans une variable, puis appeler sendEach sur la variable — ne matchait
+     pas : un nouveau fichier pouvait parler a Google sans que ce controle
+     bouge. Mesure du 29/11 : avec cette forme-la posee dans un second
+     fichier, le controle restait vert. Un caractere de moins au motif, et il
+     attrape les deux formes. */
   let appelants = [];
   for (const f of fichiers) {
     const nu = sansCommentairesJs(await readFile(join(F, f), "utf8"));
-    if (/getMessaging\s*\(\s*\)\s*\./.test(nu)) appelants.push(f);
+    if (/getMessaging\s*\(\s*\)/.test(nu)) appelants.push(f);
   }
   ok("un seul fichier parle a Google : outils-admin.js",
      appelants.length === 1 && appelants[0] === "outils-admin.js",

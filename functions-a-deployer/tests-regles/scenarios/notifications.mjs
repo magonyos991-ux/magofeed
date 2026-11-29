@@ -604,11 +604,42 @@ await doit("… mais le nom qui PART dans la poussee vient du catalogue, pas du 
   if (!/if \(!name\)/.test(zone) || !/return;/.test(zone)) {
     throw new Error("une chasse sur une boisson inconnue n'est plus refusee : le nom du client partirait");
   }
-  /* Et le corps envoye n'emploie QUE ce nom-la, jamais after.drinkName. */
-  const corps = src.slice(src.indexOf("Quelqu'un cherche"), src.indexOf("Quelqu'un cherche") + 400);
-  if (/after\.drinkName/.test(corps)) {
-    throw new Error("le corps de la poussee lit encore le nom ecrit par le client");
+  /* ET LE CORPS ENVOYE N'EMPLOIE QUE CE NOM-LA, JAMAIS after.drinkName.
+     CE QUE LA RELECTURE DU 29/11 A MESURE. Cette verification prenait les 400
+     caracteres a partir de la PREMIERE occurrence de « Quelqu'un cherche »
+     dans le fichier. Or cette phrase y apparait trois fois, et la premiere est
+     dans le COMMENTAIRE de tete de notifyHuntNearby, 219 lignes avant le code
+     qu'elle pretend lire. La fenetre couvrait donc la fin d'un commentaire et
+     la fonction _dist. Contre-epreuve : le nom du client re-injecte dans le
+     vrai corps d'envoi, ce controle restait « ok ».
+     Et il y a DEUX corps d'envoi, pas un : la diffusion de proximite, et la
+     campagne de secours « Personne n'est plus pres ». Une ancre qui n'en
+     attrape qu'un laisse l'autre libre. On balaie donc TOUTES les occurrences
+     situees apres le verrou du catalogue, on exige d'en trouver au moins deux,
+     et on arrete bruyamment si l'ancre elle-meme disparait — sans quoi
+     indexOf rendrait -1 et la fenetre repartirait du commentaire, en
+     silence. */
+  const apresVerrou = src.indexOf("Anti-spam");
+  if (apresVerrou === -1) {
+    throw new Error("l'ancre « Anti-spam » a disparu de notifications-push.js : "
+      + "ce controle ne sait plus ou commence le code d'envoi, et il refuse de mesurer a cote");
   }
+  const corpsEnvoi = [];
+  for (let i = src.indexOf("Quelqu'un cherche", apresVerrou); i !== -1;
+       i = src.indexOf("Quelqu'un cherche", i + 1)) {
+    corpsEnvoi.push(src.slice(i, i + 400));
+  }
+  if (corpsEnvoi.length < 2) {
+    throw new Error("on attendait au moins DEUX corps d'envoi apres le verrou du catalogue "
+      + "(la diffusion de proximite et la campagne de secours), " + corpsEnvoi.length + " trouve(s) : "
+      + "soit un corps a disparu, soit ce controle ne regarde plus le bon endroit");
+  }
+  const fautifs = corpsEnvoi.filter((c) => /after\.drinkName/.test(c));
+  if (fautifs.length) {
+    throw new Error(fautifs.length + " corps de poussee sur " + corpsEnvoi.length
+      + " lit encore le nom ecrit par le client");
+  }
+  note(corpsEnvoi.length + " corps d'envoi examines, aucun ne lit le nom du client");
 });
 note("Le texte libre d'un document de chasse ne peut donc pas atteindre un telephone : "
   + "il n'apparait que dans le journal du fondateur, et en etant nomme comme venant du client.");

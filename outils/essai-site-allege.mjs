@@ -28,7 +28,7 @@ import { readFile, mkdir, cp, rm } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const R = fileURLToPath(new URL("..", import.meta.url));
 const SITE = join(tmpdir(), "mago-site-allege");
@@ -45,13 +45,30 @@ for (const d of ["data", "icons"]) {
   await cp(join(R, d), join(SITE, d), { recursive: true });
 }
 const tailleAvant = (await readFile(join(SITE, "index.html"))).length;
-const sortie = execFileSync(process.execPath, [join(R, "outils", "alleger-site.mjs"), SITE],
-  { encoding: "utf8" });
+/* DEUX FLUX, ET LE CODE DE SORTIE. CE QUE LA RELECTURE DU 29/11 A MESURE.
+   C'etait « execFileSync(..., { encoding: "utf8" }) », qui ne rend que la
+   sortie standard — or l'avertissement de repli part par console.warn, donc
+   sur l'erreur standard. Le controle juste en dessous ne pouvait donc JAMAIS
+   echouer : contre-epreuve, un vrai gabarit imbrique injecte dans le module,
+   le repli a bel et bien eu lieu, et ce controle est reste vert. Un garde-fou
+   qui ne mesure rien, dans le lot dont le sujet etait exactement cela.
+   ET LE CODE DE SORTIE A PART. execFileSync LEVE quand l'outil echoue, ce qui
+   tuait bruyamment ce fichier ; spawnSync ne leve pas. Sans le controle
+   explicite ci-dessous, passer a spawnSync rendrait ce controle vert sur un
+   outil qui n'a pas tourne du tout — la meme fausse piste, par l'autre bout. */
+const lance = spawnSync(process.execPath, [join(R, "outils", "alleger-site.mjs"), SITE],
+  { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const sortie = (lance.stdout || "") + (lance.stderr || "");
 const tailleApres = (await readFile(join(SITE, "index.html"))).length;
 
+ok("alleger-site.mjs est bien alle au bout",
+   !lance.error && lance.status === 0,
+   lance.error ? String(lance.error.message)
+               : "code de sortie " + String(lance.status) + (sortie ? " — " + sortie.trim().split("\n").pop() : ""));
 ok("alleger-site.mjs n'a casse AUCUN bloc de script",
    !/n'a pas pu etre allege/.test(sortie),
-   "quand un bloc ne se compile plus, le fichier d'origine est livre et le site reste gros");
+   "quand un bloc ne se compile plus, le fichier d'origine est livre et le site reste gros"
+   + (/n'a pas pu etre allege/.test(sortie) ? " — " + sortie.split(/\r?\n/).filter((l) => /n'a pas pu etre allege/.test(l)).join(" ") : ""));
 ok("l'allegement a bien retire quelque chose",
    tailleApres < tailleAvant && tailleApres > tailleAvant * 0.5,
    Math.round(tailleAvant / 1024) + " Ko -> " + Math.round(tailleApres / 1024) + " Ko");

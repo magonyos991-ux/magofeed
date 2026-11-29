@@ -31,6 +31,7 @@
    ========================================================================== */
 import { banc, doit, doitEchouer, note, bilan } from "../banc.mjs";
 import { doc, setDoc, getDoc, deleteField, serverTimestamp } from "firebase/firestore";
+import { readFileSync } from "node:fs";
 
 /* withSecurityRulesDisabled ne rend PAS la valeur de son callback : on la
    recupere par une variable. Simuler l'Admin SDK sert ici a poser des
@@ -49,6 +50,35 @@ const env = await banc("plafond-enferme-personne");
 const qui = (uid) => env.authenticatedContext(uid).firestore();
 const J = (n) => "f" + String(n).padStart(5, "0") + ":APA91b" + "x".repeat(140);
 const MOI = "telaaa111";
+
+/* ══ LA MANOEUVRE DU CLIENT EST EXTRAITE DU index.html LIVRE, PAS RECOPIEE ══
+   CE QUE LA RELECTURE DU 29/11 A MESURE. Les actes A15 et A21 annoncaient
+   « la manoeuvre exacte du client » et recopiaient a la main, dans ce
+   fichier-ci, le tri par « at » et le calcul « cles.length + 1 - 12 ». Ce
+   scenario etait donc VERT sur trois versions differentes du client : celle
+   livree, une variante juste, et une variante qui re-enfermait une vraie
+   personne. C'est exactement la tautologie que ce depot passe ses journees a
+   retirer, et jeton-par-appareil.mjs avait deja ete repare pour cela.
+
+   Ici, les deux fonctions qui ecrivent sont prises dans le fichier publie et
+   EXECUTEES contre l'emulateur et les vraies regles. Si quelqu'un change le
+   calcul des places, ce fichier tombe en rouge. */
+const HTML = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
+function sourceDe(depart, fin) {
+  const d = HTML.indexOf(depart);
+  if (d === -1) throw new Error("introuvable dans index.html : " + depart);
+  const f = HTML.indexOf(fin, d);
+  if (f === -1) throw new Error("fin introuvable apres : " + depart);
+  return HTML.slice(d, f + fin.length);
+}
+const clientDe = (db) => new Function(
+  "db", "doc", "getDoc", "setDoc", "serverTimestamp", "deleteField", "window",
+  sourceDe("function _chargeAppareil(jeton) {", "\n}") + "\n"
+  + sourceDe("var MAGO_MAX_APPAREILS = 12;", "\n}") + "\n"
+  + sourceDe("async function _ecrirePush(uid, charge) {", "\n}") + "\n"
+  + "; return { _chargeAppareil, _libererDesPlaces, _ecrirePush, MAGO_MAX_APPAREILS };"
+)(db, doc, getDoc, setDoc, serverTimestamp, deleteField,
+  { magoIdAppareil: () => MOI, magoNomAppareil: () => "iPhone" });
 
 /* Un document DEJA empoisonne, pose comme l'Admin SDK le ferait : la regle
    n'a jamais vu cette ecriture, exactement comme pour les documents ecrits
@@ -166,20 +196,13 @@ await doit("A14 remplacer un appareil existant reste possible", async () => {
    fbEnablePush ecrit sa charge. On rejoue les deux ecritures telles quelles. */
 await semer("debloque", 20, false);
 await doit("A15 le client libere les places et ENREGISTRE enfin ce telephone", async () => {
-  const carte = (await lire("debloque")).jetons || {};
-  const cles = Object.keys(carte).filter((k) => k !== MOI);
-  const age = (k) => { const a = carte[k] && carte[k].at; return a && a.toMillis ? a.toMillis() : 0; };
-  cles.sort((a, b) => (age(a) - age(b)) || (a < b ? -1 : 1));
-  const aRetirer = cles.slice(0, cles.length + 1 - 12);
-  note("places liberees par le client : " + aRetirer.length + " (les plus anciennes)");
-  const vide = {};
-  for (const k of aRetirer) vide[k] = deleteField();
-  await setDoc(doc(qui("debloque"), "pushTokens", "debloque"),
-    { jetons: vide, updatedAt: serverTimestamp() }, { merge: true });
-  const moi = {}; moi[MOI] = { token: J(500), appareil: "iPhone", at: serverTimestamp() };
-  await setDoc(doc(qui("debloque"), "pushTokens", "debloque"),
-    { token: J(500), updatedAt: serverTimestamp(), appareil: "iPhone", jetons: moi,
-      lat: 50.85, lng: 4.35 }, { merge: true });
+  const c = clientDe(qui("debloque"));
+  const r = await c._ecrirePush("debloque",
+    { token: J(500), updatedAt: serverTimestamp(), appareil: "iPhone",
+      jetons: c._chargeAppareil(J(500)), lat: 50.85, lng: 4.35 });
+  note("reponse de _ecrirePush : " + JSON.stringify(r));
+  if (!r || r.ok !== true) throw new Error("le client n'a pas pu enregistrer : " + JSON.stringify(r));
+  if (r.places !== 9) throw new Error("places liberees : " + r.places + " (9 attendues : 20 entrees, la mienne absente, la charge en ajoute une)");
 });
 await doit("A16 … et le document compte alors douze entrees exactement", async () => {
   const carte = (await lire("debloque")).jetons || {};
@@ -233,27 +256,85 @@ await doitEchouer("A20 mais retrecir d'UNE entree en ajoutant une AUTRE est refu
 /* ══ ACTE 6 — NEUF CENTS ENTREES : LA MANOEUVRE COMPLETE DU CLIENT ═════════ */
 await semer("monstre", 900, false);
 await doit("A21 le client vide un document de NEUF CENTS entrees, par tranches de 400", async () => {
-  const carte = (await lire("monstre")).jetons || {};
-  const cles = Object.keys(carte).filter((k) => k !== MOI);
-  const age = (k) => { const a = carte[k] && carte[k].at; return a && a.toMillis ? a.toMillis() : 0; };
-  cles.sort((a, b) => (age(a) - age(b)) || (a < b ? -1 : 1));
-  const aRetirer = cles.slice(0, cles.length + 1 - 12);
-  note("a retirer : " + aRetirer.length + " en " + Math.ceil(aRetirer.length / 400) + " tranches");
-  for (let d0 = 0; d0 < aRetirer.length; d0 += 400) {
-    const vide = {};
-    for (const k of aRetirer.slice(d0, d0 + 400)) vide[k] = deleteField();
-    await setDoc(doc(qui("monstre"), "pushTokens", "monstre"),
-      { jetons: vide, updatedAt: serverTimestamp() }, { merge: true });
-  }
+  const c = clientDe(qui("monstre"));
+  const r = await c._ecrirePush("monstre",
+    { token: J(600), updatedAt: serverTimestamp(), appareil: "iPhone",
+      jetons: c._chargeAppareil(J(600)) });
+  note("reponse de _ecrirePush : " + JSON.stringify(r));
+  if (!r || r.ok !== true) throw new Error("le client n'a pas pu enregistrer : " + JSON.stringify(r));
+  if (r.places !== 889) throw new Error("places liberees : " + r.places + " (889 attendues, en 3 tranches)");
 });
-await doit("A22 … puis ENREGISTRE enfin ce telephone, et il reste douze entrees", async () => {
-  const moi = {}; moi[MOI] = { token: J(600), appareil: "iPhone", at: serverTimestamp() };
-  await setDoc(doc(qui("monstre"), "pushTokens", "monstre"),
-    { token: J(600), updatedAt: serverTimestamp(), appareil: "iPhone", jetons: moi }, { merge: true });
+await doit("A22 … et il reste douze entrees, dont celle de cet appareil", async () => {
   const carte = (await lire("monstre")).jetons || {};
   const n = Object.keys(carte).length;
   note("entrees apres la manoeuvre complete : " + n + " ; cet appareil est servi : " + !!carte[MOI]);
   if (n !== 12 || !carte[MOI]) throw new Error(n + " entrees, moi=" + !!carte[MOI]);
+});
+
+/* ══ ACTE 7 — UNE ECRITURE QUI N'AJOUTE AUCUNE ENTREE N'EN LIBERE QU'UNE ════
+   CE QUE LA RELECTURE DU 29/11 A MESURE. _libererDesPlaces reservait « +1 »
+   inconditionnellement, « la place qu'il faut a CET appareil-ci ». Mais
+   corriger sa position, changer son rayon de zone ou eteindre un appareil
+   deja elague n'ajoutent AUCUNE entree a la carte. Sur un document de treize
+   entrees dont la mienne est absente, on liberait donc DEUX places la ou UNE
+   suffit : un appareil vivant, le plus ancien, etait rendu muet pour rien, et
+   aucun ecran ne le disait.
+   Ces deux actes-ci sont les seuls du fichier qui distinguent le « +1 »
+   inconditionnel du « besoin » calcule. */
+await semer("position", 13, false);
+await doit("A23 corriger sa position sur treize entrees n'en libere qu'UNE", async () => {
+  const c = clientDe(qui("position"));
+  const r = await c._ecrirePush("position",
+    { lat: 50.85, lng: 4.35, rayon: 10, updatedAt: serverTimestamp() });
+  note("reponse de _ecrirePush : " + JSON.stringify(r));
+  if (!r || r.ok !== true) throw new Error("la position n'a pas pu etre ecrite : " + JSON.stringify(r));
+  if (r.places !== 1) throw new Error("places liberees : " + r.places + " (1 attendue — cette ecriture n'ajoute aucune entree)");
+});
+await doit("A24 … et il reste DOUZE appareils, pas onze", async () => {
+  const d = await lire("position");
+  const n = Object.keys(d.jetons || {}).length;
+  note("entrees apres l'ecriture de position : " + n + " ; position ecrite : " + (d.lat === 50.85));
+  if (n !== 12) throw new Error(n + " entrees : un appareil vivant a ete rendu muet pour rien");
+  if (d.lat !== 50.85) throw new Error("la position n'a pas ete ecrite");
+});
+await doit("A25 eteindre un appareil DEJA elague n'en sacrifie pas un second", async () => {
+  await semer("eteint", 13, false);
+  const c = clientDe(qui("eteint"));
+  const vide = {}; vide[MOI] = deleteField();
+  const r = await c._ecrirePush("eteint",
+    { token: null, updatedAt: serverTimestamp(), jetons: vide });
+  note("reponse de _ecrirePush : " + JSON.stringify(r));
+  if (!r || r.ok !== true) throw new Error("l'extinction a echoue : " + JSON.stringify(r));
+  if (r.places !== 1) throw new Error("places liberees : " + r.places + " (1 attendue — une extinction RETIRE une entree)");
+  const n = Object.keys((await lire("eteint")).jetons || {}).length;
+  if (n !== 12) throw new Error(n + " entrees apres extinction");
+});
+
+/* LES DEUX TERMES DU « OU » COMPTENT, ET CELUI-CI EST LE PLUS DANGEREUX.
+   Un correctif propose pendant la relecture ne regardait QUE la charge
+   (« placeEnPlus »), en oubliant la place que cet appareil OCCUPE DEJA. Sur
+   un document de treize entrees dont la mienne, « besoin » tombait a zero,
+   douze <= douze etait vrai, rien n'etait libere, et _ecrirePush rendait un
+   refus sec : position, rayon de zone et secours redevenaient inecrivables,
+   en silence et pour toujours. C'est l'etat d'AVANT ce lot, reintroduit par
+   un correctif. Cet acte-ci est le seul qui l'attrape. */
+await semer("mienne", 13, true);
+await doit("A26 treize entrees DONT la mienne : la position passe, et UNE place est liberee", async () => {
+  const c = clientDe(qui("mienne"));
+  const r = await c._ecrirePush("mienne",
+    { lat: 50.9, lng: 4.4, rayon: 8, updatedAt: serverTimestamp() });
+  note("reponse de _ecrirePush : " + JSON.stringify(r));
+  if (!r || r.ok !== true) throw new Error("la position a ete refusee : " + JSON.stringify(r)
+    + " — la place deja occupee par cet appareil n'a pas ete comptee");
+  if (r.places !== 1) throw new Error("places liberees : " + r.places + " (1 attendue)");
+});
+await doit("A27 … et cet appareil est toujours servi, parmi douze", async () => {
+  const d = await lire("mienne");
+  const carte = d.jetons || {};
+  note("entrees : " + Object.keys(carte).length + " ; cet appareil est servi : " + !!carte[MOI]);
+  if (Object.keys(carte).length !== 12) throw new Error(Object.keys(carte).length + " entrees");
+  if (!carte[MOI]) throw new Error("cet appareil a ete sacrifie sous lui-meme");
+  if (d.lat !== 50.9) throw new Error("la position n'a pas ete ecrite");
 });
 
 await bilan(env);

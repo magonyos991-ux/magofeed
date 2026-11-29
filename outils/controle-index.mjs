@@ -15,6 +15,8 @@
 */
 import { readFileSync, existsSync } from "node:fs";
 import { execSync } from "node:child_process";
+import { join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
 const ATTENDUS = [
   "reports|by:ASCENDING|createdAt:ASCENDING",
@@ -30,21 +32,28 @@ const ATTENDUS = [
   "reports|type:ASCENDING|createdAt:ASCENDING",   // confirmations humaines / 7 j (administration)
 ];
 const REFERENCE = "functions-a-deployer/firestore.indexes.json";
+const CHEMIN = join(RACINE, REFERENCE);
 
 let ko = 0;
 const dit = (ok, quoi) => { if (!ok) ko++; console.log((ok ? "ok   " : "ECHEC") + " | " + quoi); };
 
+/* DEPUIS LA RACINE, PAS DEPUIS LE REPERTOIRE COURANT. Ce controle travaillait
+   en chemins relatifs et lancait « git ls-files » la ou on l'appelait. Ca
+   marchait en CI, qui demarre a la racine du depot — et cassait le jour ou on
+   l'appelle d'ailleurs, ou sous un « working-directory ». Il est maintenant
+   branche a l'etape de deploiement du serveur : il ne peut plus dependre de
+   l'endroit d'ou on le lance. */
 const trouves = execSync(
   "git ls-files | grep -E '(^|/)firestore\\.indexes\\.json$' || true",
-  { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+  { encoding: "utf8", cwd: RACINE }).trim().split("\n").filter(Boolean);
 
 console.log("fichiers d'index suivis par git : " + (trouves.join(", ") || "aucun") + "\n");
 dit(trouves.length === 1, "il n'y a qu'UN fichier d'index dans le depot");
 dit(trouves.length === 1 && trouves[0] === REFERENCE, "et c'est " + REFERENCE);
-dit(existsSync(REFERENCE), "le fichier de reference existe");
+dit(existsSync(CHEMIN), "le fichier de reference existe");
 
-if (existsSync(REFERENCE)) {
-  const d = JSON.parse(readFileSync(REFERENCE, "utf8"));
+if (existsSync(CHEMIN)) {
+  const d = JSON.parse(readFileSync(CHEMIN, "utf8"));
   const cle = (i) => i.collectionGroup + "|" +
     i.fields.map((f) => f.fieldPath + ":" + (f.order || f.arrayConfig || "")).join("|");
   const presents = new Set((d.indexes || []).map(cle));

@@ -1,13 +1,20 @@
 /* CONTROLE AVANT MISE EN LIGNE : on parcourt l'application comme un
    utilisateur, ecran par ecran, et on echoue au moindre accroc. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
 import { createServer } from "node:http";import { readFile } from "node:fs/promises";import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs, PAS PAR UN CHEMIN EN DUR.
+   C'etait « await import("/opt/node22/lib/node_modules/playwright/index.js") »
+   puis « executablePath: "/opt/pw-browsers/chromium" » : deux chemins qui
+   n'existent que dans le conteneur de developpement. L'outil qui s'appelle
+   « controle avant mise en ligne » ne demarrait donc que sur une machine, et
+   il ne pouvait etre branche nulle part. navigateur.mjs cherche le VRAI
+   Chromium la ou il est, et le dit a voix haute s'il ne le trouve pas. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 const R=RACINE;const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}catch{s.writeHead(404);s.end("");}});
 await new Promise(r=>srv.listen(0,r));const port=srv.address().port;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+const nav=await ouvrirNavigateur({});
 const ctx=await nav.newContext({viewport:{width:390,height:844},
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();

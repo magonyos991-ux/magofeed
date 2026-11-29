@@ -106,6 +106,12 @@ jobs:
         run: node outils/essai-poussee-forme.mjs
       - name: La commande de déploiement télécharge bien tout
         run: node outils/controle-deploiement.mjs
+      # LE COMPARATEUR D'INDEX NE TOURNE QU'AU DEPLOIEMENT, contre la vraie
+      # liste du projet, que personne ne peut lire d'ici. Celui-ci eprouve donc
+      # le comparateur lui-meme, sur des listes fabriquees : sans quoi un
+      # comparateur qui rendrait toujours zero serait vert pour toujours.
+      - name: Le comparateur d'index sait encore mesurer
+        run: node outils/essai-comparer-index.mjs
 
   deployer:
     name: Déployer chez Firebase
@@ -314,6 +320,39 @@ jobs:
           node -e 'JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP + "/compte.json","utf8"))' \
             || { echo "::error::Le secret n'est pas un JSON valide — recopie le fichier entier, accolades comprises."; exit 1; }
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/compte.json" >> "$GITHUB_ENV"
+
+      # ══ CE QUE « --force » SUPPRIMERAIT CHEZ GOOGLE ══════════════════════
+      # L'etape suivante lance « firebase deploy ... --force ». Dans
+      # firebase-tools, « --force » ne veut pas dire « ne pose pas de
+      # question » : il veut dire « supprime les index du PROJET qui ne sont
+      # pas dans le fichier » (firestore/api.js : shouldDeleteIndexes =
+      # options.force, puis « for (const index of indexesToDelete) await
+      # this.deleteIndex(index) »).
+      #
+      # CE N'EST PAS THEORIQUE ICI. L'app invite elle-meme a creer des index a
+      # la main : « Créer l'index manquant » sur deux ecrans d'administration,
+      # et le lien en un clic que points-et-parrainage.js ecrit dans
+      # _meta/santePoints quand une requete tombe sur failed-precondition. Un
+      # index cree par ce chemin-la n'est PAS dans le fichier du depot. Sans
+      # cette etape, le deploiement suivant l'effacerait sans un mot, et la
+      # requete qui en dependait retomberait en panne.
+      #
+      # Deux controles, dans cet ordre : le fichier n'a pas perdu un index dont
+      # le code a besoin (controle-index), puis le projet n'a pas un index que
+      # le fichier ignore (comparer-index-du-projet). Les deux sont sautes en
+      # mode « fonctions seulement », qui ne deploie aucun index : une mise en
+      # ligne urgente de fonctions ne doit pas etre bloquee par les index.
+      - name: Aucun index ne serait perdu
+        if: inputs.quoi != 'fonctions seulement'
+        run: |
+          set -e
+          node outils/controle-index.mjs
+          "$RUNNER_TEMP/cli/node_modules/.bin/firebase" firestore:indexes \
+            --project magofeed-7f621 > "$RUNNER_TEMP/projet-index.json" || {
+              echo "::error::La liste des index du projet n'a pas pu être lue. RIEN n'a été déployé. Relance, ou déploie en « fonctions seulement » si c'est urgent."
+              exit 1
+            }
+          node outils/comparer-index-du-projet.mjs "$RUNNER_TEMP/projet-index.json"
 
       - name: Déployer
         working-directory: deploiement

@@ -228,15 +228,28 @@ ${ogDim}<meta property="og:url" content="${esc(pageUrl)}">
   fs.writeFileSync(path.join(ROOT, OG_DEFAULT_REL), jpg);
   console.log("✓ Image par défaut  ->", OG_DEFAULT_REL, "(" + Math.round(jpg.length / 1024) + " Ko)");
 
-  // 3) Une page de partage par boisson.
-  if (fs.existsSync(OUT_DIR)) {
-    for (const f of fs.readdirSync(OUT_DIR)) if (/\.html$/.test(f)) fs.unlinkSync(path.join(OUT_DIR, f));
-  }
+  /* 3) Une page de partage par boisson.
+     ON ECRIT D'ABORD, ON ELAGUE ENSUITE. CE QUE LA RELECTURE DU 29/11 A
+     MESURE. Ce bloc commencait par effacer TOUS les *.html de /f/ avant d'en
+     ecrire un seul. Comme l'etape porte « continue-on-error: true » dans
+     pages.yml, une panne survenue entre l'effacement et la fin de l'ecriture
+     laissait /f/ VIDE, l'echec etait avale, et « cp -r ... f _site/ »
+     reussissait quand meme parce que manifest.json maintient le dossier en
+     vie : le site publiait ZERO page de partage, donc 4621 liens « Où trouver
+     X » en 404 — pire que les pages perimees que le commentaire du workflow
+     promettait. Contre-epreuve du relecteur : panne injectee juste apres la
+     boucle d'effacement, /f/ passe de 692 pages a 0, code de sortie 1, avale.
+     Maintenant : chaque page est ECRASEE par la neuve, et l'elagage des pages
+     devenues inutiles n'a lieu qu'a la toute fin, quand tout est ecrit. Une
+     panne en cours de route laisse donc des pages perimees — ce que le
+     workflow promettait depuis le debut — et jamais un dossier vide. */
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  const ecrites = new Set();
   const ids = [];
   for (const d of drinks) {
     if (d.id == null) continue;
     fs.writeFileSync(path.join(OUT_DIR, d.id + ".html"), drinkPageHTML(d));
+    ecrites.add(d.id + ".html");
     ids.push(d.id);
   }
   // Manifeste : la liste des ids ayant une page (pour info / vérif ; l'app se
@@ -251,12 +264,24 @@ ${ogDim}<meta property="og:url" content="${esc(pageUrl)}">
     // vers le lien profond plutot que de ne rien ecrire du tout.
     fs.writeFileSync(path.join(OUT_DIR, ancien + ".html"),
       pageFusionneeHTML(ancien, parId.get(cibleId) || null, cibleId));
+    ecrites.add(ancien + ".html");
     renvois++;
   }
+
+  /* ET MAINTENANT SEULEMENT, les pages devenues inutiles. Tout est ecrit : si
+     on tombe ici, le pire est une page perimee de plus, jamais un trou. */
+  let elaguees = 0;
+  for (const f of fs.readdirSync(OUT_DIR)) {
+    if (!/\.html$/.test(f) || ecrites.has(f)) continue;
+    fs.unlinkSync(path.join(OUT_DIR, f));
+    elaguees++;
+  }
+  if (elaguees) console.log("  " + elaguees + " page(s) devenue(s) inutile(s) retiree(s)");
 
   fs.writeFileSync(path.join(OUT_DIR, "manifest.json"),
     JSON.stringify({ generatedFrom: "index.html DRINKS", count: ids.length, ids, renvois }, null, 0));
 
   console.log("✓ Pages de partage ->", OUT_DIR + "/  (" + ids.length + " boissons, " + renvois + " renvois de fusion)");
+  console.log("PAGES_DE_PARTAGE=" + (ids.length + renvois));
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
