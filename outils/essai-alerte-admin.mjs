@@ -514,8 +514,27 @@ const dom = await pg.evaluate(async () => {
                raison ; et une trace tuee en cours de route s'affichait comme
                une vieille version du serveur. */
             { titre: "aucun appareil admin", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "sans-appareil", secours: "sans-cle", echecs: [] },
-            { titre: "collection admins vide", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "sans-admin", echecs: [] },
-            { titre: "fonction tuee", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "en-cours", echecs: [] }]; };
+            /* Le TITRE de la ligne est affiche lui aussi : il ne doit pas
+               contenir les mots que le controle cherche a bannir de l'ecran,
+               sinon le controle se mesure lui-meme. */
+            { titre: "aucun administrateur", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "sans-admin", echecs: [] },
+            /* LA LISTE LUE, LES APPAREILS NON. Le serveur ne peut alors PAS
+               affirmer que personne n'a d'appareil : la boucle qui les lit
+               vivait dans le meme try que la lecture de la liste, et son echec
+               sortait « sans-appareil », avec un geste a faire sur un
+               telephone qui n'avait peut-etre rien. */
+            { titre: "appareils illisibles", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: true, envoi: "appareils-illisibles", echecs: [] },
+            /* DEUX LIGNES « en-cours », ET C'EST L'AGE QUI LES SEPARE. La
+               branche concluait « la fonction n'est jamais arrivee au bout »
+               sans jamais regarder l'heure : une alerte partie a l'instant
+               s'affichait donc comme une panne. */
+            { titre: "fonction tuee", corps: "Clement vient d'arriver", at: Date.now() - 3600000, poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "en-cours", echecs: [] },
+            { titre: "envoi tout frais", corps: "Clement vient d'arriver", at: Date.now(), poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "en-cours", echecs: [] },
+            /* HORLOGE DU TELEPHONE EN AVANCE SUR LE SERVEUR : age negatif. Il
+               doit compter comme « pas frais », sinon on troque un faux rouge
+               contre un faux vert — une fonction vraiment morte passerait pour
+               un envoi en cours, pour toujours. */
+            { titre: "horloge en avance", corps: "Clement vient d'arriver", at: Date.now() + 7200000, poussees: 0, jetons: 0, courriel: false, fini: false, envoi: "en-cours", echecs: [] }]; };
   window.renderAlertes(); await attendre(200);
   const jrn = txtDe("alertes-liste");
   out.push(["le journal ne dit plus « notification envoyee »", !/notification envoy/.test(jrn), jrn.slice(0, 80)]);
@@ -540,16 +559,40 @@ const dom = await pg.evaluate(async () => {
      et le geste a faire. Le correctif l'avait remplace par « aucun envoi tente
      — la raison est dans la ligne au-dessus », en gris, c'est-a-dire de la
      couleur du calme, et la ligne au-dessus ne contient aucune raison. */
-  out.push(["« aucun appareil admin » est NOMME, avec le geste a faire",
-    /aucun administrateur n'a d'appareil enregistr\u00E9/.test(jrn) && /rallume tes notifications/.test(jrn),
+  out.push(["« aucun appareil admin » est NOMME, avec un geste qui REPARE",
+    /n'a trouv\u00E9 aucun appareil enregistr\u00E9/.test(jrn)
+    && /\u00E9teins les notifications puis rallume-les/.test(jrn),
     jrn.slice(0, 60)]);
-  out.push(["« collection admins vide » est distingue de « aucun appareil »",
-    /collection admins est vide/.test(jrn), ""]);
+  /* « rallume tes notifications » NE REPARE RIEN dans ce cas-la : l'interrupteur
+     est deja sur ON, c'est le serveur qui n'a trouve aucun appareil. Le seul
+     geste qui redemande un jeton est d'eteindre PUIS de rallumer. */
+  out.push(["et il ne dit plus « rallume », qui ne repare rien quand c'est deja allume",
+    !/\u2014 rallume tes notifications/.test(jrn), ""]);
+  out.push(["« aucun administrateur » est distingue de « aucun appareil », sans nommer de collection",
+    /aucun compte n'est enregistr\u00E9 comme administrateur/.test(jrn)
+    && !/collection admins/.test(jrn), ""]);
+  /* ON NE PRESCRIT RIEN QUAND ON NE SAIT PAS. La liste lue, les appareils non :
+     l'ecran doit le dire, et dire qu'il n'y a rien a faire sur le telephone. */
+  out.push(["« appareils illisibles » est dit, et ne prescrit aucun geste inutile",
+    /ne sait donc PAS s'il y en a/.test(jrn)
+    && /rien \u00E0 faire sur le t\u00E9l\u00E9phone/.test(jrn), ""]);
   /* UNE FONCTION TUEE EN COURS DE ROUTE N'EST PAS UNE VIEILLE VERSION. La
      trace nait maintenant avec envoi:"en-cours", justement pour que ce cas-la
      ait un nom au lieu d'une note de version. */
   out.push(["une fonction tuee en cours de route est dite comme telle",
     /n'est jamais arriv\u00E9e au bout/.test(jrn), ""]);
+  /* ET UNE LIGNE FRAICHE N'EST PAS UNE PANNE. Trois lignes « en-cours » dans ce
+     jeu d'essai : une d'il y a une heure, une de maintenant, une datee du
+     futur. Seule celle de maintenant a le droit de dire « en cours » ; les deux
+     autres sont des pannes. Si l'age n'etait pas regarde, on aurait trois
+     pannes ; s'il etait regarde sans borner le negatif, on en aurait une. */
+  out.push(["une ligne « en-cours » toute fraiche n'est PAS declaree morte",
+    /envoi en cours/.test(jrn), ""]);
+  out.push(["et une horloge en avance ne fait pas passer une panne pour un envoi en cours",
+    (jrn.match(/n'est jamais arriv\u00E9e au bout/g) || []).length === 2
+    && (jrn.match(/envoi en cours/g) || []).length === 1,
+    (jrn.match(/n'est jamais arriv\u00E9e au bout/g) || []).length + " panne(s) et "
+    + (jrn.match(/envoi en cours/g) || []).length + " en cours — attendu 2 et 1"]);
   out.push(["et elle n'est PAS presentee comme une vieille version du serveur",
     (jrn.match(/version du serveur ant\u00E9rieure/g) || []).length === 1,
     `${(jrn.match(/version du serveur ant\u00E9rieure/g) || []).length} fois — une seule ligne de ce jeu d'essai est vraiment ancienne`]);

@@ -474,6 +474,62 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
      fautifs.length ? "notif-admin.js attend " + fautifs.join(", ") + " : cette alerte ne partira jamais" : "");
 }
 
+/* ══ LE SERVEUR ET LE JOURNAL PARLENT-ILS LA MEME LANGUE ? ════════════════
+   CE QUE PERSONNE NE COMPARAIT. outils-admin.js ecrit un champ « envoi » qui
+   nomme la panne, et l'ecran du journal (renderAlertes, dans index.html) a une
+   phrase par valeur. Rien ne verifiait que les deux listes correspondent. Une
+   valeur ajoutee au serveur sans sa phrase tombe dans le « sinon » final, qui
+   dit « trace ecrite par une version du serveur anterieure au 28/11 » : faux,
+   et exactement l'erreur que ce journal existe pour ne plus commettre. Une
+   phrase sans sa valeur, a l'inverse, est du texte mort.
+   On compare donc les deux ensembles, dans les deux sens. */
+{
+  const admin = sansCommentairesJs(await readFile(join(F, "outils-admin.js"), "utf8"));
+  const html = sansCommentairesHtml(await readFile(join(R, "index.html"), "utf8"));
+  /* ON LIT LA CASCADE, PAS TOUT LE FICHIER. Le champ « envoi » est ecrit a
+     deux endroits : a la naissance de la trace (« en-cours »), et dans la mise
+     a jour finale, sous forme d'une cascade de ternaires. On ancre donc sur le
+     DERNIER « envoi: » et on s'arrete au champ suivant de l'objet, « fini: ».
+     Un ancrage plus large ramassait les etats du secours par courriel
+     (sans-cle, sans-adresse, refuse...) et le controle criait au loup. */
+  const ecrits = new Set(Array.from(admin.matchAll(/envoi:\s*"([a-z-]+)"/g)).map((m) => m[1]));
+  const d0 = admin.lastIndexOf("envoi:");
+  const f0 = d0 === -1 ? -1 : admin.indexOf("fini:", d0);
+  const cascade = (d0 !== -1 && f0 !== -1 && f0 > d0) ? admin.slice(d0, f0) : "";
+  /* ON COMPTE LES ETATS, PAS LES CARACTERES : sansCommentairesJs BLANCHIT les
+     commentaires au lieu de les retirer, pour garder les numeros de ligne, donc
+     la longueur de la tranche depend de la taille des commentaires et ne dit
+     rien. Le nombre d'etats trouves, lui, dit exactement si l'ancrage a pris
+     la bonne tranche : trop peu, on a rate la cascade ; trop, on a debordé sur
+     les etats du secours par courriel. */
+  const dansCascade = Array.from(cascade.matchAll(/"([a-z-]+)"/g)).map((m) => m[1]);
+  ok("la cascade du champ « envoi » du serveur a bien ete trouvee",
+     dansCascade.length >= 5 && dansCascade.length <= 12,
+     dansCascade.length + " etat(s) lu(s) : " + dansCascade.join(", ")
+     + " (hors de [5, 12], les controles suivants ne mesurent pas ce qu'ils disent)");
+  for (const e of dansCascade) ecrits.add(e);
+
+  /* LES ETATS DISPARUS DU SERVEUR MAIS ENCORE DANS LA BASE. « rien-tente » a
+     ete remplace par sans-appareil / sans-admin / appareils-illisibles, mais
+     les lignes deja ecrites dans alertesAdmin le portent encore : leur phrase
+     doit rester. Toute autre phrase sans etat correspondant est du texte mort,
+     et cette liste doit etre tenue a la main — exprès. */
+  const HISTORIQUES = ["rien-tente"];
+
+  const lus = new Set(Array.from(html.matchAll(/a\.envoi\s*===\s*"([a-z-]+)"/g)).map((m) => m[1]));
+  ok("le journal connait au moins cinq etats d'envoi",
+     lus.size >= 5, Array.from(lus).sort().join(", "));
+  const sansPhrase = Array.from(ecrits).filter((e) => !lus.has(e)).sort();
+  ok("chaque etat que le SERVEUR ecrit a une phrase dans le journal",
+     sansPhrase.length === 0,
+     sansPhrase.length ? sansPhrase.join(", ") + " : le journal les classerait en « version anterieure au 28/11 », ce qui est faux"
+                       : Array.from(ecrits).sort().join(", "));
+  const sansEtat = Array.from(lus).filter((l) => !ecrits.has(l) && HISTORIQUES.indexOf(l) === -1).sort();
+  ok("et chaque phrase du journal correspond a un etat ecrit, ou declare historique",
+     sansEtat.length === 0,
+     sansEtat.length ? sansEtat.join(", ") + " : du texte que personne ne verra jamais, ou un etat a ajouter a HISTORIQUES" : "");
+}
+
 let ko = 0;
 for (const [n, c, d] of v) { if (!c) ko++; console.log(`${c ? "  ok  " : "  KO  "} ${n}${d ? "   [" + d + "]" : ""}`); }
 console.log(`\n${v.length - ko}/${v.length} controles passes`);

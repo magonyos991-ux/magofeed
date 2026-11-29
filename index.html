@@ -29917,7 +29917,7 @@ function togglePush(){
       setPushWanted(false);
       if(r&&r.reason==="denied")toast("Permission refusée par le téléphone");
       else if(r&&r.reason==="unsupported")toast("Sur iPhone : ajoute d'abord l'app à l'écran d'accueil");
-      else if(r&&r.reason==="refus")toast("Le serveur a refusé d'enregistrer ce téléphone. Ce n'est pas ton téléphone, et réessayer n'y changera rien : envoie-moi une capture de cet écran.");
+      else if(r&&r.reason==="refus")toast("Le serveur a refusé d'enregistrer ce téléphone. La panne n'est pas sur ton téléphone, et réessayer n'y changera rien : envoie-moi une capture de cet écran.");
       else toast("Réessaie dans un instant");
       playSound("err");
     }
@@ -34999,9 +34999,11 @@ function _dateCourte(v){
      accepte        Google a accepte au moins un appareil. RIEN DE PLUS.
      refuse         Google a ete appele et a tout refuse (le code est affiche)
      illisible      le serveur n'a meme pas pu lire la liste des destinataires
+     appareils-illisibles  la liste a ete lue, les appareils non : on ne conclut rien
      sans-appareil  aucun administrateur n'a d'appareil enregistre — LA panne du 28/11
-     sans-admin     la collection admins est vide
-     en-cours       la trace est nee et n'a jamais ete mise a jour : fonction tuee
+     sans-admin     aucun compte n'est enregistre comme administrateur
+     en-cours       la trace est nee et n'a pas ete mise a jour. Au-dela de dix
+                    minutes : fonction tuee. En dessous : envoi probablement en cours
      champ absent   ligne ecrite avant le 28/11 : on ne conclut rien
 
    CE PANNEAU DEVINAIT, ET IL S'EST TROMPE DEUX FOIS. La regle ecrite ici
@@ -35271,9 +35273,28 @@ window._rafraichirListeAlertes=function(){
          faisait classer la ligne sans suite. */
       if(a.envoi==="accepte"){ etat="envoi accept\u00E9 par Google ("+a.poussees+" appareil(s))"; coul="var(--s2)"; }
       else if(a.envoi==="refuse"){ etat="Google a refus\u00E9 tous les envois"; coul="#b45309"; }
-      else if(a.envoi==="sans-appareil"){ etat="aucun administrateur n'a d'appareil enregistr\u00E9 \u2014 rallume tes notifications dans R\u00E9glages"; coul="#b42318"; }
-      else if(a.envoi==="sans-admin"){ etat="la collection admins est vide : personne \u00E0 pr\u00E9venir"; coul="#b42318"; }
-      else if(a.envoi==="en-cours"){ etat="la fonction n'est jamais arriv\u00E9e au bout : elle n'a pas mis sa trace \u00E0 jour (d\u00E9lai d\u00E9pass\u00E9, m\u00E9moire, ou une erreur apr\u00E8s l'envoi)"; coul="#b42318"; }
+      /* TROIS CORRECTIONS DE TEXTE, MESUREES LE 29/11.
+         1. « rallume tes notifications » ne repare rien : l'interrupteur est
+            deja sur ON dans ce cas-la — c'est le serveur qui n'a pas trouve
+            d'appareil. Le geste qui marche est d'eteindre PUIS de rallumer,
+            ce qui redemande un jeton et reecrit l'entree de cet appareil.
+         2. « la collection admins est vide » nomme une collection Firestore a
+            quelqu'un qui n'ecrit pas de code, et ne dit rien a faire.
+         3. « en-cours » concluait qu'une fonction etait morte sans jamais
+            regarder l'age de la ligne : une alerte qui part a l'instant
+            s'affichait donc comme une panne. On ne le dit qu'au-dela de dix
+            minutes — plus que le delai maximum d'une fonction. Un age
+            NEGATIF (horloge du telephone en avance sur le serveur) compte
+            comme « pas frais » : sinon on troquerait un faux rouge contre un
+            faux vert. */
+      else if(a.envoi==="sans-appareil"){ etat="le serveur n'a trouv\u00E9 aucun appareil enregistr\u00E9 pour l'administration \u2014 dans R\u00E9glages, \u00E9teins les notifications puis rallume-les sur ce t\u00E9l\u00E9phone"; coul="#b42318"; }
+      else if(a.envoi==="appareils-illisibles"){ etat="le serveur a lu la liste des administrateurs mais pas leurs appareils : il ne sait donc PAS s'il y en a \u2014 envoie-moi une capture, il n'y a rien \u00E0 faire sur le t\u00E9l\u00E9phone"; coul="#b42318"; }
+      else if(a.envoi==="sans-admin"){ etat="aucun compte n'est enregistr\u00E9 comme administrateur : il n'y avait personne \u00E0 pr\u00E9venir \u2014 envoie-moi une capture, c'est \u00E0 moi de remettre ton compte dans la liste"; coul="#b42318"; }
+      else if(a.envoi==="en-cours"){
+        var _age=(typeof a.at==="number"&&isFinite(a.at))?(Date.now()-a.at):NaN;
+        if(isFinite(_age)&&_age>=0&&_age<600000){ etat="envoi en cours\u2026 (ligne \u00E9crite il y a moins de dix minutes)"; coul="var(--s3)"; }
+        else { etat="la fonction n'est jamais arriv\u00E9e au bout : elle n'a pas mis sa trace \u00E0 jour (d\u00E9lai d\u00E9pass\u00E9, m\u00E9moire, ou une erreur apr\u00E8s l'envoi)"; coul="#b42318"; }
+      }
       else if(a.envoi==="rien-tente"){ etat="aucun envoi tent\u00E9 \u2014 la raison est dans la ligne au-dessus"; coul="var(--s3)"; }
       else if(a.envoi==="illisible"){ etat="le serveur n'a pas pu LIRE la liste des destinataires"; coul="#b42318"; }
       else if(a.poussees>0){ etat="envoi accept\u00E9 par Google ("+a.poussees+") \u00B7 ancienne version du serveur"; coul="var(--s2)"; }

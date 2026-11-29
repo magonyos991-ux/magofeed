@@ -156,11 +156,31 @@ function jetonsDuDoc(d) {
   return liste;
 }
 
+/* ══ « JE N'AI RIEN TROUVE » N'EST PAS « JE N'AI PAS PU REGARDER » ═════════
+   CE QUE LA RELECTURE DU 29/11 A MESURE. jetonsDe avale son echec de lecture
+   et rend une liste vide : du point de vue de l'appelant, un document
+   illisible et un compte sans appareil sont IDENTIQUES. La trace sortait donc
+   « sans-appareil » — « aucun administrateur n'a d'appareil enregistre » —
+   apres une panne de lecture, et l'ecran prescrivait d'aller rallumer des
+   notifications sur un telephone qui n'avait peut-etre rien. C'est le
+   symptome du 28 novembre par une autre porte : affirmer une cause qu'on n'a
+   pas mesuree.
+   Le CONTRAT de jetonsDe ne change pas — elle rend toujours un tableau, et
+   aucun appelant n'a a changer. C'est un compteur qui porte l'information :
+   sendToAdmins le releve avant et apres sa boucle, et n'affirme « personne
+   n'a d'appareil » que si aucune lecture n'a echoue entre-temps. */
+let echecsLectureJetons = 0;
+function compteurLectureJetons() { return echecsLectureJetons; }
+
 async function jetonsDe(uid) {
   try {
     const snap = await db.collection("pushTokens").doc(String(uid)).get();
     return snap.exists ? jetonsDuDoc(snap.data()) : [];
-  } catch (e) { console.warn("jetonsDe:", e && e.message); return []; }
+  } catch (e) {
+    echecsLectureJetons++;
+    console.warn("jetonsDe:", e && e.message);
+    return [];
+  }
 }
 
 /* oublierJeton A ETE RETIREE. Elle effacait une entree sans savoir si le reste
@@ -405,6 +425,19 @@ async function sendToAdmins(title, body, uidAppelant) {
      chemin d'un vrai arrivant etait aveugle a la panne que le chemin de test
      savait nommer. */
   let lectureAdmins = false;
+  /* ET LA LECTURE DES APPAREILS, SEPAREMENT. CE QUE LA RELECTURE DU 29/11 A
+     MESURE. « lectureAdmins » passait a true des que la LISTE des
+     administrateurs etait lue. Mais la boucle qui lit les appareils de chacun
+     est dans le MEME try : si elle jetait — Firestore indisponible le temps
+     d'un document, un droit perdu en cours de route — le catch l'avalait,
+     « lectureAdmins » restait true, et la trace sortait « sans-appareil ».
+     C'est-a-dire : « aucun administrateur n'a d'appareil enregistre », une
+     affirmation que la fonction n'avait aucun moyen de faire, puisqu'elle
+     n'avait pas fini de regarder. Et l'ecran prescrivait alors de rallumer
+     des notifications qui n'avaient peut-etre rien. Ce drapeau-ci n'est pose
+     qu'une fois la liste ET tous les appareils lus. */
+  let lectureAppareils = false;
+  const echecsAvant = compteurLectureJetons();
   let nbAdmins = 0;
   try {
     const admins = await db.collection("admins").get();
@@ -427,6 +460,12 @@ async function sendToAdmins(title, body, uidAppelant) {
           }
       }
     }
+    /* DEUX CONDITIONS, PAS UNE. On n'arrive a cette ligne que si la liste et
+       la boucle sont passees sans jet — mais jetonsDe avale ses propres
+       echecs de lecture, donc la boucle peut tres bien aller au bout sans
+       avoir rien pu lire. Le compteur tranche. Une liste vide compte comme
+       lue : il n'y avait rien a regarder. */
+    lectureAppareils = (compteurLectureJetons() === echecsAvant);
   } catch (e) { console.warn("sendToAdmins:", e && e.message); }
 
   /* LE SECOURS PART POUR CHAQUE ADMINISTRATEUR QUI N'A RIEN RECU, ET NON
@@ -469,6 +508,11 @@ async function sendToAdmins(title, body, uidAppelant) {
                            envoi: !lectureAdmins ? "illisible"
                                 : parties ? "accepte"
                                 : jetons ? "refuse"
+                                /* AVANT de conclure « personne n'a
+                                   d'appareil », il faut avoir fini de
+                                   regarder. Sinon on prescrit un geste qui ne
+                                   repare rien. */
+                                : !lectureAppareils ? "appareils-illisibles"
                                 /* « RIEN-TENTE » RECOUVRAIT DEUX PANNES
                                    INCOMPARABLES, et le journal renvoyait « la
                                    raison est dans la ligne au-dessus » — ou il
@@ -557,4 +601,8 @@ module.exports = { sendToAdmins, pushToUser, prevenir,
                       appareils, et qu'un jeton mort n'emporte pas sa position
                       ni son rayon de zone. jetonsDuDoc sert aux envois en lot,
                       qui lisent la collection entiere en une fois. */
-                   envoyerPush, envoyerLot, jetonsDe, jetonsDuDoc, message, jetonMort, APP_URL };
+                   envoyerPush, envoyerLot, jetonsDe, jetonsDuDoc, message, jetonMort, APP_URL,
+                   /* Exporte pour que le banc d'essai puisse verifier qu'un
+                      document illisible n'est pas pris pour un compte sans
+                      appareil. Rien d'autre ne l'appelle. */
+                   compteurLectureJetons };

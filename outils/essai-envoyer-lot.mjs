@@ -42,19 +42,43 @@ const ok = (n, c, d) => v.push([n, !!c, d || ""]);
    un etat (le handle Firestore), et deux actes qui le partagent se polluent.
    « reponses » est la fonction qui decide ce que Google repond a chaque
    message du lot ; « journal » enregistre tout ce qui est ecrit ou envoye. */
-function monter(reponses, base) {
+function monter(reponses, base, opts) {
   const enBase = base || {};
-  const journal = { envois: [], majs: [], suppressionsDeDoc: [], sendUnitaire: 0, tranches: [] };
+  const o = opts || {};
+  /* « admins » : les identifiants que collection("admins").get() rend.
+     « lireEchoue » : les documents pushTokens dont la lecture JETTE, pour
+     eprouver qu'un document illisible n'est pas pris pour un compte sans
+     appareil. « traces » : les documents ajoutes par add(), c'est-a-dire les
+     lignes du journal des alertes, avec leurs mises a jour. */
+  const journal = { envois: [], majs: [], suppressionsDeDoc: [], sendUnitaire: 0, tranches: [], traces: [] };
   const docDe = (id) => ({
     update: async (maj) => { journal.majs.push({ uid: id, cles: Object.keys(maj), valeurs: Object.values(maj) }); },
     set: async () => {},
-    get: async () => ({ exists: !!enBase[id], data: () => enBase[id] || {} }),
+    get: async () => {
+      if ((o.lireEchoue || []).some((x) => id === x || id.endsWith("/" + x))) {
+        const e = new Error("UNAVAILABLE: lecture refusee");
+        e.code = 14;
+        throw e;
+      }
+      return { exists: !!enBase[id], data: () => enBase[id] || {} };
+    },
     delete: async () => { journal.suppressionsDeDoc.push(id); }
   });
   const faux = {
     "firebase-admin/app": { getApps: () => [1], initializeApp: () => {} },
     "firebase-admin/firestore": {
-      getFirestore: () => ({ collection: (c) => ({ doc: (id) => docDe(c + "/" + id), get: async () => ({ docs: [], size: 0 }) }) }),
+      getFirestore: () => ({ collection: (c) => ({
+        doc: (id) => docDe(c + "/" + id),
+        get: async () => {
+          const ids = (c === "admins") ? (o.admins || []) : [];
+          return { docs: ids.map((id) => ({ id: id, data: () => ({}) })), size: ids.length, empty: ids.length === 0 };
+        },
+        add: async (champs) => {
+          const t = { champs: champs, majs: [] };
+          journal.traces.push(t);
+          return { update: async (maj) => { t.majs.push(maj); } };
+        }
+      }) }),
       FieldValue: { delete: () => "__EFFACE__", serverTimestamp: () => "__TS__" }
     },
     "firebase-admin/messaging": {
@@ -257,6 +281,68 @@ const lot = (liste) => ({ responses: liste, successCount: liste.filter((r) => r.
   ok("une seule fonction du depot parle a Google",
      (oa.match(/getMessaging\(\)/g) || []).length === 1
      && /getMessaging\(\)\.sendEach/.test(corpsLot), "");
+}
+
+/* ══ ACTE 11 — « PERSONNE N'A D'APPAREIL » EST-IL MESURE, OU DEVINE ? ═══════
+   LA PANNE QUE CET ACTE EPROUVE. jetonsDe avale son echec de lecture et rend
+   une liste vide. Un document pushTokens illisible et un compte sans appareil
+   etaient donc indistinguables, et la trace sortait « sans-appareil » :
+   « aucun administrateur n'a d'appareil enregistre ». L'ecran prescrivait
+   alors d'aller rallumer des notifications sur un telephone qui n'avait
+   peut-etre rien — une cause affirmee sans l'avoir mesuree, c'est-a-dire
+   exactement l'erreur du 28 novembre par une autre porte.
+   On execute donc sendToAdmins pour de vrai, avec la lecture des appareils
+   qui ECHOUE, et on lit le champ « envoi » de la trace. */
+const etatDeLaTrace = (journal) => {
+  const t = journal.traces[journal.traces.length - 1];
+  if (!t) return "(aucune trace ecrite)";
+  const naissance = String((t.champs && t.champs.envoi) || "");
+  const derniere = t.majs.length ? t.majs[t.majs.length - 1] : null;
+  return { naissance, finale: derniere ? String(derniere.envoi || "") : null, majs: t.majs.length };
+};
+
+{
+  /* La lecture du document de Bob jette ; celle d'Ilias passe mais ne trouve
+     rien. Resultat honnete attendu : « appareils-illisibles », pas
+     « sans-appareil ». */
+  const { outils, journal } = monter(() => lot([]), {},
+    { admins: ["u_ilias", "u_bob"], lireEchoue: ["u_bob"] });
+  await outils.sendToAdmins("Clement vient d'arriver", "corps", "u_ilias");
+  const e = etatDeLaTrace(journal);
+  ok("un document d'appareils ILLISIBLE n'est pas pris pour un compte sans appareil",
+     e.finale === "appareils-illisibles",
+     "la trace dit « " + e.finale + " » (attendu « appareils-illisibles ») — "
+     + "« sans-appareil » enverrait rallumer un telephone qui n'a peut-etre rien");
+  ok("et la trace nait quand meme avec son etat, avant tout envoi",
+     e.naissance === "en-cours", "naissance : « " + e.naissance + " »");
+}
+{
+  /* Meme montage, mais TOUTES les lectures passent et ne trouvent rien : la
+     fonction a vraiment regarde, donc elle a le droit de le dire. */
+  const { outils, journal } = monter(() => lot([]), {},
+    { admins: ["u_ilias", "u_bob"], lireEchoue: [] });
+  await outils.sendToAdmins("Clement vient d'arriver", "corps", "u_ilias");
+  const e = etatDeLaTrace(journal);
+  ok("mais quand la lecture PASSE et ne trouve rien, « sans-appareil » est dit",
+     e.finale === "sans-appareil", "la trace dit « " + e.finale + " »");
+}
+{
+  /* Aucun administrateur du tout : ni « sans-appareil », ni « illisible ». */
+  const { outils, journal } = monter(() => lot([]), {}, { admins: [] });
+  await outils.sendToAdmins("Clement vient d'arriver", "corps", "u_ilias");
+  const e = etatDeLaTrace(journal);
+  ok("et une liste d'administrateurs VIDE se dit « sans-admin », pas « sans-appareil »",
+     e.finale === "sans-admin", "la trace dit « " + e.finale + " »");
+}
+{
+  /* Et le chemin heureux : un appareil lu, Google accepte. */
+  const base = { "pushTokens/u_ilias": { jetons: { tel1: { token: J(1) } } } };
+  const { outils, journal } = monter(() => lot([succes]), base,
+    { admins: ["u_ilias"], lireEchoue: [] });
+  await outils.sendToAdmins("Clement vient d'arriver", "corps", "u_ilias");
+  const e = etatDeLaTrace(journal);
+  ok("chemin heureux : un appareil lu et accepte donne « accepte »",
+     e.finale === "accepte", "la trace dit « " + e.finale + " »");
 }
 
 let ko = 0;
