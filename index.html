@@ -20753,6 +20753,59 @@ function lancerChasse(d){
        dit d'abord ce qui est sur — l'alerte est posee sur CE telephone — puis la
        verite sur la chasse des qu'on la connait. */
     toast(trh("Alerte activ\u00e9e \u00b7 zone de {n} km",{n:(Number(window.magoHuntRadius)||10)}));
+    /* ══ LE JOURNAL AFFIRMAIT QUE LES GENS AVAIENT ETE PREVENUS ════════════
+       Les messages a l'ecran ont ete corriges juste au-dessus : ils attendent
+       la reponse du serveur et disent « La chasse n'est pas partie » quand elle
+       n'est pas partie. Mais pushActivity etait appele tout en bas de cette
+       fonction, HORS de la promesse et sans aucune condition, avec le corps
+       « On previent les gens autour de toi ». Hors ligne, l'ecran disait donc
+       la verite pendant deux secondes, et le journal gardait le mensonge — or
+       le toast disparait et la ligne du journal reste. C'est elle qu'on relit
+       le lendemain en ouvrant la cloche.
+       MESURE DU 29/11, par scenarios/interface-chasse-navigateur.mjs : quatre
+       controles rouges, dont « hors ligne, le journal ne pretend pas que les
+       gens ont ete prevenus ». Cet essai n'etait branche dans aucun workflow :
+       ces rouges existaient depuis son ecriture et personne ne les lisait.
+       On ecrit donc la ligne QUAND on sait, et on ecrit CE QU'ON sait. La cle
+       reste « hunt:<id> » : pushActivity remplace l'entree de meme cle, donc
+       une relance reussie efface d'elle-meme la ligne d'echec, sans rien
+       empiler. Les trois chemins sont couverts : reponse ok, reponse en echec,
+       promesse rejetee — et l'absence totale de fbJoinHunt, qui est l'etat
+       d'une app ouverte hors ligne, ou le module Firebase n'a pas demarre. */
+    var _journalChasse=function(partie,position){
+      /* ET LA PASTILLE QUI PULSE. « mago-live-dot » veut dire « en cours ».
+         Une chasse jamais partie la portait quand meme : la personne voyait sa
+         chasse courir alors que rien n'avait quitte le telephone. On marque
+         donc la veille, et renderMesChasses lit ce marqueur.
+         « undefined » vaut « partie », volontairement : les veilles deja
+         enregistrees sur les telephones n'ont pas ce champ, et il ne faut pas
+         repeindre en gris des chasses qui tournent vraiment. On ne descend le
+         marqueur que quand on APPREND l'echec. */
+      try{
+        var _wj=(drinkWatches||[]).find(function(x){return Number(x.id)===Number(d.id);});
+        if(_wj){ _wj.partie=!!partie; saveWatches(); }
+      }catch(e){}
+      try{ renderChasse(); }catch(e){}
+      if(partie){
+        pushActivity({
+          type:"hunt",
+          title:"Chasse lanc\u00e9e \u00b7 "+d.name,
+          body:position
+            ?"On pr\u00e9vient les gens autour de toi. Tu seras alert\u00e9 ici d\u00e8s qu'elle est rep\u00e9r\u00e9e en magasin pr\u00e8s de toi."
+            :"Ta position n'est pas encore connue : on pr\u00e9vient les gens d\u00e8s que le GPS r\u00e9pond. Tu seras alert\u00e9 ici.",
+          action:{kind:"drink",drinkId:d.id},
+          key:"hunt:"+d.id
+        });
+        return;
+      }
+      pushActivity({
+        type:"hunt",
+        title:"Chasse pas partie \u00b7 "+d.name,
+        body:"Personne n'a \u00e9t\u00e9 pr\u00e9venu : la demande n'est pas arriv\u00e9e. L'alerte reste pos\u00e9e sur ce t\u00e9l\u00e9phone. Relance la chasse quand tu auras du r\u00e9seau.",
+        action:{kind:"drink",drinkId:d.id},
+        key:"hunt:"+d.id
+      });
+    };
     if(window.fbJoinHunt){
       window.fbJoinHunt(d.id,d.name,d.emoji,userLat,userLng).then(function(r){
         if(!r||!r.ok){
@@ -20762,6 +20815,7 @@ function lancerChasse(d){
           try{playSound("err");}catch(e){}
           toast(tr("La chasse n'est pas partie \u2014 v\u00e9rifie ta connexion, puis relance-la"));
           window._chasseEchec={id:d.id,reason:(r&&r.reason)||"?",detail:(r&&r.detail)||"",at:Date.now()};
+          try{_journalChasse(false,false);}catch(eJ){}
           return;
         }
         window._chasseEchec=null;
@@ -20769,8 +20823,9 @@ function lancerChasse(d){
         toast(n>1?trh("Chasse lanc\u00e9e \u00b7 vous \u00eates {n} \u00e0 la chercher",{n:n})
                  :tr("Chasse lanc\u00e9e \u00b7 tu es le premier \u00e0 la chercher"));
         if(!r.position)toast(tr("Position pas encore connue \u2014 on pr\u00e9viendra les gens d\u00e8s que le GPS r\u00e9pond"));
+        try{_journalChasse(true,!!r.position);}catch(eJ){}
         try{renderChasse();}catch(e){}
-      }).catch(function(){});
+      }).catch(function(){ try{_journalChasse(false,false);}catch(eJ){} });
     }
     /* Le bouton flottant etait masque ? Lancer une chasse le reaffiche : c'est
        lui qui porte le compteur des chasses actives, le laisser cache rendrait
@@ -20781,13 +20836,25 @@ function lancerChasse(d){
        protection passe au badge de l'onglet Decouvrir, qui lui ne peut pas
        etre masque du tout : il n'y a plus rien a remettre. */
     try{ renderChasse(); }catch(e){}
-    pushActivity({
-      type:"hunt",
-      title:"Chasse lanc\u00e9e \u00b7 "+d.name,
-      body:"On pr\u00e9vient les gens autour de toi. Tu seras alert\u00e9 ici d\u00e8s qu'elle est rep\u00e9r\u00e9e en magasin pr\u00e8s de toi.",
-      action:{kind:"drink",drinkId:d.id},
-      key:"hunt:"+d.id
-    });
+    /* ══ PAS DE fbJoinHunt DU TOUT : L'ECRAN DOIT LE DIRE AUSSI ═══════════
+       Le module Firebase n'a pas demarre — c'est l'etat d'une app ouverte hors
+       ligne, le service worker sert la page mais les imports du CDN echouent.
+       Rien n'est parti, personne ne sera prevenu. Le seul message affiche
+       etait alors « Alerte activee · zone de 10 km », qui est vrai mais
+       incomplet : la personne repart en croyant que sa chasse court.
+       Sur ce chemin, la branche d'echec de la promesse n'existe pas, puisqu'il
+       n'y a pas de promesse. On dit donc ici les deux memes choses qu'elle :
+       le message a l'ecran, et la ligne du journal. La phrase est celle de la
+       branche d'echec, deja traduite, pour ne pas inventer un deuxieme mot
+       pour la meme situation.
+       L'alerte sur CE telephone reste posee, et c'est ce que dit le corps de
+       la ligne : rien n'est perdu, la chasse est juste a relancer. */
+    if(!window.fbJoinHunt){
+      try{playSound("err");}catch(e){}
+      toast(tr("La chasse n'est pas partie \u2014 v\u00e9rifie ta connexion, puis relance-la"));
+      window._chasseEchec={id:d.id,reason:"hors-ligne",detail:"le module Firebase n'a pas demarre",at:Date.now()};
+      try{_journalChasse(false,false);}catch(eJ){}
+    }
     if(window.fbEnablePush&&!window._pushToken){
       window.fbEnablePush(userLat,userLng).then(function(r){
         if(r&&r.ok)toast("Notifications activ\u00e9es \u2014 m\u00eame app ferm\u00e9e !");
@@ -30650,8 +30717,23 @@ function renderMesChasses(){
   if(!ws.length){host.innerHTML="";return;}
   var parts=ws.slice(0,4).map(function(w){
     var found=!!w.triggered;
-    return '<span role="button" tabindex="0" onclick="chasseOuvrir('+nbSur(w.id)+')" onkeydown="if(event.key===\'Enter\')this.click()" style="display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border-radius:999px;background:var(--bg2);border:1px solid var(--border);font-size:11.5px;font-weight:700;color:var(--s1);cursor:pointer;max-width:100%">'+
-      (found?'<span style="width:6px;height:6px;border-radius:50%;background:#16a34a;flex-shrink:0"></span>':'<span class="mago-live-dot" style="width:6px;height:6px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>')+
+    /* TROIS ETATS, PAS DEUX. Avant : trouvee (point vert fixe) ou tout le
+       reste (point orange qui pulse, « en cours »). Une chasse qui n'est
+       jamais partie — hors ligne, ou demande refusee — tombait donc dans
+       « en cours » et s'affichait comme vivante. Troisieme etat : point gris
+       fixe, sans la classe mago-live-dot. Meme puce, meme taille, meme
+       place : seules la couleur et l'animation changent, et le nom accessible
+       dit pourquoi. La place manque dans cet ecran, donc on n'ajoute aucun
+       texte visible. */
+    var partie=(w.partie!==false);
+    var _etiq=desechapper(w.name)+(found?" \u2014 trouv\u00e9e":(partie?" \u2014 recherche en cours":" \u2014 pas partie, a relancer"));
+    var _pastille=found
+      ?'<span style="width:6px;height:6px;border-radius:50%;background:#16a34a;flex-shrink:0"></span>'
+      :(partie
+        ?'<span class="mago-live-dot" style="width:6px;height:6px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>'
+        :'<span style="width:6px;height:6px;border-radius:50%;background:var(--txt2);flex-shrink:0"></span>');
+    return '<span role="button" tabindex="0" aria-label="'+attr(_etiq)+'" title="'+attr(_etiq)+'" onclick="chasseOuvrir('+nbSur(w.id)+')" onkeydown="if(event.key===\'Enter\')this.click()" style="display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border-radius:999px;background:var(--bg2);border:1px solid var(--border);font-size:11.5px;font-weight:700;color:var(--s1);cursor:pointer;max-width:100%">'+
+      _pastille+
       '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(desechapper(w.name))+(found&&w.storeName?' · '+sanitize(desechapper(w.storeName)):'')+'</span></span>';
   }).join("");
   host.innerHTML='<div style="font-size:11.5px;font-weight:700;color:var(--txt2);margin:0 0 6px">'+_tr("youHunt")+(ws.length>4?' ('+ws.length+')':'')+'</div>'+
