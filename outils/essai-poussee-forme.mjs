@@ -530,6 +530,54 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
      sansEtat.length ? sansEtat.join(", ") + " : du texte que personne ne verra jamais, ou un etat a ajouter a HISTORIQUES" : "");
 }
 
+/* ══ L'ARDOISE EST POSEE POUR UNE COUPURE, RETIREE POUR UN REFUS ═══════════
+   CONTROLE DE TEXTE, ET C'EST ASSUME. Cette branche de fbDisablePush n'est
+   executee par aucun garde-fou : le scenario de l'emulateur n'extrait pas
+   fbDisablePush (elle exige une vraie session Firebase), et l'essai de
+   navigateur la REMPLACE par une doublure pour eprouver les toasts. Un
+   controle de texte est donc le seul qui puisse voir cette distinction
+   disparaitre — et elle compte : si l'ardoise n'est pas posee sur une coupure
+   reseau, l'extinction n'est jamais rejouee et la personne continue de recevoir
+   ce qu'elle a coupe ; si elle est posee sur un refus de droits, elle est
+   rejouee en vain a chaque demarrage, pour toujours.
+   Mesure du 29/11 : cette branche ecrivait « reason: "refus" » en dur pour
+   TOUTE cause, donc une coupure reseau retirait l'ardoise. */
+{
+  const html = sansCommentairesHtml(await readFile(join(R, "index.html"), "utf8"));
+  const d0 = html.indexOf("window.fbDisablePush = async function()");
+  const f0 = html.indexOf("window.magoRejouerExtinction", d0 === -1 ? 0 : d0);
+  const corps = (d0 !== -1 && f0 > d0) ? html.slice(d0, f0) : "";
+  ok("le corps de fbDisablePush a bien ete retrouve",
+     corps.length > 400, corps.length + " caracteres (sous 400, les controles suivants ne mesurent rien)");
+  if (corps.length > 400) {
+    const iReseau = corps.indexOf('reason === "reseau"');
+    ok("fbDisablePush distingue la coupure reseau du refus de droits",
+       iReseau !== -1,
+       iReseau === -1 ? "elle rend « refus » pour toute cause : une coupure reseau retirerait l'ardoise" : "");
+    if (iReseau !== -1) {
+      /* DEUX TRANCHES DISJOINTES, et la premiere version ne l'etait pas : elle
+         allait du test de la cause jusqu'au retour « refus », donc elle
+         englobait le removeItem de la branche refus et exigeait son absence.
+         Elle rougissait sur du code correct. On s'arrete maintenant au retour
+         de la branche reseau. */
+      const finReseau = corps.indexOf('reason: "reseau"', iReseau);
+      const iRefus = corps.indexOf('reason: "refus"', iReseau);
+      const branche = (finReseau > iReseau) ? corps.slice(iReseau, finReseau) : "";
+      const apres = (iRefus > finReseau && finReseau !== -1) ? corps.slice(finReseau, iRefus) : "";
+      ok("les deux branches ont bien ete decoupees",
+         branche.length > 40 && apres.length > 20,
+         "reseau " + branche.length + " car., refus " + apres.length
+         + " car. (si l'une est vide, le controle suivant ne mesure rien)");
+      ok("la branche reseau POSE l'ardoise, pour que l'extinction soit rejouee",
+         /setItem\(\s*"magoPushOffAFaire"/.test(branche)
+         && !/removeItem\(\s*"magoPushOffAFaire"/.test(branche), "");
+      ok("et la branche refus la RETIRE, pour ne rien promettre d'impossible",
+         /removeItem\(\s*"magoPushOffAFaire"/.test(apres)
+         && !/setItem\(\s*"magoPushOffAFaire"/.test(apres), "");
+    }
+  }
+}
+
 let ko = 0;
 for (const [n, c, d] of v) { if (!c) ko++; console.log(`${c ? "  ok  " : "  KO  "} ${n}${d ? "   [" + d + "]" : ""}`); }
 console.log(`\n${v.length - ko}/${v.length} controles passes`);

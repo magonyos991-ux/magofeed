@@ -337,4 +337,54 @@ await doit("A27 … et cet appareil est toujours servi, parmi douze", async () =
   if (d.lat !== 50.9) throw new Error("la position n'a pas ete ecrite");
 });
 
+/* ══ ACTE 8 — UNE COUPURE RESEAU N'EST PAS UN REFUS DE DROITS ══════════════
+   CE QUE LA RELECTURE DU 29/11 A MESURE, et que j'avais laisse de cote.
+   _libererDesPlaces rendait 0 quelle que soit la cause de son echec. Avec le
+   vrai SDK et le socket coupe a l'instant du refus, getDoc rejette en 9 ms
+   avec le code « unavailable » — et _ecrirePush rendait alors « refus ».
+   Consequence : l'ecran disait « reessayer n'y changera rien » pour une
+   COUPURE RESEAU, ou reessayer marche tres bien ; et l'extinction ne posait
+   pas son ardoise, donc rien ne la rejouait au demarrage suivant. Un ecran qui
+   affirme une cause qu'il n'a pas mesuree : exactement ce que ce depot retire.
+   Ici on injecte un getDoc qui JETTE, une fois avec « unavailable » et une
+   fois avec « permission-denied », et on lit la cause rendue. C'est le seul
+   endroit qui distingue les deux. */
+const clientAvecLectureCassee = (db, code, message) => new Function(
+  "db", "doc", "getDoc", "setDoc", "serverTimestamp", "deleteField", "window",
+  sourceDe("function _chargeAppareil(jeton) {", "\n}") + "\n"
+  + sourceDe("var MAGO_MAX_APPAREILS = 12;", "\n}") + "\n"
+  + sourceDe("async function _ecrirePush(uid, charge) {", "\n}") + "\n"
+  + "; return { _chargeAppareil, _libererDesPlaces, _ecrirePush };"
+)(db, doc,
+  async () => { const e = new Error(message); e.code = code; throw e; },
+  setDoc, serverTimestamp, deleteField,
+  { magoIdAppareil: () => MOI, magoNomAppareil: () => "iPhone" });
+
+await semer("coupure", 13, false);
+await doit("A28 une coupure reseau pendant la liberation est rendue « reseau », pas « refus »", async () => {
+  const c = clientAvecLectureCassee(qui("coupure"), "unavailable",
+    "Failed to get document because the client is offline.");
+  const r = await c._ecrirePush("coupure", { lat: 50.85, lng: 4.35, updatedAt: serverTimestamp() });
+  note("reponse de _ecrirePush : " + JSON.stringify(r));
+  if (!r || r.ok !== false) throw new Error("on attendait un echec, obtenu " + JSON.stringify(r));
+  if (r.reason !== "reseau") {
+    throw new Error("cause rendue « " + r.reason + " » au lieu de « reseau » — l'ecran dirait "
+      + "« reessayer n'y changera rien » pour une coupure reseau, et l'extinction ne poserait pas son ardoise");
+  }
+});
+await doit("A29 … et un VRAI refus de droits reste « refus »", async () => {
+  const c = clientAvecLectureCassee(qui("coupure"), "permission-denied", "Missing or insufficient permissions.");
+  const r = await c._ecrirePush("coupure", { lat: 50.85, lng: 4.35, updatedAt: serverTimestamp() });
+  note("reponse de _ecrirePush : " + JSON.stringify(r));
+  if (!r || r.reason !== "refus") {
+    throw new Error("cause rendue « " + (r && r.reason) + " » au lieu de « refus » — l'ecran promettrait "
+      + "un rattrapage impossible, et l'extinction serait rejouee en vain a chaque demarrage");
+  }
+});
+await doit("A30 … et le document n'a PAS ete touche dans l'un ni l'autre cas", async () => {
+  const n = Object.keys((await lire("coupure")).jetons || {}).length;
+  note("entrees apres les deux echecs de lecture : " + n);
+  if (n !== 13) throw new Error(n + " entrees : une liberation a eu lieu alors que la lecture avait echoue");
+});
+
 await bilan(env);

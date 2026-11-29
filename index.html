@@ -5972,7 +5972,25 @@ async function _libererDesPlaces(uid, placeEnPlus) {
       faits += tranche.length;
     }
     return faits;
-  } catch (e) { console.warn("liberer une place:", e); return 0; }
+  } catch (e) {
+    /* « JE N'AI PAS PU REGARDER » N'EST PAS « IL N'Y AVAIT RIEN A LIBERER ».
+       CE QUE LA RELECTURE DU 29/11 A MESURE, et que j'avais laisse de cote.
+       Ce catch rendait 0 quelle que soit la cause. Avec le vrai SDK, les vraies
+       regles et le socket coupe a l'instant du refus, getDoc rejette en 9 ms
+       avec code « unavailable » — « Failed to get document because the client
+       is offline » — et _ecrirePush rendait alors « refus ». L'ecran disait
+       donc « reessayer n'y changera rien » pour une COUPURE RESEAU, ou
+       reessayer marche tres bien ; et l'extinction ne posait pas son ardoise,
+       donc rien ne la rejouait au demarrage suivant.
+       Un refus de droits ne se repare pas en attendant ; une coupure reseau,
+       si. Les deux ne doivent pas sortir par la meme porte. On rend donc -1
+       pour « je n'ai pas pu », que _ecrirePush traduit en « reseau ». */
+    var _c = String((e && e.code) || "");
+    var _reseau = _c === "unavailable" || _c === "deadline-exceeded"
+      || /offline|network/i.test(String((e && e.message) || ""));
+    console.warn("liberer une place:", e);
+    return _reseau ? -1 : 0;
+  }
 }
 /* La SEULE ecriture de pushTokens cote client. Un refus de permission n'est
    pas un probleme de reseau : il ne se repare pas en reessayant plus tard, et
@@ -5994,11 +6012,23 @@ async function _ecrirePush(uid, charge) {
     var _mien = (_j && typeof _j === "object") ? _j[window.magoIdAppareil()] : null;
     var _ajoute = !!(_mien && typeof _mien === "object" && typeof _mien.token === "string");
     var libres = await _libererDesPlaces(uid, _ajoute);
+    /* -1 : la liberation n'a pas pu LIRE le document, faute de reseau. Ce
+       n'est pas un refus de droits, et l'ecran ne doit pas dire que reessayer
+       est inutile — ni l'extinction renoncer a son ardoise. */
+    if (libres === -1) return { ok: false, reason: "reseau" };
     if (!libres) return { ok: false, reason: "refus" };
     try {
       await setDoc(doc(db, "pushTokens", String(uid)), charge, { merge: true });
       return { ok: true, places: libres };
-    } catch (e2) { return { ok: false, reason: "refus" }; }
+    } catch (e2) {
+      /* Meme distinction au deuxieme essai. Hors ligne, setDoc ne rejette pas
+         — il reste pendant — donc ce chemin-ci est presque toujours un vrai
+         refus ; « presque » n'est pas « toujours », et le cout de le dire est
+         nul. */
+      var _c2 = String((e2 && e2.code) || "");
+      if (_c2 === "unavailable" || _c2 === "deadline-exceeded") return { ok: false, reason: "reseau" };
+      return { ok: false, reason: "refus" };
+    }
   }
 }
 window.fbEnablePush = async function(lat, lng, silencieux) {
@@ -6118,10 +6148,25 @@ window.fbDisablePush = async function() {
     var _ecr = await _ecrirePush(user.uid,
       { token: null, updatedAt: serverTimestamp(), jetons: _vide });
     if (!_ecr.ok) {
-      /* UN REFUS N'EST PAS UNE PANNE DE RESEAU. On ne pose PAS l'ardoise :
-         rejouer la meme ecriture au prochain demarrage echouerait de la meme
-         facon, a chaque demarrage, pour toujours — et l'ecran promettrait un
-         rattrapage qui n'arriverait jamais. */
+      /* UN REFUS N'EST PAS UNE PANNE DE RESEAU. On ne pose PAS l'ardoise pour
+         un refus : rejouer la meme ecriture au prochain demarrage echouerait
+         de la meme facon, a chaque demarrage, pour toujours — et l'ecran
+         promettrait un rattrapage qui n'arriverait jamais.
+         MAIS CETTE BRANCHE PRENAIT TOUT POUR UN REFUS. Elle ecrivait
+         « reason: "refus" » en dur, quelle que soit la cause rendue par
+         _ecrirePush — donc une coupure reseau pendant la liberation des places
+         sortait d'ici comme un refus de droits : l'ardoise etait RETIREE, et
+         l'ecran disait que reessayer ne servait a rien. Mesure de la relecture
+         du 29/11 : avec le vrai SDK et le socket coupe a l'instant du refus,
+         getDoc rejette en 9 ms avec « unavailable ». Une coupure reseau, elle,
+         se repare en reessayant : on pose donc l'ardoise et on le dit. */
+      if (_ecr.reason === "reseau") {
+        try {
+          localStorage.setItem("magoPushOffAFaire",
+            JSON.stringify({ uid: String(user.uid), cle: window.magoIdAppareil() }));
+        } catch (e2) {}
+        return { ok: false, reason: "reseau" };
+      }
       try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
       return { ok: false, reason: "refus" };
     }
