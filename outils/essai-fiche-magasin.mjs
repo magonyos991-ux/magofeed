@@ -26,7 +26,17 @@ import { extname, join } from "node:path";
 
 let chromium;
 try { ({ chromium } = await import("playwright")); }
-catch { console.log("playwright n'est pas installe — essai saute (npm i -D playwright)"); process.exit(0); }
+/* UN ESSAI QUI NE PEUT PAS MESURER SORT EN CODE 2, PAS EN CODE 0.
+   CE QUE LA RELECTURE DU 29/11 A MESURE. Ces lignes rendaient 0 — un SUCCES —
+   quand le navigateur etait introuvable. C'est exactement la classe de defaut
+   que le commit du 28/11 au soir a retiree du CI (« trois controles ne
+   mesuraient rien sans le dire ») : elle vivait encore dans cinq endroits de
+   trois fichiers. Le jour ou l'un d'eux entre dans un workflow qui n'installe
+   pas Chromium, il annonce le succes sans rien regarder.
+   Code 2 veut dire « je n'ai pas pu mesurer », et se distingue du code 1
+   (« j'ai mesure et c'est faux »). Une etape de workflow echoue sur l'un comme
+   sur l'autre : plus de faux vert possible. */
+catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a RIEN mesure (npm i -D playwright)"); process.exit(2); }
 
 const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
@@ -48,7 +58,7 @@ await new Promise((ok) => srv.listen(8107, ok));
 
 let nav;
 try { nav = await chromium.launch({ executablePath: NAVIGATEUR }); }
-catch (e) { console.log("aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — essai saute"); srv.close(); process.exit(0); }
+catch (e) { console.error("ARRET : aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure"); srv.close(); process.exit(2); }
 
 const page = await nav.newPage();
 const plantages = [];

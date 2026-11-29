@@ -4,21 +4,29 @@
    outils/alleger-site.mjs, qui retire les commentaires et decoupe les textes
    par langue : 2344 Ko deviennent 1546 Ko. Personne n'ouvrait ce fichier-la.
 
-   LE DEFAUT QUE CA A PRODUIT. Le depot avait TROIS nettoyeurs de commentaires
-   differents — un par expressions regulieres pour les garde-fous, un
-   caractere par caractere dans alleger-site.mjs, et un troisieme recopie dans
-   deux outils de textes. Les deux premiers ne voyaient pas le meme fichier
-   (31,2 % retire contre 29,1 %), donc un garde-fou pouvait etre aveugle a une
-   phrase que la production livrait pourtant. Demonstration : une phrase
-   interdite posee sur une ligne contenant par ailleurs « var _sep = "a // b" »
-   disparaissait du texte controle, le garde-fou affichait tout vert, et la
-   phrase partait en ligne.
+   LE DEFAUT QUE CA A PRODUIT. Le depot avait PLUSIEURS nettoyeurs de
+   commentaires differents — un par expressions regulieres pour les garde-fous,
+   un caractere par caractere dans alleger-site.mjs, et des copies dans trois
+   outils de textes et de scores. Ils ne voyaient pas le meme fichier, donc un
+   garde-fou pouvait etre aveugle a une phrase que la production livrait
+   pourtant. Demonstration : une phrase interdite posee sur une ligne contenant
+   par ailleurs « var _sep = "a // b" » disparaissait du texte controle, le
+   garde-fou affichait tout vert, et la phrase partait en ligne.
 
-   Il n'y a plus qu'un nettoyeur. Mais un seul nettoyeur ne suffit pas : il
-   faut aussi que le fichier qu'il produit SE CHARGE. Ce controle-ci construit
-   le site comme le fait le workflow, l'allege pour de vrai, puis l'ouvre dans
-   Chromium et refuse la moindre erreur JavaScript. C'est le seul controle du
-   depot qui regarde l'artefact publie plutot qu'une source.
+   IL N'Y EN A PLUS QU'UN, ET CE N'EST PLUS UNE PHRASE ECRITE. Elle l'etait :
+   quatre copies naives survivaient encore le 29/11, dont une qui mangeait
+   8 430 caracteres de index.html et cachait huit textes francais a
+   l'inventaire des traductions. Elles sont parties, et c'est maintenant
+   outils/essai-nettoyeur.mjs qui le MESURE — il balaie outils/,
+   functions-a-deployer/ et growth/ et rougit si un fichier retire des
+   commentaires lui-meme. Ce meme essai eprouve le nettoyeur unique sur une
+   table de cas, y compris ses limites connues.
+
+   Mais un seul nettoyeur ne suffit pas : il faut aussi que le fichier qu'il
+   produit SE CHARGE. Ce controle-ci construit le site comme le fait le
+   workflow, l'allege pour de vrai, puis l'ouvre dans Chromium et refuse la
+   moindre erreur JavaScript. C'est le seul controle du depot qui regarde
+   l'artefact publie plutot qu'une source.
 
    node outils/essai-site-allege.mjs
    ────────────────────────────────────────────────────────────────────────── */

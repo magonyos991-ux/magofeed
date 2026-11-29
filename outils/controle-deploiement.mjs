@@ -87,6 +87,53 @@ if (liste) {
   const enTrop = liste.filter((m) => modules.indexOf(m) === -1);
   if (enTrop.length) console.log("  .  | telecharges sans etre exiges (normal pour un script manuel) : " + enTrop.join(", "));
 }
+/* ══ ET LE FLOT DE CONTROLE DE LA COMMANDE, PAS SEULEMENT SA LISTE ═════════
+   CE QUE CE CONTROLE NE REGARDAIT PAS. Il n'extrayait que la liste
+   @("a.js","b.js",...) et imprimait « TOUT EST CONFORME » quel que soit le
+   reste. Or le README affirme que la commande « s'arrete au premier
+   probleme » : les 29 telechargements avaient bien recu un garde, les trois
+   « cd » n'en avaient aucun. En PowerShell, « cd » vers un dossier absent est
+   une erreur NON TERMINANTE : la commande continue, dans le mauvais
+   repertoire, et les 29 fichiers du serveur se telechargent la ou l'invite
+   s'est ouverte. Et « exit 1 » termine la session, donc ferme la fenetre avec
+   le message qu'il vient d'imprimer.
+   Un README qui promet un garde-fou qu'il n'a pas est de la meme famille
+   qu'un ecran qui affirme ce qu'il ne sait pas. On le mesure donc ici. */
+{
+  const md = readFileSync(README, "utf8");
+  const blocs = Array.from(md.matchAll(/```powershell\n([\s\S]*?)```/g)).map((m) => m[1]);
+  dit(blocs.length >= 1, "le README porte bien au moins un bloc PowerShell ("
+    + blocs.length + " trouve(s) — si 0, les controles suivants ne mesurent rien)");
+  const principal = blocs.find((b) => /foreach \(\$f in @\(/.test(b)) || "";
+  dit(principal.length > 200, "la commande de secours a bien ete retrouvee dans le README");
+  if (principal) {
+    /* Un « cd » nu, pas « Set-Location -ErrorAction Stop ». On cherche le mot
+       isole, pour ne pas confondre avec un nom de fichier qui le contient. */
+    const cdNus = (principal.match(/(^|;|\{)\s*cd\s/g) || []).length;
+    dit(cdNus === 0, "aucun « cd » sans garde dans la commande ("
+      + cdNus + " trouve(s) ; il faut « Set-Location -ErrorAction Stop »)");
+    const setLoc = (principal.match(/Set-Location\s+-ErrorAction\s+Stop/g) || []).length;
+    const setLocTotal = (principal.match(/Set-Location/g) || []).length;
+    dit(setLocTotal > 0 && setLoc === setLocTotal,
+      "chaque changement de dossier porte « -ErrorAction Stop » (" + setLoc + " sur " + setLocTotal + ")");
+    const exits = (principal.match(/(^|;|\{)\s*exit\s+\d/g) || []).length;
+    dit(exits === 0, "aucun « exit » : il fermerait la fenetre avec le message qu'il vient d'imprimer ("
+      + exits + " trouve(s) ; il faut « throw »)");
+    /* Chaque « firebase deploy » sauf le dernier doit etre suivi d'un test du
+       code de sortie : sinon un echec n'arrete pas le suivant. */
+    const deploiements = (principal.match(/firebase deploy/g) || []).length;
+    const tests = (principal.match(/\$LASTEXITCODE/g) || []).length;
+    dit(deploiements >= 3 && tests >= deploiements - 1,
+      deploiements + " « firebase deploy » et " + tests + " test(s) de \$LASTEXITCODE "
+      + "(il en faut au moins un de moins que de deploiements)");
+    /* Et la phrase du README ne doit promettre un arret que si les gardes y
+       sont. Les deux se tiennent : si quelqu'un retire les gardes, ce controle
+       rougit avant que la phrase ne devienne fausse. */
+    dit(/s'arrête au premier\s+problème/.test(md.replace(/>\s*/g, "").replace(/\n/g, " ")),
+      "le README annonce bien l'arret au premier probleme (c'est ce que les controles ci-dessus tiennent)");
+  }
+}
+
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,
    mais il vaut mieux le savoir que le decouvrir un jour de panne. */
 const surDisque = readdirSync(DOSSIER).filter((f) => f.endsWith(".js") && !f.endsWith(".modele")).map((f) => f.replace(/\.js$/, ""));

@@ -24,7 +24,17 @@ import { extname, join } from "node:path";
 
 let chromium;
 try { ({ chromium } = await import("playwright")); }
-catch { console.log("playwright n'est pas installe — essai saute (npm i -D playwright)"); process.exit(0); }
+/* UN ESSAI QUI NE PEUT PAS MESURER SORT EN CODE 2, PAS EN CODE 0.
+   CE QUE LA RELECTURE DU 29/11 A MESURE. Ces lignes rendaient 0 — un SUCCES —
+   quand le navigateur etait introuvable. C'est exactement la classe de defaut
+   que le commit du 28/11 au soir a retiree du CI (« trois controles ne
+   mesuraient rien sans le dire ») : elle vivait encore dans cinq endroits de
+   trois fichiers. Le jour ou l'un d'eux entre dans un workflow qui n'installe
+   pas Chromium, il annonce le succes sans rien regarder.
+   Code 2 veut dire « je n'ai pas pu mesurer », et se distingue du code 1
+   (« j'ai mesure et c'est faux »). Une etape de workflow echoue sur l'un comme
+   sur l'autre : plus de faux vert possible. */
+catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a RIEN mesure (npm i -D playwright)"); process.exit(2); }
 
 const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
 const TYPES = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".json":"application/json",
@@ -94,7 +104,7 @@ await new Promise((ok) => srv.listen(8099, ok));
 
 let nav;
 try { nav = await chromium.launch({ executablePath: NAVIGATEUR }); }
-catch (e) { console.log("aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — essai saute"); srv.close(); process.exit(0); }
+catch (e) { console.error("ARRET : aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure"); srv.close(); process.exit(2); }
 
 const page = await nav.newPage();
 /* Le catalogue va chercher des images de produits : sans reseau ici, on coupe
@@ -441,13 +451,36 @@ const r = await page.evaluate(async () => {
 
   /* ── 9. Le chinois : atteignable, et il change vraiment l'ecran ─────── */
   dit("le chinois est propose", Object.keys(LANGS).indexOf("zh") !== -1);
+  /* CE QUE CETTE ASSERTION MESURAIT VRAIMENT. Elle comparait deux captures
+     de 4000 caracteres de document.body.innerText et exigeait l'EGALITE
+     STRICTE. Elle tombait une fois sur deux ou trois. La relecture du 29/11 a
+     instrumente l'echec : la difference n'est jamais linguistique — c'est une
+     ligne de CHIFFRES, un compteur (par exemple « 17 »), qui apparait ou
+     disparait entre les deux captures selon l'instant ou le compte de
+     decouvertes arrive. Elle decale tout le reste d'un cran, et l'egalite
+     stricte tombe.
+     Un essai qui rougit une fois sur deux sur un compteur n'apprend rien sur
+     la langue, et il apprend a ne plus le lancer. On compare donc ce que
+     l'assertion VEUT dire : que le TEXTE revenu est le meme texte francais.
+     Les lignes purement numeriques sont retirees des deux cotes — et, pour que
+     le controle garde une morsure, on verifie aussi qu'il reste bien du texte
+     a comparer, et qu'aucun caractere chinois ne survit au retour. */
+  const texteStable = () => document.body.innerText.slice(0, 4000)
+    .split("\n").filter((l) => !/^\s*[\d\s.,%+-]*\s*$/.test(l)).join("\n");
   setLang("fr"); await pause(700);
-  const fr1 = document.body.innerText.slice(0, 4000);
+  const fr1 = texteStable();
   setLang("zh"); await pause(900);
   out.han = (document.body.innerText.slice(0, 4000).match(/[一-鿿]/g) || []).length;
   dit("l'accueil passe en chinois", out.han > 150);
   setLang("fr"); await pause(900);
-  dit("le retour au francais ne perd rien", fr1 === document.body.innerText.slice(0, 4000));
+  const fr2 = texteStable();
+  dit("la comparaison des langues porte bien sur du texte", fr1.length > 400,
+      fr1.length + " caracteres compares (sous 400, l'assertion suivante ne mesure rien)");
+  dit("le retour au francais ne perd rien", fr1 === fr2,
+      fr1 === fr2 ? "" : "premiere divergence a l'index "
+        + (() => { let i = 0; while (i < fr1.length && fr1[i] === fr2[i]) i++; return i; })());
+  dit("et il ne reste aucun caractere chinois a l'ecran",
+      (fr2.match(/[一-鿿]/g) || []).length === 0);
   return out;
 });
 

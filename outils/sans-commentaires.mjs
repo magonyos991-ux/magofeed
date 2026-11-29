@@ -20,10 +20,18 @@
    panneau, et les cinq controles du depot ont affiche TOUT EST VERT.
 
    verifier-textes.mjs et inventaire-textes.mjs connaissaient le piege et le
-   contournaient deja, chacun avec sa copie. Le remede vit donc ici, en un
-   seul endroit, avec de quoi verifier qu'il a fonctionne : nettoyageFiable()
-   rend les reperes disparus. Un controle qui ne verifie pas son propre
-   nettoyage ne mesure rien.
+   contournaient deja, chacun avec sa copie — et leurs copies avaient leur
+   propre defaut : elles ignoraient les chaines de caracteres, donc les
+   « accept="image/*" » ecrits DANS du JavaScript ouvraient un faux
+   commentaire. Mesure du 29/11 : 8 430 caracteres de index.html effaces, et
+   huit textes francais reellement visibles invisibles a l'inventaire des
+   traductions, qui annoncait 102 au lieu de 110. Elles sont parties, ainsi que
+   celle de essai-recalcul-scores.mjs, et outils/essai-nettoyeur.mjs rougit
+   maintenant si une nouvelle copie apparait quelque part.
+
+   Le remede vit donc ici, en un seul endroit, avec de quoi verifier qu'il a
+   fonctionne : nettoyageFiable() rend les reperes disparus. Un controle qui ne
+   verifie pas son propre nettoyage ne mesure rien.
    ────────────────────────────────────────────────────────────────────────── */
 
 /* On remplace par des espaces et non par du vide : les numeros de ligne du
@@ -81,6 +89,18 @@ function debutDeRegex(out) {
   while (k >= 0 && /\s/.test(out[k])) k--;
   if (k < 0) return true;
   const c = out[k];
+  /* « ++ » ET « -- » POSTFIXES TERMINENT UNE VALEUR, DONC « / » EST UNE
+     DIVISION. CE QUE LA RELECTURE DU 29/11 A MESURE. « + » et « - » sont dans
+     la liste ci-dessus, a juste titre : « a + /motif/.test(b) » est valide.
+     Mais le DOUBLE est un operateur postfixe, qui rend une valeur — et
+     « ++/motif/ » n'existe pas en JavaScript, on n'incremente pas une
+     expression rationnelle. Donc le cas est tranche, pas devine.
+     Sans cette ligne : « var part = vus++ / total; var u = "1 / 2 // deux"; »
+     voyait une expression commencer au premier « / » et finir au second, la
+     chaine etait tronquee, et le resultat NE COMPILAIT PLUS — y compris dans
+     le bloc type="module", le seul que alleger-site.mjs ne peut pas verifier
+     par compilation. Mesure : deux cas de outils/essai-nettoyeur.mjs. */
+  if ((c === "+" || c === "-") && k >= 1 && out[k - 1] === c) return false;
   if (AVANT_REGEX.indexOf(c) !== -1) return true;
   if (/[A-Za-z0-9_$]/.test(c)) {
     let j = k;

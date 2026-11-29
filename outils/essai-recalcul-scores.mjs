@@ -17,6 +17,7 @@
    node outils/essai-recalcul-scores.mjs
    ────────────────────────────────────────────────────────────────────────── */
 import { createServer } from "node:http";
+import { retirerCommentairesJs } from "./sans-commentaires.mjs";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
@@ -40,7 +41,11 @@ ok("elle refuse aussi les non-connectes", /unauthenticated/.test(bloc), "auth ex
    cherchait la formule dans le bloc entier et se faisait piéger par le
    commentaire qui EXPLIQUE pourquoi on ne la recopie pas. Un controle qui
    accuse une explication ne verifie rien. */
-const sansCom = bloc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+/* LE MEME NETTOYEUR QUE LA PRODUCTION, plus de copie. Celle qui vivait ici
+   ignorait les chaines de caracteres : un « /* » ou un « // » dans une chaine
+   du bloc lu ouvrait un faux commentaire, et le texte sur lequel les trois
+   verdicts ci-dessous portent n'etait plus celui du fichier. */
+const sansCom = retirerCommentairesJs(bloc);
 ok("elle appelle la formule officielle, elle ne la recopie pas",
   /await recalculerScore\(/.test(sansCom) &&
   !/pointsPreuves.*refPoints|herite \+/.test(sansCom),

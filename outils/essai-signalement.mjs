@@ -37,7 +37,17 @@ import { extname, join } from "node:path";
 
 let chromium;
 try { ({ chromium } = await import("playwright")); }
-catch { console.log("playwright n'est pas installe — essai saute (npm i -D playwright)"); process.exit(0); }
+/* UN ESSAI QUI NE PEUT PAS MESURER SORT EN CODE 2, PAS EN CODE 0.
+   CE QUE LA RELECTURE DU 29/11 A MESURE. Ces lignes rendaient 0 — un SUCCES —
+   quand le navigateur etait introuvable. C'est exactement la classe de defaut
+   que le commit du 28/11 au soir a retiree du CI (« trois controles ne
+   mesuraient rien sans le dire ») : elle vivait encore dans cinq endroits de
+   trois fichiers. Le jour ou l'un d'eux entre dans un workflow qui n'installe
+   pas Chromium, il annonce le succes sans rien regarder.
+   Code 2 veut dire « je n'ai pas pu mesurer », et se distingue du code 1
+   (« j'ai mesure et c'est faux »). Une etape de workflow echoue sur l'un comme
+   sur l'autre : plus de faux vert possible. */
+catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a RIEN mesure (npm i -D playwright)"); process.exit(2); }
 
 const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
@@ -148,9 +158,21 @@ dit("la chasse aux codes-barres est branchee cote serveur",
 
 const push = await readFile(join(process.cwd(), "functions-a-deployer/messages-push.js"), "utf8");
 dit("une demande d'ami reveille le telephone", /exports\.notifierDemandeAmi = onDocumentWritten/.test(push));
+/* LE TAG D'UNE NOTIFICATION EST EPROUVE AILLEURS, ET MIEUX. Ce controle-ci
+   cherchait « tag: String((data && (data.cid || data.pid)) || "magofeed") »,
+   la forme d'octobre. Le 28/11, le tag est devenu un argument positionnel de
+   message() et porte sa sorte (« conv-<id> » ou « ami-<id> », jamais de
+   repli) : le motif ne pouvait plus correspondre, et cet essai affichait un
+   ECHEC rouge sur du code CORRECT, pour toujours. Un essai rouge en
+   permanence, c'est un essai que personne ne lance plus.
+   outils/essai-poussee-forme.mjs:153-161 couvre exactement cette question, sur
+   le corps decoupe de pushToUser, et il est branche dans les DEUX workflows —
+   mesure : 52/52 sur l'arbre sain, 50/52 des qu'on remet la forme d'octobre.
+   On ne garde donc ici que ce qui n'est pas double ailleurs : le fait que le
+   tag existe et qu'il ne soit pas une constante. */
 dit("chaque notification d'ami a son identite propre",
-  /tag: String\(\(data && \(data\.cid \|\| data\.pid\)\) \|\| "magofeed"\)/.test(push),
-  "un tag commun fait que la deuxieme demande efface la premiere sur le telephone");
+  /tag/.test(push) && !/\|\| "magofeed"/.test(push),
+  "un tag commun fait que la deuxieme demande efface la premiere sur le telephone ; le detail est eprouve par essai-poussee-forme");
 dit("un refus de demande ne notifie personne", /} else \{\n      return;\n    \}/.test(push));
 
 dit("le jeton d'analyse IA se consomme sur tous les chemins",
@@ -162,8 +184,15 @@ dit("un don de points existe, trace et reserve a l'admin",
   /Reserve a l'administrateur/.test(pts.slice(pts.indexOf("exports.offrirPoints"))) &&
   /collection\("pointsDons"\)\.add/.test(pts),
   "le serveur ne credite que sur preuve ; quand l'app a perdu la preuve, le don doit rester visible");
+/* LA FORMULE A GAGNE DES TERMES, LE MOTIF NON. Il cherchait
+   « + (d.pointsOfferts || 0) - penalite ». Le code ecrit maintenant
+   « + (Number(d.pointsOfferts) || 0) + (Number(d.pointsChasse) || 0) ... -
+   penalite » : le comportement affirme est respecte, c'est le motif qui etait
+   perime, et il rougissait sur du code sain. On verifie donc les deux faits
+   qui comptent, sans epouser la forme exacte de la somme : les points offerts
+   sont dans le total, et la penalite en est retiree. */
 dit("les points offerts entrent dans le score officiel",
-  /\+ \(d\.pointsOfferts \|\| 0\) - penalite/.test(pts));
+  /pointsOfferts/.test(pts) && /-\s*penalite/.test(pts));
 dit("un don est plafonne", /const DON_MAX = 500;/.test(pts));
 
 const regles = await readFile(join(process.cwd(), "functions-a-deployer/firestore.rules"), "utf8");
@@ -440,7 +469,13 @@ dit("dans le magasin : publie, et trois points annonces", publie(vu.dansLeMagasi
 dit("a neuf kilometres : publie quand meme", publie(vu.deLoin), vu.deLoin.dit);
 dit("sans position : publie quand meme", publie(vu.sansPosition), vu.sansPosition.dit);
 dit("a neuf kilometres, on ne promet pas les trois points", !/\+3 pts/.test(vu.deLoin.dit));
-dit("et on dit que ca sert a tout le monde", /visible par tout le monde/.test(vu.deLoin.dit), vu.deLoin.dit);
+/* CET ESSAI OUVRE L'APP DANS LA LANGUE DU NAVIGATEUR, PAS EN FRANCAIS. Le
+   motif cherchait « visible par tout le monde » ; l'ecran dit « visible to
+   everyone ». Comportement correct, motif perime, ECHEC rouge sur du code
+   sain. On accepte les deux langues plutot que d'imposer la locale, parce que
+   c'est justement bien que cette phrase soit traduite. */
+dit("et on dit que ca sert a tout le monde",
+  /visible par tout le monde|visible to everyone/i.test(vu.deLoin.dit), vu.deLoin.dit);
 dit("a neuf mille kilometres : refuse", !vu.aLautreBout.envoye && vu.aLautreBout.rayon === 0 && /Trop loin/.test(vu.aLautreBout.dit));
 dit("la portee ne refuse que l'absurde",
   vu.portee.dedans && vu.portee.memeVille && vu.portee.inconnue && !vu.portee.autreBout);

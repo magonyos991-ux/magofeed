@@ -68,16 +68,27 @@ const src = readFileSync("index.html", "utf8");
    EN HTML, « /* ... *[/] » N'EST PAS UN COMMENTAIRE. Il ne l'est que dans le
    JavaScript et dans le CSS. On ne le retire donc QUE dans le corps des
    <script> et des <style>. Le « <!-- ... --> », lui, vaut partout. */
-const blanc = (s) => s.replace(/[^\n]/g, " ");
-function blocsDeCode(t) {
-  return t.replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi,
-    (_, ouvre, nom, corps, ferme) =>
-      ouvre + corps.replace(/\/\*[\s\S]*?\*\//g, blanc)
-                   .replace(/^([ \t]*)\/\/[^\n]*/gm, blanc) + ferme);
-}
-function sansCommentaires(t) {
-  return blocsDeCode(t).replace(/<!--[\s\S]*?-->/g, blanc);
-}
+/* ET MAINTENANT C'EST LE MEME NETTOYEUR QUE LA PRODUCTION. CE QUE LA
+   RELECTURE DU 29/11 A MESURE. Cette copie-ci retirait « /* ... *[/] » dans le
+   corps des <script> SANS connaitre les chaines de caracteres : les six
+   « accept="image/*" » ecrits DANS du JavaScript (index.html l. 23145, 23952,
+   24780, 25253, 25453, 38026) ouvraient donc un faux commentaire qui courait
+   jusqu'au premier vrai « *[/] » plus loin — 8 430 caracteres de code reel
+   effaces, sur 175 lignes.
+   Consequence mesuree : cet outil annoncait 102 textes francais a traduire au
+   lieu de 110. Huit textes reellement visibles etaient invisibles a
+   l'inventaire, dont « Fonction IA non disponible », « Photo non enregistree »,
+   « Frigo analyse », « Aucune correspondance avec le catalogue sur cette
+   photo. » et « Ajouter a ». Un outil de mesure qui perd une partie du fichier
+   en silence est pire qu'absent : on lui fait confiance.
+   outils/sans-commentaires.mjs connait les chaines, les gabarits et les
+   expressions rationnelles, il est eprouve par outils/essai-nettoyeur.mjs, et
+   c'est celui que la production emploie. Il n'y a plus de copie ici. */
+import { sansCommentairesHtml } from "./sans-commentaires.mjs";
+const sansCommentaires = sansCommentairesHtml;
+/* Le blanchiment conserve les numeros de ligne : deux autres passes de ce
+   fichier s'en servent pour masquer le code sans decaler les lignes citees. */
+const blanc = (s) => String(s).replace(/[^\n]/g, " ");
 
 const code = sansCommentaires(src);
 

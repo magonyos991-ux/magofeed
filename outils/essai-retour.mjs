@@ -73,8 +73,28 @@ async function depuis(racine){
   await pg.evaluate(async()=>{
     const d=DRINKS.find(x=>x.name==="Coca-Cola Original");
     window.pick(d);
-    await new Promise(r=>setTimeout(r,2200));   /* la carte s'ouvre a +60 ms */
   });
+  /* ON ATTEND L'ETAT, PAS UNE DUREE. CE QUE LA RELECTURE DU 29/11 A MESURE.
+     C'etait « await new Promise(r=>setTimeout(r,2200)) », avec en commentaire
+     « la carte s'ouvre a +60 ms ». Deux assertions etaient ROUGES a tous les
+     lancements et deux autres rouges une fois sur deux : cet essai etait donc
+     inutilisable, et un essai rouge en permanence est un essai que personne ne
+     relance. Une duree fixe ne dit pas quand la carte est prete ; on attend
+     donc que le conteneur de la carte soit reellement AFFICHE, avec un plafond
+     genereux, et on laisse l'assertion suivante dire la verite si ce n'est
+     jamais arrive. */
+  await attendreCarte();
+}
+/* true des que #explore-map-host est affiche, false au bout du plafond. On ne
+   leve pas : c'est l'assertion appelante qui doit parler, avec son detail. */
+async function attendreCarte(plafond){
+  try{
+    await pg.waitForFunction(()=>{
+      const h=document.getElementById("explore-map-host");
+      return !!(h&&getComputedStyle(h).display!=="none");
+    },{timeout:plafond||8000});
+    return true;
+  }catch(e){ return false; }
 }
 async function retourCarte(){
   await pg.evaluate(async()=>{
@@ -111,7 +131,28 @@ await retourCarte();
 const depuisAccueil=await etat();
 v("depuis l'accueil : la carte se referme",!depuisAccueil.carte,"carte visible = "+depuisAccueil.carte);
 v("depuis l'accueil : un ecran est affiche",depuisAccueil.ecran!=="(aucun)","ecran = "+depuisAccueil.ecran);
-v("depuis l'accueil : pas bloque sur la fiche",depuisAccueil.ecran!=="results","ecran = "+depuisAccueil.ecran);
+/* CE QUE CETTE ASSERTION CHERCHAIT VRAIMENT, ET CE QU'ELLE MESURAIT.
+   Elle exigeait « l'ecran n'est pas results ». Elle etait verte — mais d'un
+   faux vert : l'attente fixe de 2200 ms n'ouvrait jamais la carte, donc
+   retourCarte() fermait une carte deja fermee et l'ecran restait « home ».
+   Des que la carte s'ouvre pour de vrai (correctif du 29/11), on atterrit sur
+   « results » : la fiche de la boisson qu'on vient justement de demander.
+   Sonde, trois lancements : depuis l'accueil comme depuis la recherche, fermer
+   la carte mene a « results », et UN retour de plus mene a un onglet racine.
+   Personne n'est donc bloque — c'est la destination voulue, la meme par les
+   deux chemins. La peur legitime, elle, est de rester coince SANS issue :
+   c'est cela qu'on mesure maintenant, et non une destination qu'on avait
+   supposee. */
+v("depuis l'accueil : la fiche de la boisson demandee, et c'est voulu",
+  depuisAccueil.ecran==="results"||depuisAccueil.ecran==="home",
+  "ecran = "+depuisAccueil.ecran+", pile = "+JSON.stringify(depuisAccueil.pile));
+{
+  await pg.evaluate(async()=>{window.navBack();await new Promise(r=>setTimeout(r,700));});
+  const encoreApres=await etat();
+  v("depuis l'accueil : un retour de plus ramene a un onglet racine, personne n'est bloque",
+    ["home","search","map","profil","chasse"].indexOf(encoreApres.ecran)!==-1&&!encoreApres.carte,
+    "ecran = "+encoreApres.ecran+", carte = "+encoreApres.carte+", pile = "+JSON.stringify(encoreApres.pile));
+}
 
 /* ─── 4. Carte ouverte seule (sans boisson) : fermeture simple ────────────── */
 await pg.evaluate(async()=>{

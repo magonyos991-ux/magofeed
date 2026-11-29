@@ -44,6 +44,7 @@
    ============================================================================ */
 
 import { readFileSync } from "node:fs";
+import { sansCommentairesHtml } from "./sans-commentaires.mjs";
 
 const LANGUES = ["en", "nl", "de", "es", "it", "pt", "tr", "pl", "ar"];
 
@@ -53,16 +54,15 @@ const TEXTES = new Function(
   src.slice(debut, src.indexOf("};", debut) + 2) + "; return TEXTES;")();
 
 /* Le code, débarrassé de ses commentaires : une phrase qui ne vit plus que dans
-   un commentaire est bel et bien orpheline. On ne retire « /* … *\/ » que dans
-   les blocs de script et de style — en HTML ce n'est pas un commentaire, et
-   accept="image/*" suffirait à faire disparaître 700 lignes d'un coup. */
-const blanc = (s) => s.replace(/[^\n]/g, " ");
-let code = readFileSync("index.html", "utf8")
-  .replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi,
-    (_, ouvre, nom, corps, ferme) => ouvre + corps
-      .replace(/\/\*[\s\S]*?\*\//g, blanc)
-      .replace(/^([ \t]*)\/\/[^\n]*/gm, blanc) + ferme)
-  .replace(/<!--[\s\S]*?-->/g, blanc);
+   un commentaire est bel et bien orpheline.
+   LE MÊME NETTOYEUR QUE LA PRODUCTION, plus de copie. Celle qui vivait ici ne
+   connaissait pas les chaînes de caractères : les « accept="image/*" » écrits
+   DANS du JavaScript ouvraient un faux commentaire qui courait jusqu'au premier
+   vrai « *[/] » plus loin, et effaçait du code réel — donc des phrases
+   réellement demandées par le code passaient pour orphelines, ou l'inverse.
+   outils/sans-commentaires.mjs connaît les chaînes, les gabarits et les
+   expressions rationnelles, et outils/essai-nettoyeur.mjs l'éprouve. */
+let code = sansCommentairesHtml(readFileSync("index.html", "utf8"));
 for (const f of ["data/ui.js", "data/i18n.js", "data/state.js"]) {
   try { code += "\n" + readFileSync(f, "utf8"); } catch (e) { /* fichier absent */ }
 }

@@ -68,9 +68,28 @@ ordre.
 > suivants. Elle affiche maintenant la **taille** de chaque fichier reçu — une
 > taille, c'est une preuve ; « ok », non — et elle s'arrête au premier
 > problème.
+>
+> **Et « au premier problème » voulait dire « au premier téléchargement ».**
+> Relecture du 29/11 : les 29 téléchargements avaient reçu un garde, les trois
+> `cd` n'en avaient aucun. En PowerShell, `cd` vers un dossier absent est une
+> erreur **non terminante** : la commande continue, dans le mauvais répertoire.
+> Si `C:\Users\ilias\magofeed-functions` a été renommé, les 29 fichiers du
+> serveur se téléchargeaient dans le dossier où l'invite s'était ouverte, et
+> `firebase deploy` partait de là. Les trois sont maintenant des
+> `Set-Location -ErrorAction Stop`.
+>
+> **Et `exit 1` fermait la fenêtre avec le message qu'il venait d'imprimer.**
+> Dans une console PowerShell, `exit` termine la session : le « ARRET : les
+> REGLES n ont pas ete deployees » disparaissait avec elle. Les trois sont
+> devenus des `throw`, qui arrêtent la commande et **laissent la fenêtre
+> ouverte** avec la raison lisible.
+>
+> `node outils/controle-deploiement.mjs` vérifie maintenant ce flot de
+> contrôle, pas seulement la liste des fichiers : si un `cd` nu ou un
+> `exit 1` revenait ici, il devient rouge.
 
 ```powershell
-cd C:\Users\ilias\magofeed-functions; $b="https://raw.githubusercontent.com/magonyos991-ux/magofeed/main/functions-a-deployer/"; if (Test-Path firebase.json) { Copy-Item firebase.json firebase.json.avant -Force }; foreach ($r in @("firebase.json.modele|firebase.json","firestore.rules|firestore.rules","firestore.indexes.json|firestore.indexes.json")) { $p=$r.Split("|"); Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ($b+$p[0]) -OutFile $p[1]; Write-Host ("{0} : {1} octets" -f $p[1], (Get-Item $p[1]).Length) }; cd functions; if (Test-Path index.js) { Copy-Item index.js index.js.avant -Force }; if (Test-Path package.json) { Copy-Item package.json package.json.avant -Force }; foreach ($f in @("package.json","index.js","points-et-parrainage.js","anti-farm.js","alertes-commercant.js","chasse-codes.js","notifications-push.js","emails-brevo.js","reconnaissance-ia.js","scan-frigo.js","commerces-monde.js","remplir-enseignes.js","importer-horaires.js","agreger-demande.js","comptes-securite.js","partage.js","sauvegarde.js","don-notification.js","messages-push.js","outils-admin.js","notif-admin.js","catalogue-ia.js","dons.js","verification-commercant.js","recap-fondateur.js","migration-geohash.js")) { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ($b+$f) -OutFile $f; Write-Host ("{0} : {1} octets" -f $f, (Get-Item $f).Length) }; npm install; if ($LASTEXITCODE -ne 0) { Write-Host "ARRET : npm install a echoue"; exit 1 }; cd ..; firebase deploy --only firestore:indexes; if ($LASTEXITCODE -ne 0) { Write-Host "ARRET : les index n ont pas ete deployes"; exit 1 }; firebase deploy --only firestore:rules; if ($LASTEXITCODE -ne 0) { Write-Host "ARRET : les REGLES n ont pas ete deployees, les fonctions ne partiront pas"; exit 1 }; firebase deploy --only functions
+Set-Location -ErrorAction Stop C:\Users\ilias\magofeed-functions; $b="https://raw.githubusercontent.com/magonyos991-ux/magofeed/main/functions-a-deployer/"; if (Test-Path firebase.json) { Copy-Item firebase.json firebase.json.avant -Force }; foreach ($r in @("firebase.json.modele|firebase.json","firestore.rules|firestore.rules","firestore.indexes.json|firestore.indexes.json")) { $p=$r.Split("|"); Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ($b+$p[0]) -OutFile $p[1]; Write-Host ("{0} : {1} octets" -f $p[1], (Get-Item $p[1]).Length) }; Set-Location -ErrorAction Stop functions; if (Test-Path index.js) { Copy-Item index.js index.js.avant -Force }; if (Test-Path package.json) { Copy-Item package.json package.json.avant -Force }; foreach ($f in @("package.json","index.js","points-et-parrainage.js","anti-farm.js","alertes-commercant.js","chasse-codes.js","notifications-push.js","emails-brevo.js","reconnaissance-ia.js","scan-frigo.js","commerces-monde.js","remplir-enseignes.js","importer-horaires.js","agreger-demande.js","comptes-securite.js","partage.js","sauvegarde.js","don-notification.js","messages-push.js","outils-admin.js","notif-admin.js","catalogue-ia.js","dons.js","verification-commercant.js","recap-fondateur.js","migration-geohash.js")) { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri ($b+$f) -OutFile $f; Write-Host ("{0} : {1} octets" -f $f, (Get-Item $f).Length) }; npm install; if ($LASTEXITCODE -ne 0) { throw "ARRET : npm install a echoue" }; Set-Location -ErrorAction Stop ..; firebase deploy --only firestore:indexes; if ($LASTEXITCODE -ne 0) { throw "ARRET : les index n ont pas ete deployes" }; firebase deploy --only firestore:rules; if ($LASTEXITCODE -ne 0) { throw "ARRET : les REGLES n ont pas ete deployees, les fonctions ne partiront pas" }; firebase deploy --only functions
 ```
 
 > **Cette liste doit contenir tout ce que `index.js` entraîne.** Le 24 septembre
