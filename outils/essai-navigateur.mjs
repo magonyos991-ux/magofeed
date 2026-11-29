@@ -44,6 +44,15 @@ catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a R
    ecarte le « headless shell », qui n'implemente pas l'API des permissions.
    La constante NAVIGATEUR qui vivait ici a ete retiree : deux endroits qui
    choisissent le navigateur, c'est un de trop. */
+/* LES CHEMINS PARTENT DE LA RACINE, PAS DU REPERTOIRE COURANT. Mesure du
+   29/11 : lance depuis un autre dossier, cet essai mourait en « ENOENT: no
+   such file or directory ». Il marchait en CI par accident — GitHub Actions
+   demarre dans GITHUB_WORKSPACE, qui est la racine du depot — et il casserait
+   le jour ou une etape pose un « working-directory ». C'est la meme fragilite
+   que les chemins de machine ecrits en dur, et outils/racine.mjs existe
+   precisement pour elle. outils/controle-deploiement.mjs refuse maintenant
+   « process.cwd() » dans un outil lance par un workflow. */
+import { RACINE } from "./racine.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
 const TYPES = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".json":"application/json",
   ".png":"image/png", ".svg":"image/svg+xml", ".webmanifest":"application/manifest+json", ".ico":"image/x-icon" };
@@ -56,7 +65,7 @@ const TYPES = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css",
    2,8 Mo a 65,7 Mo et le telephone tuerait l'onglet. */
 const statiques = [];
 {
-  const src = await readFile(join(process.cwd(), "index.html"), "utf8");
+  const src = await readFile(join(RACINE, "index.html"), "utf8");
   const m = src.match(/var MAGO_CHAMPS_LEGER = ([^;]+);/);
   const champs = m ? m[1] : "";
   statiques.push(["la projection allegee est declaree", !!m]);
@@ -102,7 +111,7 @@ const statiques = [];
 const srv = createServer(async (q, r) => {
   try {
     const u = decodeURIComponent(q.url.split("?")[0]);
-    const f = join(process.cwd(), u === "/" ? "/index.html" : u);
+    const f = join(RACINE, u === "/" ? "/index.html" : u);
     const b = await readFile(f);
     r.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" });
     r.end(b);

@@ -267,7 +267,17 @@ if (liste) {
      assemblant, le litteral n'existe nulle part et la regle vaut pour tout le
      monde, ce fichier compris. */
   const MOTIFS = ["/opt" + "/node22", "/opt" + "/pw-browsers",
-                  "/home" + "/user/magofeed", "/home" + "/runner/work"];
+                  "/home" + "/user/magofeed", "/home" + "/runner/work",
+                  /* ET LE REPERTOIRE COURANT, QUI EST LA MEME FRAGILITE.
+                     Mesure du 29/11 : essai-signalement et essai-navigateur
+                     construisaient leurs chemins depuis process.cwd() et
+                     mouraient en « ENOENT » des qu'on les lancait d'ailleurs.
+                     Ils marchaient en CI par accident, GitHub Actions demarrant
+                     dans GITHUB_WORKSPACE — et ils casseraient le jour ou une
+                     etape pose un « working-directory ». outils/racine.mjs
+                     existe pour cela, et aucun outil branche n'a de raison
+                     legitime de dependre du repertoire d'appel. */
+                  "process" + ".cwd()"];
   const EXEMPTS = ["outils/navigateur.mjs", "outils/racine.mjs"];
   const fautifs = [];
   for (const rel of [...lances].sort()) {

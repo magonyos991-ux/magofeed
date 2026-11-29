@@ -57,6 +57,15 @@ catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a R
    ecarte le « headless shell », qui n'implemente pas l'API des permissions.
    La constante NAVIGATEUR qui vivait ici a ete retiree : deux endroits qui
    choisissent le navigateur, c'est un de trop. */
+/* LES CHEMINS PARTENT DE LA RACINE, PAS DU REPERTOIRE COURANT. Mesure du
+   29/11 : lance depuis un autre dossier, cet essai mourait en « ENOENT: no
+   such file or directory ». Il marchait en CI par accident — GitHub Actions
+   demarre dans GITHUB_WORKSPACE, qui est la racine du depot — et il casserait
+   le jour ou une etape pose un « working-directory ». C'est la meme fragilite
+   que les chemins de machine ecrits en dur, et outils/racine.mjs existe
+   precisement pour elle. outils/controle-deploiement.mjs refuse maintenant
+   « process.cwd() » dans un outil lance par un workflow. */
+import { RACINE } from "./racine.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
@@ -67,7 +76,7 @@ const dit = (nom, ok, note) => etapes.push([!!ok, nom, note || ""]);
 /* ── 1. CE QUI SE LIT SUR LA SOURCE ────────────────────────────────────────
    Le script de module ne s'execute pas sans reseau. Ces regles-la sont donc
    verifiees dans le fichier, comme le fait deja essai-navigateur.mjs. */
-const src = await readFile(join(process.cwd(), "index.html"), "utf8");
+const src = await readFile(join(RACINE, "index.html"), "utf8");
 
 {
   const bloc = (src.match(/window\.fbAddDrinkToStore = async function[\s\S]*?\n};/) || [""])[0];
@@ -106,7 +115,7 @@ dit("aucun toast ne promet trois points hors de portee du serveur",
   !/Not\\u00E9 comme probable[\s\S]{0,200}\+3 pts/.test(src));
 
 /* Ce que le serveur fait, lu dans les fonctions a deployer. */
-const pts = await readFile(join(process.cwd(), "functions-a-deployer/points-et-parrainage.js"), "utf8");
+const pts = await readFile(join(RACINE, "functions-a-deployer/points-et-parrainage.js"), "utf8");
 dit("un « je l'ai vue » invérifiable rapporte quelque chose",
   /const MONTANT_DE_MEMOIRE = 1;/.test(pts) && /crediter\(rep\.by, MONTANT_DE_MEMOIRE, rep\.type\)/.test(pts));
 dit("une rupture declaree de loin ne rapporte toujours rien",
@@ -127,7 +136,7 @@ dit("le rattrapage lit du plus ancien au plus recent, et pagine",
 dit("cibler une personne n'annule pas la fenetre en jours",
   /where\("by", "==", quiSeul\)[\s\S]{0,120}where\("createdAt", ">=", depuis\)/.test(pts));
 
-const ia = await readFile(join(process.cwd(), "functions-a-deployer/reconnaissance-ia.js"), "utf8");
+const ia = await readFile(join(RACINE, "functions-a-deployer/reconnaissance-ia.js"), "utf8");
 dit("une fiche creee par l'IA emporte le code-barre qui a echoue au scan",
   /const codeLie = \/\^\[0-9\]\{8,14\}\$\/\.test\(discId\)/.test(ia) && /barcodes: codeLie \? \[codeLie\] : \[\]/.test(ia),
   "sans lui, la boisson reste introuvable au scan, a vie");
@@ -159,12 +168,12 @@ dit("un code deja connu ne cree pas une deuxieme fiche",
 dit("le scanner distingue les deux portees d'un lien de code",
   /var _chasse=window\._lienCodeChasse/.test(src) && /fbProposerCodeChasse\(cible\.id,cible\.name,rawCode\)/.test(src));
 
-const idx = await readFile(join(process.cwd(), "functions-a-deployer/index.js"), "utf8");
+const idx = await readFile(join(RACINE, "functions-a-deployer/index.js"), "utf8");
 dit("la chasse aux codes-barres est branchee cote serveur",
   /require\("\.\/chasse-codes"\)/.test(idx),
   "sans cela les documents chasseCodes s'accumulent et le code n'entre jamais au catalogue");
 
-const push = await readFile(join(process.cwd(), "functions-a-deployer/messages-push.js"), "utf8");
+const push = await readFile(join(RACINE, "functions-a-deployer/messages-push.js"), "utf8");
 dit("une demande d'ami reveille le telephone", /exports\.notifierDemandeAmi = onDocumentWritten/.test(push));
 /* LE TAG D'UNE NOTIFICATION EST EPROUVE AILLEURS, ET MIEUX. Ce controle-ci
    cherchait « tag: String((data && (data.cid || data.pid)) || "magofeed") »,
@@ -203,8 +212,8 @@ dit("les points offerts entrent dans le score officiel",
   /pointsOfferts/.test(pts) && /-\s*penalite/.test(pts));
 dit("un don est plafonne", /const DON_MAX = 500;/.test(pts));
 
-const regles = await readFile(join(process.cwd(), "functions-a-deployer/firestore.rules"), "utf8");
-const banc = await readFile(join(process.cwd(), "functions-a-deployer/tests-regles/regles.test.mjs"), "utf8");
+const regles = await readFile(join(RACINE, "functions-a-deployer/firestore.rules"), "utf8");
+const banc = await readFile(join(RACINE, "functions-a-deployer/tests-regles/regles.test.mjs"), "utf8");
 dit("le banc d'essai couvre les points offerts et leur journal",
   /pointsOfferts:1000/.test(banc) && /pointsDons/.test(banc),
   "une regle sans epreuve est une regle qui se perd");
@@ -214,7 +223,7 @@ dit("les points offerts sont infalsifiables depuis le client",
 dit("le journal des dons est lisible par l'admin seul, ecrit par personne",
   /match \/pointsDons\/\{did\} \{[\s\S]{0,120}allow read: if isAdmin\(\);[\s\S]{0,60}allow write: if false;/.test(regles));
 
-const farm = await readFile(join(process.cwd(), "functions-a-deployer/anti-farm.js"), "utf8");
+const farm = await readFile(join(RACINE, "functions-a-deployer/anti-farm.js"), "utf8");
 dit("la sanction ne coute pas dix fois ce que le geste rapporte",
   /const POINTS_RETIRES = 3;/.test(farm),
   "signaler de memoire rapporte 1 : exposer a -10 rendait le geste le plus cher de l'app");
@@ -225,7 +234,7 @@ dit("l'acceptation apres un refus previent aussi le demandeur",
 dit("le rattrapage compte ce qu'il a vraiment lu",
   /lus \+= lot\.size;/.test(pts) && /examines: lus,/.test(pts));
 
-const deploi = await readFile(join(process.cwd(), "DEPLOIEMENT-SECURITE.md"), "utf8");
+const deploi = await readFile(join(RACINE, "DEPLOIEMENT-SECURITE.md"), "utf8");
 dit("la chasse aux codes-barres figure dans la commande de deploiement",
   /"chasse-codes\.js"/.test(deploi));
 /* Ce controle exigeait lui-meme « 280/280 conformes » dans le mode d'emploi :
@@ -246,7 +255,7 @@ dit("le fichier des notifications figure dans la commande de deploiement",
 const srv = createServer(async (q, r) => {
   try {
     const u = decodeURIComponent(q.url.split("?")[0]);
-    const f = join(process.cwd(), u === "/" ? "/index.html" : u);
+    const f = join(RACINE, u === "/" ? "/index.html" : u);
     const b = await readFile(f);
     r.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" });
     r.end(b);
@@ -525,7 +534,7 @@ dit("elle ne fabrique pas une deuxieme marque dans le rail",
   /* Les six collisions historiques sont declarees dans le controle du
      catalogue, en attente d'une fusion depuis l'administration. Ce qu'on
      verrouille ici, c'est qu'il n'en apparaisse pas de NOUVELLE. */
-  const ctl = await readFile(join(process.cwd(), "outils/controle-catalogue.mjs"), "utf8");
+  const ctl = await readFile(join(RACINE, "outils/controle-catalogue.mjs"), "utf8");
   const bloc = (ctl.match(/COLLISIONS_CONNUES = new Set\(\[([\s\S]*?)\]\)/) || ["", ""])[1];
   const connues = new Set([...bloc.matchAll(/"(\d+)"/g)].map((m) => m[1].replace(/^0+/, "")));
   const neuves = vu.doublonsCode.filter((x) => !connues.has(x.code));
