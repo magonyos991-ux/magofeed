@@ -767,6 +767,73 @@ const diag = await pg.evaluate(async () => {
     toasts.join(" | ").slice(0, 160)]);
   out.push(["aucun toast du bouton test ne promet qu'une notification s'affichera",
     !/la notification devrait arriver/i.test(toasts.join(" | ")), ""]);
+
+  /* ══ LES DEUX PHRASES DU REFUS SERVEUR, QUE RIEN NE TENAIT ════════════════
+     CE QUE LA RELECTURE DU 29/11 A MESURE. Le chemin « refus » de _ecrirePush
+     — celui pour lequel ce lot a ecrit deux messages d'ecran — n'etait execute
+     par AUCUN garde-fou. Et l'une de ces phrases disait litteralement le
+     contraire de ce qu'elle voulait dire : apres « le serveur a refuse
+     d'enregistrer ce telephone », « Ce n'est pas ton telephone » se lit au
+     premier degre comme « l'appareil que tu tiens n'est pas le tien ». Elle a
+     ete corrigee en « La panne n'est pas sur ton telephone », et plus rien ne
+     la tenait : une reecriture future pouvait la reperdre en silence.
+
+     CE QUI COMPTE DANS CES DEUX PHRASES, et c'est ce qu'on affirme ici :
+     1. elles disent que le refus vient du SERVEUR, pas du telephone ;
+     2. elles disent que reessayer n'y changera rien — parce que c'est vrai :
+        un refus de droits ne se repare pas en attendant ;
+     3. elles ne promettent donc PAS de rattrapage au prochain demarrage ;
+     4. et la phrase de l'extinction dit qu'on peut encore recevoir des
+        notifications, puisque le serveur n'a pas enregistre la coupure.
+     On verifie aussi le cas SYMETRIQUE — une panne de reseau, pas un refus —
+     qui doit, lui, promettre le rattrapage. Sans ce second cas, le controle ne
+     distinguerait pas les deux pannes et ne mesurerait presque rien. */
+  const sauveEnable = window.fbEnablePush, sauveDisable = window.fbDisablePush;
+
+  /* L'INTERRUPTION DOIT PARTIR D'ARRET, sinon togglePush prend la branche de
+     l'EXTINCTION et on mesure l'autre phrase. Premiere version de ce controle :
+     il rendait « Notifications desactivees » et deux assertions tombaient — sur
+     un code parfaitement correct. */
+  toasts.length = 0;
+  window.setPushWanted(false);
+  window.fbEnablePush = async () => ({ ok: false, reason: "refus" });
+  window.togglePush(); await attendre(250);
+  {
+    const t = toasts.join(" | ");
+    out.push(["allumage refuse par le serveur : la panne n'est pas imputee au telephone",
+      /serveur a refus/i.test(t) && /panne n'est pas sur ton téléphone/.test(t), t.slice(0, 170)]);
+    out.push(["allumage refuse : il ne dit pas « ce n'est pas ton telephone », qui dit le contraire",
+      !/Ce n'est pas ton téléphone/.test(t), t.slice(0, 170)]);
+    out.push(["allumage refuse : il dit que reessayer n'y changera rien, et ne promet aucun rattrapage",
+      /réessayer n'y changera rien/.test(t)
+      && !/prochain démarrage/.test(t) && !/Réessaie dans un instant/.test(t), t.slice(0, 170)]);
+  }
+
+  toasts.length = 0;
+  window.fbDisablePush = async () => ({ ok: false, reason: "refus" });
+  window.setPushWanted(true);
+  window.togglePush(); await attendre(250);
+  {
+    const t = toasts.join(" | ");
+    out.push(["extinction refusee par le serveur : elle dit que des notifications peuvent encore arriver",
+      /peuvent encore arriver/.test(t) && /réessayer n'y changera rien/.test(t), t.slice(0, 200)]);
+    out.push(["extinction refusee : elle ne promet pas de rattrapage au prochain demarrage",
+      !/prochain démarrage/.test(t), t.slice(0, 200)]);
+  }
+
+  /* ET LE CAS SYMETRIQUE : une panne de RESEAU, elle, se repare en reessayant,
+     et l'ecran a le droit de le promettre. C'est ce qui separe les deux. */
+  toasts.length = 0;
+  window.fbDisablePush = async () => ({ ok: false, reason: "reseau" });
+  window.setPushWanted(true);
+  window.togglePush(); await attendre(250);
+  {
+    const t = toasts.join(" | ");
+    out.push(["extinction coupee par le RESEAU : la, le rattrapage est promis",
+      /prochain démarrage/.test(t) && !/réessayer n'y changera rien/.test(t), t.slice(0, 200)]);
+  }
+  window.fbEnablePush = sauveEnable;
+  window.fbDisablePush = sauveDisable;
   window.toast = vraiToast;
 
   out.push(["aucun emoji dans le diagnostic",
