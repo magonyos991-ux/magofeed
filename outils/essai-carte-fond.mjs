@@ -26,8 +26,23 @@ const CDN=[
 ];
 const cache={};
 for(const [chemin,url] of CDN){
-  const r=await fetch(url);
-  if(!r.ok){console.error("  ECHEC : impossible de telecharger "+url+" ("+r.status+")");process.exit(1);}
+  /* CODE 2, PAS CODE 1. Ce telechargement part de Node, donc hors de la
+     coupure posee sur le navigateur, et il depend de cdnjs. S'il echoue,
+     l'essai n'a RIEN mesure : c'est un code 2 (« je n'ai pas pu mesurer »),
+     pas un code 1 (« j'ai mesure et c'est faux »). Les deux font echouer
+     l'etape du workflow, mais un seul dit la verite dans le journal — et c'est
+     ce journal qu'on lit a six heures du matin quand la mise en ligne est
+     bloquee. Un refus reseau levait en plus une exception non rattrapee : code
+     1 et pile illisible, pour un simple CDN injoignable. */
+  let r;
+  try { r = await fetch(url); }
+  catch (e) {
+    console.error("  ARRET : " + url + " injoignable (" + String(e && e.message).slice(0, 70)
+      + ") — cet essai n'a RIEN mesure");
+    process.exit(2);
+  }
+  if(!r.ok){console.error("  ARRET : impossible de telecharger "+url+" ("+r.status
+    +") — cet essai n'a RIEN mesure");process.exit(2);}
   cache[chemin]=await r.text();
 }
 const srv=createServer(async(q,s)=>{
