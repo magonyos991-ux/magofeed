@@ -426,29 +426,42 @@ if (liste) {
     + (candidats.length < 10 ? " — trop peu, ce controle ne mesure pas ce qu'il croit" : ""));
   /* ══ DEUX POPULATIONS, ET CE N'EST PAS LA MEME GRAVITE ════════════════════
      MESURE DU 29/11. 36 outils de ce depot servent l'application depuis leur
-     propre serveur et ouvrent un navigateur. Huit passent par navigateur.mjs
+     propre serveur et ouvrent un navigateur. NEUF passent par navigateur.mjs
      et coupent le reseau (verifie ci-dessous, et chacun le verifie aussi a
-     l'execution). Les 28 autres lancent chromium eux-memes, avec
+     l'execution). Les 27 autres lancent chromium eux-memes, avec
      « /opt/pw-browsers/chromium » ecrit en dur, et ne coupent rien ou presque.
 
-     POURQUOI ON NE LES BLOQUE PAS TOUS AUJOURD'HUI. Aucun des 28 n'est lance
+     POURQUOI ON NE LES BLOQUE PAS TOUS AUJOURD'HUI. Aucun des 27 n'est lance
      par un workflow : ils ne tournent que quand quelqu'un les lance a la main.
      Le defaut est le meme, la portee ne l'est pas — ce qui a sali la base de
-     production onze fois le 29/11, c'est le passage automatique a chaque
-     poussee. Les 28 sont un chantier (un passage mesure : essai-amorcage rend
-     code 0 en touchant la production, essai-carte-doigt n'avait jamais rien
-     mesure ici, interface-chasse-navigateur est rouge a 49/68 sans que
-     personne le voie), pas un detour avant une mise en ligne.
+     production douze fois le 29/11, c'est le passage automatique a chaque
+     poussee. Les 27 sont un chantier, pas un detour avant une mise en ligne.
+     Trois d'entre eux ont ete lances une fois ce jour-la, pour savoir de quoi
+     on parle : essai-amorcage rend code 0 en touchant la production ;
+     essai-carte-doigt n'avait JAMAIS rien mesure ici — sans
+     node_modules/leaflet il sortait en code 0, corrige depuis en code 2 ;
+     interface-chasse-navigateur etait rouge a 49/68 sans que personne le voie,
+     et c'est en lisant ses rouges qu'on a trouve le mensonge du journal de la
+     chasse (le journal affirmait que les gens avaient ete prevenus alors que
+     rien n'etait parti). Celui-la a ete remis d'aplomb le meme jour et compte
+     desormais parmi les neuf.
 
      CE QUE CE CONTROLE EXIGE DONC, ET QUI SUFFIT A EMPECHER LE RETOUR :
-       1. aucun de ces 28 ne peut entrer dans un workflow — c'est exactement le
+       1. aucun de ces 27 ne peut entrer dans un workflow — c'est exactement le
           chemin par lequel le defaut est devenu automatique ce matin ;
        2. leur nombre ne peut pas augmenter ;
        3. les outils modernes, eux, doivent couper, sans exception.
-     Un compteur plutot qu'une liste de 28 noms : une liste de noms aurait
-     pourri a la premiere renommage, et l'important n'est pas lequel mais
-     combien, et qu'aucun ne soit branche. */
-  const DETTE_MESUREE = 28;
+     Un compteur plutot qu'une liste de noms : une liste aurait pourri au
+     premier renommage, et l'important n'est pas lequel mais combien, et
+     qu'aucun ne soit branche.
+
+     LE CRAN SE RESSERRE QUAND LA DETTE EST PAYEE. Ce chiffre est passe de 28 a
+     27 le jour meme ou interface-chasse-navigateur a ete converti. Sans ce
+     resserrage, on pourrait en reintroduire un en silence sous un plafond
+     devenu trop large : un garde-fou qui ne descend jamais finit par ne plus
+     rien garder. Qui en convertit un abaisse ce nombre, et le controle rougit
+     pour le lui rappeler. */
+  const DETTE_MESUREE = 27;
   const sansCoupure = [];
   const dette = [];
   let aNavigateur = 0;

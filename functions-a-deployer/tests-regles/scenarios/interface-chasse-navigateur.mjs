@@ -36,20 +36,32 @@
      setLang / traduirePage ............. index.html:5938 et data/textes.js:2094
    ========================================================================== */
 
+/* ══ LA FORME, REMISE D'APLOMB LE 29/11 ═══════════════════════════════════
+   Ce fichier portait trois defauts de la meme famille que ceux retires des
+   outils ce jour-la, et il echappait aux garde-fous parce qu'il vit dans
+   scenarios/ et n'est lance par aucun workflow :
+
+     1. « /opt/pw-browsers/chromium » et « node_modules/playwright/index.mjs »
+        ecrits en dur. Ces chemins n'existent que dans le conteneur de
+        developpement : sur un runner, l'essai ne demarre pas.
+     2. « playwright absent — essai saute » suivi de process.exit(0). Un
+        SUCCES annonce sans avoir execute un seul controle. C'est le defaut que
+        le depot a retire de cinq autres endroits.
+     3. Trois routes nommant chaque hote a couper. Il en manquait : la sonde du
+        29/11 a montre que ce modele laisse passer ce qu'on n'a pas pense a
+        nommer.
+
+   Corrige : le navigateur vient de outils/navigateur.mjs (un seul endroit le
+   choisit, et il ecarte le « headless shell » qui n'implemente pas l'API des
+   permissions), la racine vient de outils/racine.mjs, « je n'ai pas pu
+   mesurer » rend 2, et la coupure est universelle. */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { extname, join } from "node:path";
+import { RACINE } from "../../../outils/racine.mjs";
+import { ouvrirNavigateur } from "../../../outils/navigateur.mjs";
 
-const ICI = dirname(fileURLToPath(import.meta.url));
-const RACINE = resolve(ICI, "../../..");          /* /home/user/magofeed */
 const PORT = 8123;
-
-let chromium;
-try { ({ chromium } = await import(resolve(RACINE, "node_modules/playwright/index.mjs"))); }
-catch { try { ({ chromium } = await import("playwright")); } catch { console.log("playwright absent — essai saute"); process.exit(0); } }
-
-const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
 const TYPES = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".json":"application/json",
   ".png":"image/png", ".svg":"image/svg+xml", ".webmanifest":"application/manifest+json", ".ico":"image/x-icon" };
 
@@ -66,15 +78,26 @@ const srv = createServer(async (q, r) => {
 await new Promise((ok) => srv.listen(PORT, ok));
 
 let nav;
-try { nav = await chromium.launch({ executablePath: NAVIGATEUR }); }
-catch (e) { console.log("aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — essai saute"); srv.close(); process.exit(0); }
+try { nav = await ouvrirNavigateur({}); }
+catch (e) {
+  /* CODE 2, PAS CODE 0 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90)
+    + ") — cet essai n'a RIEN mesure");
+  srv.close();
+  process.exit(2);
+}
 
 /* Un telephone, pas un ecran de bureau : « visible sans faire defiler » n'a de
    sens que si la fenetre a la taille d'un telephone. */
 const page = await nav.newPage({ viewport: { width: 390, height: 844 } });
-await page.route("**://*.openfoodfacts.org/**", (r) => r.abort());
-await page.route("**://*.gstatic.com/**", (r) => r.abort());
-await page.route("**://*.googleapis.com/**", (r) => r.abort());
+/* On coupe tout sauf notre propre serveur. Nommer les hotes un par un laisse
+   passer ce qu'on n'a pas prevu : c'est ainsi que trois essais creaient un
+   compte anonyme dans la base de production a chaque passage. */
+let refusees = 0;
+await page.route("**/*", (r) => {
+  if (r.request().url().startsWith("http://localhost:" + PORT + "/")) return r.continue();
+  refusees++; return r.abort();
+});
 await page.goto("http://localhost:" + PORT + "/index.html", { waitUntil: "load" });
 await page.waitForTimeout(2500);
 
