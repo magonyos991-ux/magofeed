@@ -759,6 +759,47 @@ const diag = await pg.evaluate(async () => {
   out.push(["bouton test, trois appareils : le compte exact est dit",
     /pour 2 de tes 3 appareils/.test(toasts.join(" | ")), toasts.join(" | ").slice(0, 140)]);
 
+
+  /* ══ LA BRANCHE QUI PART VRAIMENT, ET QUE RIEN NE TENAIT ══════════════════
+     CE QUE J'AI TROUVE EN VERIFIANT LE CONSTAT 14 DE LA RELECTURE. Elle disait
+     que l'acte « bouton test, zero appareil annonce » ci-dessus eprouve une
+     branche INATTEIGNABLE : notifications-push.js, sendTestPush, fait
+     « if (!r.appareils) return { ok: false, reason: "no-token" } » et ne
+     renvoie donc JAMAIS un « ok: true » avec zero appareil. Verifie, c'est
+     exact.
+     Mais la branche reellement atteignable — « no-token » — disait « Active
+     d'abord les notifications », alors que l'interrupteur est deja sur ON, que
+     la permission est deja accordee, et que c'est pour cela que la personne
+     vient d'appuyer sur le bouton. C'est le mensonge du 28 novembre par la
+     meme porte : prescrire un geste deja fait, qui ne repare rien. Et AUCUN
+     garde-fou ne la touchait (grep « no-token » sur outils/ : rien).
+     Donc : la branche morte avait le bon texte et un controle, la branche
+     vivante avait le mauvais texte et aucun controle. Les deux sont ici. */
+  toasts.length = 0;
+  window.fbTestPush = async () => ({ ok: false, reason: "no-token", appareils: 0, parties: 0 });
+  window.settingsTestPush(); await attendre(150);
+  {
+    const t = toasts.join(" | ");
+    out.push(["bouton test, aucun appareil enregistre : le geste prescrit REPARE",
+      /éteins les notifications puis rallume-les/i.test(t), t.slice(0, 190)]);
+    out.push(["et il ne dit plus « active d'abord », qui est deja fait et ne repare rien",
+      !/Active d'abord les notifications/.test(t), t.slice(0, 190)]);
+  }
+
+  toasts.length = 0;
+  window.fbTestPush = async () => ({ ok: false, reason: "stale-token", appareils: 1, parties: 0 });
+  window.settingsTestPush(); await attendre(150);
+  {
+    const t = toasts.join(" | ");
+    out.push(["bouton test, jeton expire : le geste prescrit REPARE aussi",
+      /éteins les notifications puis rallume-les/i.test(t) && !/réactive les notifications/i.test(t),
+      t.slice(0, 190)]);
+  }
+
+  /* ET LE CAS « ok: true » AVEC ZERO APPAREIL RESTE EPROUVE, en sachant ce
+     qu'il vaut : c'est une branche defensive que le serveur d'aujourd'hui
+     n'atteint pas. On le dit, au lieu de laisser croire qu'elle couvre le cas
+     reel — qui est celui juste au-dessus. */
   toasts.length = 0;
   window.fbTestPush = async () => ({ ok: true, appareils: 0, parties: 0, echecs: [] });
   window.settingsTestPush(); await attendre(150);

@@ -30014,8 +30014,31 @@ function settingsTestPush(){
         +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir d'ici. "
         +"Ferme l'app et regarde.");
     }
-    else if(r&&r.reason==="no-token"){toast("Active d'abord les notifications");playSound("err");}
-    else if(r&&r.reason==="stale-token"){toast("Jeton expiré — réactive les notifications");playSound("err");}
+    /* LA BRANCHE QUI PART VRAIMENT, ET QUI DISAIT LA MEME CHOSE QUE LE
+       28 NOVEMBRE. « Active d'abord les notifications » — alors que
+       l'interrupteur est déjà sur ON, que la permission du téléphone est déjà
+       accordée, et que c'est précisément pour ça que la personne vient
+       d'appuyer sur « Tester la notification ». Le geste prescrit est celui
+       qu'elle a déjà fait, et il ne répare rien.
+       Et c'est LA branche atteignable : notifications-push.js, sendTestPush,
+       répond « no-token » dès que r.appareils vaut zéro. La branche « m===0 »
+       plus haut, elle, exige un « ok: true » avec zéro appareil, que le
+       serveur ne renvoie jamais — elle avait le bon texte et un garde-fou,
+       celle-ci avait le mauvais texte et aucun. Les deux sont maintenant
+       éprouvées par outils/essai-alerte-admin.mjs.
+       Le geste qui marche est le même qu'ailleurs dans l'app : ÉTEINDRE puis
+       RALLUMER, ce qui redemande un jeton et réécrit l'entrée de ce téléphone.
+       « réactive » avait le même défaut. */
+    else if(r&&r.reason==="no-token"){
+      toast("Le serveur ne voit aucun appareil enregistré pour ton compte. "
+        +"Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
+      playSound("err");
+    }
+    else if(r&&r.reason==="stale-token"){
+      toast("Le jeton de ce téléphone a expiré. Dans Réglages, éteins les notifications "
+        +"puis rallume-les sur ce téléphone, et refais ce test.");
+      playSound("err");
+    }
     else if(r&&r.reason==="refuse"){toast("Google a refusé : "+String((r.echecs&&r.echecs.join(" / "))||"sans code"));playSound("err");}
     else if(r&&r.reason==="not-deployed"){toast("Fonction de test pas encore déployée côté serveur");playSound("err");}
     else{toast("Échec du test — réessaie");playSound("err");}
