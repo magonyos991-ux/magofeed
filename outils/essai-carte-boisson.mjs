@@ -20,7 +20,50 @@
 
    Ce controle verrouille les deux. Il interroge exploreApplyChips
    directement : c'est elle qui decide, et le rendu Leaflet n'y change rien. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ IL CHOISISSAIT SON NAVIGATEUR, ET SA COUPURE NE NOMMAIT QUE TROIS MOTIFS ═
+   CE QUE CET OUTIL FAISAIT A CHAQUE PASSAGE. La page des controles 1 a 6 ne
+   coupait que tile.openstreetmap.org, basemaps.cartocdn.com et
+   images.openfoodfacts.org. Tout le reste sortait pour de vrai : index.html
+   importe le SDK Firebase depuis www.gstatic.com (cinq modules, lignes 1671 a
+   1675), l'app ouvre alors une session anonyme — POST
+   identitytoolkit.googleapis.com/v1/accounts:signUp (mesure du 29/11 au
+   compteur de requetes) —, donc CREE un compte dans la base de PRODUCTION du
+   proprietaire, ecrit presence/{uid} et ouvre des ecouteurs sur les vraies
+   donnees. Quagga partait aussi vers cdnjs (ligne 7807 d'index.html). Les
+   trente pages de la section 7, elles, nommaient huit motifs dont gstatic et
+   googleapis : ce trou-la etait deja ferme, mais tout hote absent de la liste
+   (ou renomme par Google) le rouvrait en silence.
+
+   DEPUIS : une route universelle par page refuse TOUT ce qui ne vient pas de
+   notre propre serveur, et COMPTE ce qu'elle refuse. On ferme par une route et
+   non par un proxy mort parce que rien ici ne depend du cache HTTP du
+   navigateur (on interroge exploreApplyChips, on lit le texte d'index.html, on
+   compte les couches d'un groupe de marqueurs) — et parce que les deux pages
+   portaient DEJA une route : leur cache HTTP etait donc deja desactive avant
+   conversion, la route n'enleve aucune mesure. Les quatre bibliotheques
+   epinglees (integrity=) gardent leur doublure, posee APRES la route
+   universelle pour garder la main : Playwright essaie le dernier gestionnaire
+   pose en premier (verifie sur la 1.63 installee ici, pas suppose).
+
+   Le service worker est bloque dans la premiere page comme il l'etait deja
+   dans les trente autres : page.route ne voit PAS les requetes qu'un service
+   worker emet, sw.js prend la page des son activation (clients.claim, sw.js
+   ligne 107) et a une branche cross-origin qui refait la requete en cors
+   (vignettes Open Food Facts, sw.js ligne 281). Sans ce blocage, la coupure
+   gardait un angle mort et le compteur de fuites aurait menti par omission.
+
+   Enfin « /opt/node22/… » et « /opt/pw-browsers/chromium » n'existent que dans
+   le conteneur de developpement : ces deux chemins empechaient de brancher ce
+   controle ailleurs. outils/navigateur.mjs cherche le vrai Chromium la ou il
+   est et ecarte le « headless shell ».
+
+   CE QUE LE PASSAGE DU 30/11 A COMPTE, APRES CONVERSION : 1278 requetes
+   externes refusees (les trente et une pages reunies : l'accueil et les trente
+   ouvertures) et ZERO sortie aboutie — ni www.gstatic.com, ni identitytoolkit,
+   ni firestore. Cet outil n'ecrit donc plus dans la base de production. Les
+   dix-huit controles restent verts, et les trente ouvertures rendent trente
+   nombres de couches justes sur trente. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -39,14 +82,43 @@ const srv=createServer(async(q,s)=>{
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
-const ctx=await nav.newContext({viewport:{width:390,height:844},
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
+/* serviceWorkers bloque : voir l'en-tete (page.route ne voit pas les requetes
+   d'un service worker, et sw.js prend la page a son activation). Les trente
+   pages de la section 7 le bloquaient deja. */
+const ctx=await nav.newContext({viewport:{width:390,height:844},serviceWorkers:"block",
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
-/* Vignettes OpenFoodFacts comprises : des <img> de l'accueil que l'evenement load attend, et qui peuvent trainer sans rien dire de ce qu'on mesure ici. */
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|images\.openfoodfacts\.org/,r=>r.abort());
+
+/* Notre serveur, plus les schemas que le reseau ne touche pas. */
+const estLocal=(u)=>u.startsWith(`http://127.0.0.1:${port}/`)||/^(data|blob|chrome-error):/.test(u);
+let refusees=0;
+const fuites=[];
+/* UNE SORTIE QUI ABOUTIT EST UNE FUITE, ET ELLE DOIT PESER (voir le bilan).
+   « estServie » nomme les URL externes qu'une doublure remplit sur place : la
+   requete n'est alors jamais partie de la machine, elle ne compte pas. */
+function compter(page,estServie){
+  page.on("requestfinished",(q)=>{const u=q.url();
+    if(!estLocal(u)&&!(estServie&&estServie(u)))fuites.push(u.slice(0,90));});
+}
+compter(pg);
+/* LA COUPURE UNIVERSELLE, avant le premier goto. Elle remplace les trois
+   motifs d'avant (tuiles, cartocdn, vignettes Open Food Facts) : ceux-la
+   tombent toujours — c'est encore eux qui feraient trainer l'evenement load
+   sans rien dire de ce qu'on mesure — et avec eux le SDK Firebase, qui
+   ouvrait un compte anonyme en production a chaque passage. */
+await pg.route("**/*",(r)=>{
+  if(estLocal(r.request().url()))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
@@ -203,7 +275,11 @@ async function servirLibs(page){
   await page.route(/cdnjs\.cloudflare\.com|unpkg\.com/,async(r)=>{
     const u=r.request().url();
     const pin=PINS.find(p=>p.url===u);
-    if(!pin)return r.abort();
+    /* Quagga (cdnjs, sans integrity= dans la balise, donc hors PINS) tombe
+       ici : c'est une requete externe fermee comme les autres, elle doit
+       entrer dans le meme compteur, sinon le total affiche au bilan
+       sous-compte d'une requete par page. */
+    if(!pin){refusees++;return r.abort();}
     const nom=join(CACHE_LIBS,u.split("/").pop());
     let corps=null;
     try{const b=await readFile(nom);if(sha512(b)===pin.sri){corps=b;libsServies[u]="copie locale verifiee";}}catch{}
@@ -227,8 +303,18 @@ async function ouvrirDansUnePageNeuve(){
     geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
   const p=await c.newPage(); const errs=[];
   p.on("pageerror",e=>errs.push(String(e.message).slice(0,120)));
+  compter(p,(u)=>PINS.some((x)=>x.url===u));
+  /* LA COUPURE UNIVERSELLE, posee AVANT la doublure des bibliotheques pour
+     que celle-ci garde la main sur ses quatre URL : Playwright essaie le
+     dernier gestionnaire pose en premier. Elle remplace les huit motifs
+     d'avant (tuiles, cartocdn, Open Food Facts, gstatic, googleapis,
+     overpass, nominatim) : un hote absent de cette liste, ou renomme,
+     rouvrait le trou sans que personne le voie. */
+  await p.route("**/*",(r)=>{
+    if(estLocal(r.request().url()))return r.continue();
+    refusees++; return r.abort();
+  });
   await servirLibs(p);
-  await p.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|images\.openfoodfacts\.org|gstatic\.com|googleapis\.com|overpass-api\.de|nominatim/,r=>r.abort());
   await p.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(k=>localStorage.setItem(k,"1"));}catch(e){}});
   await p.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:"domcontentloaded",timeout:60000});
   await p.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&typeof window.pick==="function",{timeout:40000});
@@ -282,6 +368,10 @@ const effondrees=ouvertures.filter(o=>o.couches<100||!o.memeClasse);
 const balisesMax=Math.max(...ouvertures.map(o=>o.balises));
 const exactes=ouvertures.filter(o=>o.attendu!=null&&o.couches===o.attendu).length;
 const premiere=ouvertures[0];
+/* Combien de controles etaient deja juges AVANT la section 7 : sert plus bas a
+   trancher entre « je n'ai pas pu mesurer » et « l'application a un defaut »
+   le jour ou le greffon n'arrive pas. */
+const AVANT_SECTION7=etapes.length;
 verifier("le greffon markercluster est bien servi (sinon la scene ne prouve rien)",
   greffonLa, Object.entries(libsServies).map(([u,v])=>u.split("/").pop()+" : "+v).join(" ; "));
 verifier("exploreLayer est bien un L.MarkerClusterGroup en vigueur",
@@ -301,6 +391,55 @@ for(const [nom,ok,det] of etapes){
 }
 console.log("\n  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,4).forEach(e=>console.log("    "+e));
-console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+
+/* ══ TROIS COMPTEURS QUI DOIVENT DECIDER, PAS SEULEMENT S'IMPRIMER ═════════
+   1. « exactes » — les ouvertures dont le nombre de couches egale le lot
+      confie a la peinture — etait CALCULE puis IMPRIME en detail du controle
+      des trente ouvertures, et n'entrait dans AUCUNE decision : seule la
+      PREMIERE ouverture etait jugee. Vingt-neuf mesures sur trente allaient a
+      l'ecran sans verdict. C'est le defaut qu'on vient de retirer d'
+      essai-service-worker, ou les sorties abouties s'affichaient au bilan et
+      l'essai sortait vert quand meme.
+   2. « fuites » — les requetes vers l'exterieur qui ont ABOUTI. Une seule vers
+      www.gstatic.com veut dire que la page a recharge le SDK Firebase, donc
+      qu'un compte anonyme a ete cree dans la base de PRODUCTION.
+   3. « refusees » — ce que la coupure a refuse. Zero refus ne voudrait pas dire
+      que la page est sage : index.html importe cinq modules Firebase depuis
+      www.gstatic.com (lignes 1671 a 1675) et quagga depuis cdnjs (ligne 7807),
+      donc la coupure DOIT avoir refuse quelque chose. Zero signifie que la
+      route n'est pas posee la ou elle croit l'etre — le cas du goto sur
+      « localhost » teste par un startsWith sur « 127.0.0.1 ». */
+const couchesFausses=N_OUVERTURES-exactes;
+const coupureMuette=refusees===0;
+console.log("  requetes externes refusees par la coupure : "+refusees
+  +" · sorties qui ont ABOUTI : "+fuites.length
+  +(fuites.length?" -> "+fuites.slice(0,4).join(" "):""));
+if(fuites.length){
+  console.log("  FUITE : "+fuites.length+" requete(s) vers l'exterieur ont abouti — l'isolement de cet essai n'est plus tenu");
+  fuites.slice(0,8).forEach(u=>console.log("    "+u));
+}
+if(coupureMuette)console.log("  COUPURE MUETTE : zero requete refusee, alors que la page importe le SDK Firebase — la coupure n'a pas ete posee la ou elle croit l'etre");
+if(couchesFausses)console.log("  COUCHES : "+couchesFausses+" ouverture(s) sur "+N_OUVERTURES+" ou le nombre de couches ne vaut pas le lot confie a la peinture");
+
+/* « JE N'AI PAS PU MESURER » : le greffon markercluster n'a pas pu etre servi
+   parce que le CDN interroge cote Node n'a pas repondu (ou a rendu une autre
+   empreinte) et qu'aucune copie locale verifiee n'existait. Sans greffon, la
+   scene de la section 7 ne prouve rien — l'ecrire ECHEC serait affirmer un
+   defaut de l'application qu'on n'a pas vu : code 2.
+   Mais 1 L'EMPORTE SUR 2 : un controle rouge d'avant la section 7, une erreur
+   JS de l'accueil, une fuite ou une coupure muette sont des informations sur
+   l'application et passent devant. */
+const cdnMuet=Object.values(libsServies).some(v=>/^CDN injoignable|EMPREINTE DIFFERENTE/.test(v));
+const rienMesureEnSection7=cdnMuet&&!greffonLa;
+const erreursAccueil=erreurs.filter(e=>!/^ERREUR JS \(ouverture\)/.test(e)).length;
+const koAvantSection7=etapes.slice(0,AVANT_SECTION7).filter(([,ok])=>!ok).length;
+const tout=ko===0&&erreurs.length===0&&fuites.length===0&&couchesFausses===0&&!coupureMuette;
+console.log("\n  "+(tout?"TOUT EST VERT"
+  :(ko?ko+" CONTROLE(S) EN ECHEC":"")
+   +(couchesFausses?(ko?" · ":"")+couchesFausses+" OUVERTURE(S) AU MAUVAIS NOMBRE DE COUCHES":"")
+   +(fuites.length?((ko||couchesFausses)?" · ":"")+fuites.length+" FUITE(S) VERS L'EXTERIEUR":"")
+   +(coupureMuette?((ko||couchesFausses||fuites.length)?" · ":"")+"COUPURE MUETTE":"")
+   +(rienMesureEnSection7?((ko||couchesFausses||fuites.length||coupureMuette)?" · ":"")+"GREFFON NON SERVI : SECTION 7 NON MESUREE":"")));
 await nav.close(); srv.close();
-process.exit(ko===0&&erreurs.length===0?0:1);
+const dur=koAvantSection7>0||erreursAccueil>0||fuites.length>0||coupureMuette;
+process.exit(tout?0:(dur?1:(rienMesureEnSection7?2:1)));

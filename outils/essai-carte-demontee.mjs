@@ -31,9 +31,9 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { RACINE } from "./racine.mjs";
+import { ouvrirNavigateur } from "./navigateur.mjs";
 
 const R = RACINE;
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const srv = createServer(async (q, s) => {
   let u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") u = "/index.html";
@@ -43,12 +43,56 @@ const srv = createServer(async (q, s) => {
 await new Promise((r) => srv.listen(0, r));
 const port = srv.address().port;
 
-const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+/* Le chemin « /opt/pw-browsers/chromium » ecrit en dur n'existe que dans ce
+   conteneur de developpement : sur un runner, cet essai mourait avant sa
+   premiere ligne utile. outils/navigateur.mjs cherche le binaire et dit a voix
+   haute quand il ne trouve que le « headless shell ». Un navigateur absent sort
+   en 2 et non en 1 : aucun controle n'a echoue, rien n'a ete mesure. */
+let nav;
+try { nav = await ouvrirNavigateur({}); }
+catch (e) {
+  console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE",
   geolocation: { latitude: 50.8793, longitude: 4.3511 }, permissions: ["geolocation"] });
 const pg = await ctx.newPage();
 const errs = [];
 pg.on("pageerror", (e) => errs.push(String(e && e.message).slice(0, 200)));
+
+/* ══ L'EXTERIEUR EST FERME, PLUS SEULEMENT LES TUILES ══════════════════════
+   CE QUE CET ESSAI FAISAIT AVANT. Il ne coupait que tile.openstreetmap.org et
+   basemaps.cartocdn.com. Tout le reste sortait. Mesure du 29/11 au compteur de
+   requetes : une page de Magofeed servie sans coupure charge le SDK Firebase
+   depuis www.gstatic.com, appelle POST identitytoolkit.googleapis.com
+   /v1/accounts:signUp — donc CREE un compte anonyme dans la base de PRODUCTION
+   du proprietaire — puis ecrit presence/{uid} et ouvre des ecouteurs sur les
+   vraies donnees. A chaque passage de cet essai.
+   CE QUE LA FERMETURE CHANGE. Seul notre propre serveur repond ; tout le reste
+   est abandonne et COMPTE. Plus de compte cree, plus d'ecriture dans la vraie
+   base, et ce que mesure cet essai — les rappels differes de Leaflet — ne
+   depend plus de la latence du reseau.
+   POURQUOI UNE ROUTE ET PAS UN PROXY MORT. Des qu'une seule route existe,
+   Playwright coupe le cache HTTP de toute la session. Cet essai avait deja deux
+   routes AVANT conversion (les tuiles, et cdnjs) : le cache etait donc deja
+   coupe, et rien ici ne se mesure a travers lui — ni en-tete max-age, ni
+   cache.addAll, ni rechargement servi depuis le cache. La route ne peut donc
+   pas rendre vert un controle qui dependrait du cache.
+   ORDRE DES ROUTES, LU DANS PLAYWRIGHT 1.63 : page.route fait « _routes.unshift »
+   et _onRoute parcourt la liste depuis le debut — la DERNIERE route posee est
+   donc essayee la PREMIERE. Celle-ci est posee AVANT les deux autres pour leur
+   laisser la main : les tuiles gardent leur abandon, et cdnjs garde la route qui
+   verifie les empreintes epinglees (c'est elle, et pas la coupure, qui sert les
+   vrais octets de Leaflet).
+   L'HOTE ET LE PORT COMPTENT : le goto plus bas vise 127.0.0.1, pas localhost,
+   et le port est celui que le noyau a attribue a srv.listen(0). startsWith sur
+   l'un ne reconnait pas l'autre — un modele recopie sans regarder refuserait
+   notre propre page. */
+let refusees = 0;
+await pg.route("**/*", (r) => {
+  if (r.request().url().startsWith(`http://127.0.0.1:${port}/`)) return r.continue();
+  refusees++; return r.abort();
+});
 await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com/, (r) => r.abort());
 /* LE CDN EST INTERMITTENT DEPUIS CE CONTENEUR : mesure, 4 chargements sur 6.
    Un controle qui ne tombe en panne qu'une fois sur trois ne prouve rien.
@@ -108,6 +152,14 @@ await pg.waitForFunction(() => typeof window.carteEncoreLa === "function" && win
 
 const etapes = [];
 const ok = (n, c, d) => etapes.push([n, !!c, d || ""]);
+/* LES SCENES NON JOUEES DOIVENT DECIDER. Trois branches de cet essai sautent
+   des controles quand l'application ne presente pas le cas (« pasDeLeaflet »,
+   aucune carte construite, « ensurePickerMap introuvable »). Chacune inscrit
+   bien un controle en echec, mais l'une d'elles laisse AUSSI un controle vert
+   derriere elle sans avoir rien mesure (« ferme pendant le delai » compare une
+   liste d'erreurs restee vide parce que la scene n'a pas eu lieu). On nomme donc
+   les scenes sautees, et une liste non vide interdit le vert. */
+const nonJouees = [];
 
 /* Leaflet est charge PARESSEUSEMENT par l'application : tant qu'aucune carte
    n'est demandee, window.L n'existe pas. On le demande explicitement. */
@@ -155,6 +207,7 @@ ok("null n'est pas une carte", g.rien === false, "carteEncoreLa(null)=" + g.rien
 ok("un objet nu n'est pas une carte", g.vide === false, "pas de _mapPane");
 if (g.pasDeLeaflet) {
   ok("Leaflet charge", false, "non servi : " + JSON.stringify(servi));
+  nonJouees.push("le garde-fou sur une vraie carte Leaflet (5 controles sautes) : Leaflet non charge");
 } else {
   ok("une carte vivante est reconnue", g.vivante === true, "vivante=" + g.vivante);
   ok("un conteneur sorti de la page : non", g.detachee === false, "detachee=" + g.detachee);
@@ -207,6 +260,7 @@ const course = await pg.evaluate(async () => {
            mortePourDeBon: window.carteEncoreLa(m) === false };
 });
 const nouvelles = errs.slice(avant);
+if (course.construite !== true) nonJouees.push("la course des rappels differes : renderMap n'a pose aucune carte, les quatre controles suivants n'eprouvent rien");
 ok("une carte a bien ete construite, et affichee", course.construite === true && course.memorisee !== "0x0",
   "boite " + course.taille + ", taille memorisee " + course.memorisee);
 ok("les rappels differes ont bien ete armes", course.regroupe === true,
@@ -230,6 +284,7 @@ const sel = await pg.evaluate(async () => {
   await new Promise((r) => setTimeout(r, 500));
   return { rappele };
 });
+if (sel.absent) nonJouees.push("le selecteur de magasin : ensurePickerMap introuvable, « ferme pendant le delai » serait vert sans avoir rien mesure");
 ok("le selecteur de magasin existe", !sel.absent, sel.absent ? "ensurePickerMap introuvable" : "ensurePickerMap");
 ok("ferme pendant le delai : le selecteur ne leve rien",
   errs.slice(avant2).length === 0, errs.slice(avant2)[0] || "aucune erreur");
@@ -286,6 +341,24 @@ let ko = 0;
 for (const [n, o, d] of etapes) { if (!o) ko++; console.log("   " + (o ? "ok  " : "ECHEC") + "  " + n.padEnd(52) + " " + d); }
 console.log("\n  erreurs JavaScript non rattrapees : " + errs.length);
 errs.slice(0, 3).forEach((e) => console.log("    " + e));
-console.log("\n  " + (ko === 0 && errs.length === 0 ? "TOUT EST VERT" : ko + " CONTROLE(S) EN ECHEC"));
+/* LE COMPTEUR DOIT PESER SUR LE CODE DE SORTIE, PAS SEULEMENT S'IMPRIMER. Au
+   lot 1, essai-service-worker affichait au bilan les requetes externes qui
+   ABOUTISSAIENT et sortait vert quand meme. Zero requete refusee ne dit pas
+   « rien ne cherchait a sortir » : cela dit que la coupure n'a rien eu a
+   couper, donc qu'elle n'a rien prouve, donc qu'on ne peut pas affirmer que ce
+   passage n'a pas touche la base de production. */
+console.log("  requetes vers l'exterieur refusees par la coupure : " + refusees
+  + (refusees === 0 ? "  — RIEN A COUPER : la coupure n'a rien prouve" : ""));
+for (const s of nonJouees) console.log("  SCENE NON JOUEE : " + s);
+/* 1 L'EMPORTE SUR 2 : un controle rouge est un defaut mesure ; une scene
+   sautee ou une coupure muette est une mesure absente, et une mesure absente
+   ne doit pas se faire passer pour un succes. */
+const code = (ko !== 0 || errs.length !== 0) ? 1
+  : (nonJouees.length !== 0 || refusees === 0) ? 2 : 0;
+console.log("\n  " + (code === 0 ? "TOUT EST VERT"
+  : code === 2 ? "RIEN DE ROUGE, MAIS "
+      + (nonJouees.length ? nonJouees.length + " SCENE(S) NON JOUEE(S)" : "COUPURE MUETTE")
+      + " : CE PASSAGE N'A PAS MESURE"
+  : ko + " CONTROLE(S) EN ECHEC"));
 await nav.close(); srv.close();
-process.exit(ko === 0 && errs.length === 0 ? 0 : 1);
+process.exit(code);

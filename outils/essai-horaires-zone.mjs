@@ -13,7 +13,44 @@
         sur l'appareil ;
      4. « N ouvert(s) · M horaire(s) inconnu(s) » compte les deux sur la
         meme zone, et le nombre d'inconnus baisse. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+
+/* ══ CE QUI A CHANGE LE 30/11, ET CE QUI N'AVAIT PAS BESOIN DE CHANGER ═════
+   LE NAVIGATEUR. Il etait lance par deux chemins ecrits en dur
+   (/opt/node22/lib/node_modules/playwright et /opt/pw-browsers/chromium) qui
+   n'existent que dans ce conteneur : ailleurs, l'import echouait avant la
+   premiere ligne utile, et c'est une des raisons pour lesquelles cet essai ne
+   tourne dans aucun workflow. Il sort maintenant de navigateur.mjs, qui
+   cherche le vrai Chromium la ou il peut etre.
+
+   L'EXTERIEUR. Mesure du 29/11 au compteur de requetes : une page de Magofeed
+   servie SANS coupure charge le SDK Firebase depuis www.gstatic.com, appelle
+   POST identitytoolkit.googleapis.com/v1/accounts:signUp — donc CREE un compte
+   anonyme dans la base de PRODUCTION — puis ecrit presence/{uid}.
+   CET essai-ci ne le faisait pas : depuis sa premiere version il abandonnait
+   deja gstatic.com et googleapis.com, donc aucun compte n'est ne de ses
+   passages. Mais il nommait huit motifs d'hotes dans quatre routes, et ce
+   qu'il ne nommait pas sortait pour de vrai. La coupure posee plus bas inverse
+   la regle — seul notre serveur local passe — et elle COMPTE ce qu'elle
+   refuse, ce qui donne le chiffre exact de ce qu'on ignorait :
+       46 requetes externes sur un passage, vers six hotes.
+       33 vers cinq hotes que l'ancienne route nommait deja (tile.openstreetmap
+          .org 17, images.openfoodfacts.org 9, www.gstatic.com 5,
+          cdnjs.cloudflare.com 1, fonts.googleapis.com 1).
+       13 vers world.openfoodfacts.org, que son motif NE couvrait PAS :
+          « images.openfoodfacts.org » ne correspond pas a « world. ». Treize
+          vraies requetes quittaient la machine a chaque lancement.
+   D'autres hotes d'index.html echappaient aussi a l'ancienne route
+   (nominatim.openstreetmap.org, routing.openstreetmap.de, logo.clearbit.com,
+   les fonctions cloud) : cette scene ne les appelle pas, donc rien n'a ete
+   mesure vers eux — ils etaient seulement sans coupure. La route etroite a
+   disparu : son motif est entierement inclus dans la coupure, et ses 33
+   requetes entrent desormais dans le compte du bilan au lieu d'etre muettes.
+   Passage de verification du 30/11, apres conversion : 11 controles verts,
+   0 erreur JS, 46 requetes refusees, 0 requete aboutie dehors, code 0.
+   Le fichier belge n'est pas concerne : hors coquille native,
+   _cheminsHoraires() ne rend que le chemin RELATIF, donc horaires-osm-be.json
+   arrive de notre serveur local et non de github.io. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
@@ -29,12 +66,29 @@ const CDN=[
 ];
 const cache={};
 for(const [chemin,url] of CDN){
-  const r=await fetch(url);
-  if(!r.ok){console.error("  ECHEC : impossible de telecharger "+url+" ("+r.status+")");process.exit(1);}
+  /* CODE 2, PAS 1. Ce telechargement se fait cote Node, avant le navigateur :
+     la coupure ne le concerne pas, et un CDN injoignable ne dit rien de
+     l'application. Il dit « je n'ai pas pu mesurer ». Le fetch nu sortait
+     aussi en code 1 par rejet non attrape : il est attrape. */
+  let r;
+  try{r=await fetch(url);}
+  catch(e){console.error("ARRET : "+url+" injoignable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");process.exit(2);}
+  if(!r.ok){console.error("ARRET : impossible de telecharger "+url+" ("+r.status+") — cet essai n'a RIEN mesure");process.exit(2);}
   cache[chemin]=await r.text();
 }
 const TSV=readFileSync(join(R,"outils/donnees-essai/overpass-paris-horaires.tsv"),"utf8");
 const LIGNES=TSV.split("\n").filter(l=>l.split("\t").length>=5).map(l=>{const c=l.split("\t");return {tp:c[0],id:c[1],la:+c[2],lo:+c[3]};});
+/* ══ UN JEU DE DONNEES VIDE RENDRAIT TROIS CONTROLES VERTS SANS RIEN MESURER
+   Si LIGNES est vide, total vaut 0 : « avecHeures>=Math.floor(total*0.95) »
+   devient 0>=0, et les deux controles suivants comparent 0 a 0. Trois verts
+   sur zero magasin. Ce fichier porte 60 lignes utilisables au 30/11 ; sous
+   deux lignes la scene n'existe meme pas (il faut l'homonyme lointain, qui
+   est LIGNES[0], et au moins un proche). Code 2, pas code 0. */
+if(LIGNES.length<2){
+  console.error("ARRET : outils/donnees-essai/overpass-paris-horaires.tsv ne donne que "
+    +LIGNES.length+" ligne(s) utilisable(s), il en faut au moins 2 — cet essai n'a RIEN mesure");
+  process.exit(2);
+}
 
 const srv=createServer(async(q,s)=>{
   let u=decodeURIComponent(q.url.split("?")[0]); if(u==="/")u="/index.html";
@@ -45,12 +99,47 @@ const srv=createServer(async(q,s)=>{
 });
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const ctx=await nav.newContext({viewport:{width:390,height:844},serviceWorkers:"block",
   geolocation:{latitude:48.83,longitude:2.33},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
+
+/* ══ LA COUPURE, POSEE AVANT LES DOUBLURES ET AVANT LE PREMIER GOTO ═══════
+   L'HOTE EXACT COMPTE : le goto plus bas vise 127.0.0.1, pas localhost, et
+   startsWith ne les confond pas. Une coupure ecrite sur « localhost »
+   refuserait notre propre page et cet essai ne mesurerait plus rien.
+   L'ORDRE COMPTE AUSSI, et il a ete mesure le 30/11 : entre deux routes qui
+   correspondent toutes les deux a une requete, Playwright donne la main a la
+   DERNIERE enregistree. La coupure est donc posee en PREMIER, pour que les
+   trois doublures qui suivent gardent leurs URL. Posee apres elles, elle les
+   tuerait en silence : l'essai resterait vert en ayant perdu la scene du
+   serveur sature, qui est precisement ce qu'il mesure.
+   Firebase tombe ici avec le reste, et pas seulement pour la base de
+   production : s'il arrivait, son module reinstallerait sa vraie ecriture
+   par-dessus la capture de fbSaveHoursBatch faite plus bas. */
+const estLocal=(u)=>u.startsWith(`http://127.0.0.1:${port}/`)||/^(data|blob|chrome-error):/.test(u);
+/* Les deux doublures Overpass sont fabriquees par Playwright : elles ne
+   quittent pas la machine, donc elles ne comptent pas comme fuite. */
+const estDoublure=(u)=>/overpass-api\.de|maps\.mail\.ru/.test(u);
+let refusees=0;const hotes={};const fuites=[];
+/* Une requete qui ABOUTIT dehors veut dire que la coupure a laisse passer
+   quelque chose : le bilan ne peut plus etre vert (voir le bas du fichier). */
+pg.on("requestfinished",q=>{const u=q.url();if(!estLocal(u)&&!estDoublure(u))fuites.push(u.slice(0,100));});
+await pg.route("**/*",(r)=>{
+  const u=r.request().url();
+  if(estLocal(u))return r.continue();
+  refusees++;
+  try{const h=new URL(u).host;hotes[h]=(hotes[h]||0)+1;}catch(e){}
+  return r.abort();
+});
 /* Le serveur principal SATURE : sa vraie reponse, en 200 avec un texte. */
 let principal=0,miroir=0;
 await pg.route(/overpass-api\.de/,r=>{principal++;r.fulfill({status:200,contentType:"text/plain",
@@ -58,9 +147,6 @@ await pg.route(/overpass-api\.de/,r=>{principal++;r.fulfill({status:200,contentT
 await pg.route(/maps\.mail\.ru/,r=>{miroir++;r.fulfill({status:200,contentType:"text/csv",body:TSV,
   headers:{"access-control-allow-origin":"*"}});});
 await pg.route(/overpass\.kumi\.systems/,r=>r.abort());
-/* Firebase coupe : le module reinstallerait sa vraie ecriture vers la base
-   par-dessus la capture du controle s'il arrivait apres elle. */
-await pg.route(/tile\.openstreetmap\.org|images\.openfoodfacts\.org|cdnjs\.cloudflare\.com|gstatic\.com|googleapis\.com/,r=>r.abort());
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");localStorage.removeItem("magoHorairesZone");}catch(e){}
   // samedi 10 h : la plupart des commerces dont on connait l'horaire sont ouverts
   window.__forceNow=new Date(2026,10,28,10,0).getTime();});
@@ -163,6 +249,31 @@ for(const [nom,ok,det] of etapes){
 }
 console.log("\n  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,4).forEach(e=>console.log("    "+e));
-console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+console.log("  requetes refusees par la coupure : "+refusees
+  +(refusees?" ("+Object.keys(hotes).sort().map(h=>h+" x"+hotes[h]).join(", ")+")":""));
+
+/* ══ CE QUI EST COMPTE DOIT DECIDER ═══════════════════════════════════════
+   Quatre fois en deux jours ce depot a retire un compteur calcule, imprime, et
+   qui n'entrait dans aucune decision ; le dernier etait les requetes externes
+   abouties de essai-service-worker, ecrites au bilan d'un essai qui sortait
+   vert quand meme. Les deux compteurs de la coupure pesent donc ici :
+     - une requete qui ABOUTIT dehors contamine la mesure -> code 1 ;
+     - zero requete refusee veut dire que la coupure n'a rien vu passer, donc
+       que la page n'a pas charge ou que la route n'est plus posee -> code 2,
+       « je n'ai pas pu mesurer », et surtout pas un bilan vert.
+   Quand les deux s'appliquent, 1 l'emporte sur 2 : un controle rouge est un
+   echec, pas un doute. */
+if(fuites.length){
+  console.log("  FUITE : "+fuites.length+" requete(s) vers l'exterieur ont abouti — l'isolement n'est plus tenu");
+  fuites.slice(0,6).forEach(u=>console.log("    "+u));
+}
+const muette=refusees===0;
+if(muette)console.log("  COUPURE MUETTE : aucune requete externe refusee — la page n'a pas charge, ou la coupure n'est plus posee");
+const soucis=[];
+if(ko)soucis.push(ko+" CONTROLE(S) EN ECHEC");
+if(erreurs.length)soucis.push(erreurs.length+" ERREUR(S) JAVASCRIPT");
+if(fuites.length)soucis.push(fuites.length+" FUITE(S) VERS L'EXTERIEUR");
+if(muette)soucis.push("RIEN MESURE");
+console.log("\n  "+(soucis.length?soucis.join(" · "):"TOUT EST VERT"));
 await nav.close(); srv.close();
-process.exit(ko===0&&erreurs.length===0?0:1);
+process.exit((ko||erreurs.length||fuites.length)?1:(muette?2:0));

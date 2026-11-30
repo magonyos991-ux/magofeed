@@ -425,14 +425,14 @@ if (liste) {
     + " outil(s) .mjs lu(s) pour la regle du reseau"
     + (candidats.length < 10 ? " — trop peu, ce controle ne mesure pas ce qu'il croit" : ""));
   /* ══ DEUX POPULATIONS, ET CE N'EST PAS LA MEME GRAVITE ════════════════════
-     MESURE DU 30/11, FIN DE JOURNEE. 36 outils de ce depot servent
+     MESURE DU 30/11, APRES DEUX LOTS. 36 outils de ce depot servent
      l'application depuis leur propre serveur et ouvrent un navigateur.
-     DIX-HUIT passent par navigateur.mjs et ferment l'exterieur (verifie
-     ci-dessous, et chacun le verifie aussi a l'execution). Les 18 autres
+     VINGT-SIX passent par navigateur.mjs et ferment l'exterieur (verifie
+     ci-dessous, et chacun le verifie aussi a l'execution). Les 10 autres
      lancent chromium eux-memes, avec « /opt/pw-browsers/chromium » ecrit en
      dur.
 
-     CE QUE LES 18 RESTANTS COUPENT — compte a la main, parce que « ils ne
+     CE QUE LES 10 RESTANTS COUPENT — compte a la main, parce que « ils ne
      coupent rien ou presque » a ete ecrit ici le 29 et etait FAUX pour sept
      d'entre eux :
         7  coupent deja Firebase : essai-annonce-affichage, -marque et -outil,
@@ -441,25 +441,43 @@ if (liste) {
            127.0.0.1 et gstatic ; essai-hors-ligne-probables en refusant
            gstatic, googleapis, firebase et openfoodfacts. Ceux-la ne touchent
            PAS la production ;
-       11  ne bloquent que les tuiles de carte, les images ou OpenFoodFacts, et
-           atteignent donc Firebase : un compte anonyme par passage. Ce sont
-           essai-amorcage, -carte-boisson, -carte-demontee, -carte-doigt,
-           -carte-fiche, -carte-fond, -carte-regroupement, -chargement,
-           -horaires-zone, -recherche-enseigne et -revendication.
+        3  l'atteignent encore, et ce sont exactement les trois gardes de cote
+           volontairement : essai-amorcage relance une scene dans un processus
+           enfant via l'emulateur ; essai-carte-doigt a besoin de Leaflet
+           depuis node_modules, absent de ce conteneur, donc sa conversion
+           serait invérifiable ici ; essai-carte-fond telecharge Leaflet depuis
+           cdnjs cote Node, hors de toute coupure du navigateur.
 
-     NEUF ONT ETE CONVERTIS LE 30/11, et les neuf sont restes verts : la
-     coupure ne coute aucune mesure. Deux d'entre eux ont rendu plus que leur
-     conversion. essai-horaires portait la forme DISCRETE du faux-vert, deux
-     fois : une branche qui sautait deux controles en silence, et trois
-     controles qui rendent vrai sans rien mesurer quand le jeu de donnees ne
-     contient aucune valeur 24/7 — le bilan disait « TOUT EST VERT » en ayant
-     joue jusqu'a cinq controles de moins. Et essai-service-worker a REFUSE la
-     route universelle pour son premier contexte, avec raison : des qu'un seul
-     gestionnaire de route existe, Playwright desactive le cache HTTP de toute
-     la session, et ce cache EST le defaut que cet essai rejoue. Il ferme donc
-     l'exterieur par un proxy mort, et compte les sorties qui ABOUTISSENT ;
-     ce compteur etait imprime sans etre verifie, donc une fuite revenue
-     serait passee au vert — il decide maintenant du code de sortie.
+     DIX-SEPT ONT ETE CONVERTIS LE 30/11 — un a la main pour eprouver la
+     recette, puis deux lots de huit — et seize sont verts ; le dix-septieme,
+     essai-carte-fiche, rend 38 controles verts et un code 2 parce qu'une scene
+     n'a pas ete jouee, ce qui est la doctrine qui fonctionne et non un echec.
+     La coupure ne coute donc aucune mesure.
+
+     ET LA CONVERSION A DETERRE 34 FAUX-VERTS, sous les quatre formes connues.
+     Trois exemples qui disent la variete du defaut : dans essai-carte-boisson,
+     un compteur « couches exactes » etait calcule sur 30 ouvertures, imprime,
+     et seule la PREMIERE etait jugee — 29 mesures sur 30 partaient a l'ecran
+     sans verdict. Dans essai-horaires, trois controles rendent vrai sans rien
+     mesurer quand le jeu de donnees ne contient aucune valeur 24/7. Et
+     essai-service-worker a REFUSE la route universelle pour son premier
+     contexte, avec raison : des qu'un seul gestionnaire de route existe,
+     Playwright desactive le cache HTTP de toute la session, et ce cache EST le
+     defaut que cet essai rejoue ; il ferme donc l'exterieur par un proxy mort.
+
+     UN ANGLE MORT MESURE, ET PAS REFERME PARTOUT. Un compteur de fuites
+     branche sur la PAGE ne voit pas tout : sonde du 30/11, meme scene, 42
+     requetes vues par le CONTEXTE contre 36 par la page — six echappent
+     (sw.js, la racine, manifest.json et trois icones), parce qu'elles viennent
+     du service worker, qui controle bien la page (1 enregistrement,
+     controleur : oui). Dans cette scene les six sont LOCALES, donc aucune
+     fuite reelle ; mais un compteur branche sur pg ne verrait pas une requete
+     EXTERNE de cette classe. Huit des outils convertis sont dans ce cas : ils
+     ne bloquent pas le service worker et n'emploient pas de proxy mort. Le
+     dommage principal — la creation de compte — est ferme chez tous, puisque
+     le SDK ne peut plus se charger ; c'est la PREUVE d'isolement qui est
+     incomplete chez ces huit, pas l'isolement du compte. A reprendre en
+     branchant leur compteur sur le contexte.
      Le motif de ce controle ne reconnait que la forme litterale
      « route("**''/*" ». Il ne voit donc pas les formes a expression reguliere
      ni a fonction, et c'est sans consequence : la regle de coupure ne
@@ -482,7 +500,7 @@ if (liste) {
      desormais parmi les neuf.
 
      CE QUE CE CONTROLE EXIGE DONC, ET QUI SUFFIT A EMPECHER LE RETOUR :
-       1. aucun de ces 18 ne peut entrer dans un workflow — c'est exactement le
+       1. aucun de ces 10 ne peut entrer dans un workflow — c'est exactement le
           chemin par lequel le defaut est devenu automatique ce matin ;
        2. leur nombre ne peut pas augmenter ;
        3. les outils modernes, eux, doivent couper, sans exception.
@@ -491,13 +509,13 @@ if (liste) {
      qu'aucun ne soit branche.
 
      LE CRAN SE RESSERRE QUAND LA DETTE EST PAYEE. Ce chiffre est passe de 28 a
-     27 quand interface-chasse-navigateur a ete converti, puis de 27 a 18 quand
-     neuf autres l'ont ete. Sans ce
+     27 quand interface-chasse-navigateur a ete converti, puis a 18, puis a 10,
+     a mesure des deux lots. Sans ce
      resserrage, on pourrait en reintroduire un en silence sous un plafond
      devenu trop large : un garde-fou qui ne descend jamais finit par ne plus
      rien garder. Qui en convertit un abaisse ce nombre, et le controle rougit
      pour le lui rappeler. */
-  const DETTE_MESUREE = 18;
+  const DETTE_MESUREE = 10;
   const sansCoupure = [];
   const dette = [];
   let aNavigateur = 0;
