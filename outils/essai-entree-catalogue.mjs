@@ -8,15 +8,44 @@
      - celles qui sont un AUTRE produit creent bien leur propre ligne.
    Un code-barres inedit sur un produit connu doit enrichir la fiche, jamais
    la dupliquer : c'est tout l'objet du regroupement. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ CET OUTIL N'AVAIT AUCUNE ROUTE, ET IL CHOISISSAIT SON NAVIGATEUR ══════
+   Mesure du 29/11 au compteur de requetes : une page de Magofeed servie sans
+   coupure charge le SDK Firebase depuis www.gstatic.com, appelle
+   POST identitytoolkit.googleapis.com/v1/accounts:signUp — donc CREE un compte
+   anonyme dans la base de PRODUCTION du proprietaire — puis ecrit
+   presence/{uid} et ouvre des ecouteurs sur les vraies donnees. signUp et les
+   POST Write ont ete comptes, ce n'est pas une hypothese. Cet outil chargeait
+   la page une fois par passage, sans aucune route : chaque passage valait donc
+   un compte anonyme de plus. La coupure ci-dessous ne laisse sortir que notre
+   propre serveur ; elle a refuse 19 requetes au premier passage converti, et
+   les 16 arrivees restent toutes vertes — le regroupement se calcule
+   entierement dans la page et ne perd rien.
+   Et « /opt/node22/… » comme « /opt/pw-browsers/chromium » n'existent que dans
+   le conteneur de developpement, ce qui empechait de brancher cet essai
+   ailleurs. outils/navigateur.mjs cherche le vrai Chromium la ou il est et
+   ecarte le « headless shell ». */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";import { readFile } from "node:fs/promises";import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
 const R=RACINE;const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}catch{s.writeHead(404);s.end("");}});
 await new Promise(r=>srv.listen(0,r));const port=srv.address().port;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const pg=await nav.newPage({viewport:{width:390,height:844}});
+/* Tout sauf notre propre serveur. Une page servie en local n'a aucune raison
+   legitime d'aller dehors : ce qui sort est involontaire. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
@@ -62,6 +91,7 @@ for(const [nom,marque,cat,code,attendue] of ARRIVEES){
   if(!ok)ko++;
   console.log("   "+(ok?"ok   ":"ECHEC")+(r.creee?" nouvelle":" rejoint ")+"  "+nom.slice(0,34).padEnd(35)+" -> "+r.chez);
 }
-console.log("\n  "+(ko?(ko+" cas en echec sur "+ARRIVEES.length):("les "+ARRIVEES.length+" arrivees se comportent comme voulu")));
+console.log("\n  "+refusees+" requete(s) vers l'exterieur refusee(s) par la coupure");
+console.log("  "+(ko?(ko+" cas en echec sur "+ARRIVEES.length):("les "+ARRIVEES.length+" arrivees se comportent comme voulu")));
 await nav.close();srv.close();
 process.exit(ko?1:0);

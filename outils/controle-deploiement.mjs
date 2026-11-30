@@ -425,25 +425,41 @@ if (liste) {
     + " outil(s) .mjs lu(s) pour la regle du reseau"
     + (candidats.length < 10 ? " — trop peu, ce controle ne mesure pas ce qu'il croit" : ""));
   /* ══ DEUX POPULATIONS, ET CE N'EST PAS LA MEME GRAVITE ════════════════════
-     MESURE DU 29/11. 36 outils de ce depot servent l'application depuis leur
-     propre serveur et ouvrent un navigateur. NEUF passent par navigateur.mjs
-     et coupent le reseau (verifie ci-dessous, et chacun le verifie aussi a
-     l'execution). Les 27 autres lancent chromium eux-memes, avec
-     « /opt/pw-browsers/chromium » ecrit en dur.
+     MESURE DU 30/11, FIN DE JOURNEE. 36 outils de ce depot servent
+     l'application depuis leur propre serveur et ouvrent un navigateur.
+     DIX-HUIT passent par navigateur.mjs et ferment l'exterieur (verifie
+     ci-dessous, et chacun le verifie aussi a l'execution). Les 18 autres
+     lancent chromium eux-memes, avec « /opt/pw-browsers/chromium » ecrit en
+     dur.
 
-     CE QUE LES 27 COUPENT VRAIMENT — compte a la main le 30/11, parce que
-     « ils ne coupent rien ou presque » etait ecrit ici le 29 et etait FAUX
-     pour sept d'entre eux :
-        5  posent deja une route universelle qui refuse tout sauf leur serveur
-           (annonce-affichage, annonce-marque, annonce-outil, nutrition-hors-
-           ligne, vert-merite) — ils ne touchent donc PAS la production ;
-        2  coupent Firebase par un autre motif : essai-firestore-reseau refuse
-           tout sauf 127.0.0.1 et gstatic, essai-hors-ligne-probables refuse
-           gstatic, googleapis, firebase et openfoodfacts ;
-       20  ne bloquent que les tuiles de carte, les images ou OpenFoodFacts, et
-           atteignent donc Firebase : un compte anonyme par passage. Trois
-           n'ont AUCUNE route du tout — essai-doublons, essai-entree-catalogue
-           et essai-horaires.
+     CE QUE LES 18 RESTANTS COUPENT — compte a la main, parce que « ils ne
+     coupent rien ou presque » a ete ecrit ici le 29 et etait FAUX pour sept
+     d'entre eux :
+        7  coupent deja Firebase : essai-annonce-affichage, -marque et -outil,
+           essai-nutrition-hors-ligne et essai-vert-merite par une route
+           universelle ; essai-firestore-reseau en refusant tout sauf
+           127.0.0.1 et gstatic ; essai-hors-ligne-probables en refusant
+           gstatic, googleapis, firebase et openfoodfacts. Ceux-la ne touchent
+           PAS la production ;
+       11  ne bloquent que les tuiles de carte, les images ou OpenFoodFacts, et
+           atteignent donc Firebase : un compte anonyme par passage. Ce sont
+           essai-amorcage, -carte-boisson, -carte-demontee, -carte-doigt,
+           -carte-fiche, -carte-fond, -carte-regroupement, -chargement,
+           -horaires-zone, -recherche-enseigne et -revendication.
+
+     NEUF ONT ETE CONVERTIS LE 30/11, et les neuf sont restes verts : la
+     coupure ne coute aucune mesure. Deux d'entre eux ont rendu plus que leur
+     conversion. essai-horaires portait la forme DISCRETE du faux-vert, deux
+     fois : une branche qui sautait deux controles en silence, et trois
+     controles qui rendent vrai sans rien mesurer quand le jeu de donnees ne
+     contient aucune valeur 24/7 — le bilan disait « TOUT EST VERT » en ayant
+     joue jusqu'a cinq controles de moins. Et essai-service-worker a REFUSE la
+     route universelle pour son premier contexte, avec raison : des qu'un seul
+     gestionnaire de route existe, Playwright desactive le cache HTTP de toute
+     la session, et ce cache EST le defaut que cet essai rejoue. Il ferme donc
+     l'exterieur par un proxy mort, et compte les sorties qui ABOUTISSENT ;
+     ce compteur etait imprime sans etre verifie, donc une fuite revenue
+     serait passee au vert — il decide maintenant du code de sortie.
      Le motif de ce controle ne reconnait que la forme litterale
      « route("**''/*" ». Il ne voit donc pas les formes a expression reguliere
      ni a fonction, et c'est sans consequence : la regle de coupure ne
@@ -466,7 +482,7 @@ if (liste) {
      desormais parmi les neuf.
 
      CE QUE CE CONTROLE EXIGE DONC, ET QUI SUFFIT A EMPECHER LE RETOUR :
-       1. aucun de ces 27 ne peut entrer dans un workflow — c'est exactement le
+       1. aucun de ces 18 ne peut entrer dans un workflow — c'est exactement le
           chemin par lequel le defaut est devenu automatique ce matin ;
        2. leur nombre ne peut pas augmenter ;
        3. les outils modernes, eux, doivent couper, sans exception.
@@ -475,12 +491,13 @@ if (liste) {
      qu'aucun ne soit branche.
 
      LE CRAN SE RESSERRE QUAND LA DETTE EST PAYEE. Ce chiffre est passe de 28 a
-     27 le jour meme ou interface-chasse-navigateur a ete converti. Sans ce
+     27 quand interface-chasse-navigateur a ete converti, puis de 27 a 18 quand
+     neuf autres l'ont ete. Sans ce
      resserrage, on pourrait en reintroduire un en silence sous un plafond
      devenu trop large : un garde-fou qui ne descend jamais finit par ne plus
      rien garder. Qui en convertit un abaisse ce nombre, et le controle rougit
      pour le lui rappeler. */
-  const DETTE_MESUREE = 27;
+  const DETTE_MESUREE = 18;
   const sansCoupure = [];
   const dette = [];
   let aNavigateur = 0;
@@ -497,7 +514,7 @@ if (liste) {
     if (code.indexOf(UNIVERSELLE) === -1 || code.indexOf(AVORTE) === -1) sansCoupure.push(rel);
   }
   dit(dette.length <= DETTE_MESUREE, "outils a navigateur qui lancent chromium eux-memes : "
-    + dette.length + " (mesure du 29/11 : " + DETTE_MESUREE + ")"
+    + dette.length + " (dernier compte : " + DETTE_MESUREE + ")"
     + (dette.length <= DETTE_MESUREE ? "" : " — EN AUGMENTATION : un nouvel outil ne doit pas"
       + " naitre sur l'ancien modele ; passe par outils/navigateur.mjs et coupe le reseau"));
   /* ET AUCUN D'EUX NE DOIT ETRE BRANCHE DANS UN WORKFLOW. C'est la regle qui

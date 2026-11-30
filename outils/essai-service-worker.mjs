@@ -44,13 +44,62 @@
    MAGO_RACINE=$PWD node outils/essai-service-worker.mjs
    ────────────────────────────────────────────────────────────────────────── */
 process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
-const { chromium, devices } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
 import { createServer } from "node:http";
 import { readFile, readdir, writeFile, mkdtemp, cp, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
+
+/* ══ CE QUE LA CONVERSION DU 30/11 A CHANGE ICI ═════════════════════════════
+   AVANT, LE NAVIGATEUR. Il arrivait par deux chemins qui n'existent que dans
+   le conteneur de developpement : « /opt/node22/lib/node_modules/playwright »
+   pour le module, « /opt/pw-browsers/chromium » pour le binaire. Sur toute
+   autre machine l'import echouait avant la premiere ligne utile, ce qui est
+   l'une des raisons pour lesquelles ce controle ne tournait dans aucun
+   workflow. outils/navigateur.mjs cherche le VRAI Chromium la ou il est et
+   ecarte le « headless shell ». Et quand il n'y en a aucun, on sort en code 2
+   (« je n'ai pas pu mesurer »), jamais en 0.
+
+   AVANT, LE RESEAU. Mesure du 29/11 au compteur de requetes : une page de
+   Magofeed servie SANS coupure charge le SDK Firebase depuis www.gstatic.com,
+   appelle POST identitytoolkit.googleapis.com/v1/accounts:signUp — donc CREE
+   un compte anonyme dans la base de PRODUCTION du proprietaire — puis ecrit
+   presence/{uid} et ouvre des ecouteurs sur les vraies donnees.
+
+   CE QUI TIENT L'EXTERIEUR FERME ICI, ET POURQUOI PAS UNE ROUTE PARTOUT. Le
+   premier contexte est coupe par le proxy mort pose au lancement
+   (127.0.0.1:9, bypass 127.0.0.1) : rien n'ecoute dessus, tout ce qui n'est
+   pas notre serveur meurt en ERR_PROXY_CONNECTION_FAILED. Ce n'est pas un
+   gout : des qu'UN SEUL gestionnaire de route existe, Playwright envoie
+   « Network.setCacheDisabled: true » pour toute la session
+   (playwright-core/lib/server/chromium/crNetworkManager.js,
+   setRequestInterception), et Fetch.enable part avec urlPattern « * » meme si
+   le motif cote client est etroit. Or le cache HTTP du navigateur EST le
+   defaut 2 que ce controle rejoue (max-age=600 sur la meme URL, cache.addAll
+   qui se servait dedans : 7 fichiers sur 8 en version A dans le cache B). Une
+   route dans le premier contexte rendrait A3 vert sans plus rien regarder :
+   un faux vert, exactement ce que ce depot passe ses journees a retirer.
+   Le SECOND contexte, lui, porte des doublures de route depuis toujours : son
+   cache HTTP est donc deja desactive et aucun de ses controles n'en depend.
+   La route universelle y est posee, sous les doublures.
+
+   CE QUE LE PASSAGE DU 30/11 A COMPTE, APRES CONVERSION : 190 requetes
+   externes tombees (156 sur le proxy mort du premier contexte, 34 abandonnees
+   par la route du second) et ZERO sortie aboutie — ni www.gstatic.com, ni
+   identitytoolkit, ni firestore. Ce controle-ci n'ecrivait donc pas dans la
+   base de production : ce qu'il portait etait le chemin de machine en dur, et
+   une coupure que personne ne mesurait. Les 32 controles restent verts.
+   Et pour que la coupure du premier contexte soit MESUREE et non affirmee,
+   chaque page compte ses requetes externes tombees et liste celles qui
+   aboutiraient : une fuite se lirait au bilan. */
+let devices;
+try { ({ devices } = await playwright()); }
+catch (e) {
+  console.error("ARRET : Playwright introuvable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure");
+  process.exit(2);
+}
 
 const R = RACINE;
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -121,6 +170,13 @@ const srv = createServer(async (q, s) => {
 await new Promise((r) => srv.listen(0, r));
 const port = srv.address().port;
 const URL_APP = `http://127.0.0.1:${port}/index.html`;
+/* Notre serveur, plus les schemas que le reseau ne touche pas. */
+const estLocal = (u) => u.startsWith(`http://127.0.0.1:${port}/`) || /^(data|blob|chrome-error):/.test(u);
+/* Les deux doublures du second contexte sont servies par Playwright : elles ne
+   sortent pas de la machine, donc elles ne comptent pas comme fuite. */
+const estDoublure = (u) => /images\.openfoodfacts\.org|cdnjs\.cloudflare\.com\/ajax\/libs\/essai\//.test(u);
+let coupees = 0, refusees = 0;
+const fuites = [];
 
 /* Tout hote externe (Firebase, CDN, tuiles, OFF) est coupe : un proxy ou
    rien n'ecoute, sauf pour 127.0.0.1. Pas de page.route dans le premier
@@ -129,12 +185,24 @@ const URL_APP = `http://127.0.0.1:${port}/index.html`;
    vraies requetes externes en vol, le navigateur attend qu'elles finissent
    avant d'activer la version neuve (cycle de vie normal du service worker),
    ce qui rend les delais de ce controle imprevisibles. */
-const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", proxy: { server: "http://127.0.0.1:9", bypass: "127.0.0.1" } });
+let nav;
+try { nav = await ouvrirNavigateur({ proxy: { server: "http://127.0.0.1:9", bypass: "127.0.0.1" } }); }
+catch (e) {
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const erreurs = [];
 async function ouvrirContexte() {
   const ctx = await nav.newContext({ ...devices["iPhone 13"], locale: "fr-BE", geolocation: { latitude: 50.8793, longitude: 4.3511 }, permissions: ["geolocation"] });
   const pg = await ctx.newPage();
   pg.on("pageerror", (e) => erreurs.push(String(e.message).slice(0, 140)));
+  /* Compte sans intercepter : une interception desactiverait le cache HTTP que
+     le defaut 2 a besoin de voir tromper l'install (voir l'en-tete). Tombee =
+     coupee (proxy mort, ou route du second contexte) ; aboutie = sortie pour
+     de vrai, donc une fuite a lire au bilan. */
+  pg.on("requestfailed", (q) => { if (!estLocal(q.url())) coupees++; });
+  pg.on("requestfinished", (q) => { const u = q.url(); if (!estLocal(u) && !estDoublure(u)) fuites.push(u.slice(0, 90)); });
   /* En neerlandais : le toast et la page de secours doivent etre traduits. */
   await pg.addInitScript(() => { try { localStorage.setItem("magoOnboard", "1"); localStorage.setItem("magoob", "1"); localStorage.setItem("magolang", "nl"); } catch (e) {} });
   /* Un journal des workers vus par la page (updatefound, statechange), pose
@@ -284,6 +352,17 @@ const png = await readFile(join(R, "icons/favicon-32.png"));
 const IMG = "https://images.openfoodfacts.org/images/products/544/900/000/0996/front_fr.4.400.jpg";
 const LIB = "https://cdnjs.cloudflare.com/ajax/libs/essai/1.0.0/essai.min.js";
 let hitsImg = 0;
+/* LA COUPURE UNIVERSELLE, SUR L'OBJET QUE CE CONTROLE ROUTAIT DEJA (le
+   contexte), AVANT le premier goto. Elle est posee AVANT les deux doublures a
+   dessein : Playwright empile ses gestionnaires avec unshift
+   (playwright-core/lib/client/browserContext.js), donc le dernier pose est
+   essaye le premier. Les doublures gardent ainsi la main sur leurs deux URL —
+   ce sont elles que A8 et A15 mesurent — et tout le reste tombe ici au lieu de
+   dependre du proxy. */
+await ctx2.route("**/*", (r) => {
+  if (estLocal(r.request().url())) return r.continue();
+  refusees++; return r.abort();
+});
 /* Open Food Facts repond comme en vrai : access-control-allow-origin: *. */
 await ctx2.route(/images\.openfoodfacts\.org/, (r) => { if (r.request().url() === IMG) hitsImg++; r.fulfill({ status: 200, headers: { "content-type": "image/png", "access-control-allow-origin": "*" }, body: png }); });
 await ctx2.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/essai\//, (r) => { r.fulfill({ status: 200, headers: { "content-type": "text/javascript", "access-control-allow-origin": "*" }, body: "window.__lib=1;" }); });
@@ -340,9 +419,33 @@ for (const [nom, ok, det] of etapes) {
 /* Les erreurs JS attendues : Firebase et les CDN sont coupes au DNS. On ne
    retient que celles qui parlent du service worker ou des caches. */
 const graves = erreurs.filter((e) => /serviceWorker|caches|SKIP_WAITING|_majPrete|annoncerMaj|appliquerMaj/.test(e));
-console.log("\n  erreurs JavaScript liees au service worker : " + graves.length + " (autres, reseau coupe : " + (erreurs.length - graves.length) + ")");
+console.log("\n  requetes externes coupees : " + coupees + " (dont " + refusees
+  + " abandonnees par la route du second contexte) · sorties qui ont ABOUTI : " + fuites.length
+  + (fuites.length ? " -> " + fuites.slice(0, 4).join(" ") : ""));
+console.log("  erreurs JavaScript liees au service worker : " + graves.length + " (autres, reseau coupe : " + (erreurs.length - graves.length) + ")");
 graves.slice(0, 4).forEach((e) => console.log("    " + e));
-console.log("\n  " + (ko === 0 && graves.length === 0 ? "TOUT EST VERT" : ko + " CONTROLE(S) EN ECHEC"));
+/* ══ UNE FUITE MESUREE DOIT FAIRE ECHOUER, PAS SEULEMENT S'IMPRIMER ════════
+   Le compteur « fuites » — les requetes vers l'exterieur qui ont ABOUTI — etait
+   calcule, affiche, et n'entrait dans aucune decision : le jour ou l'une
+   d'elles reviendrait, cet essai l'ecrirait au bilan et sortirait VERT quand
+   meme. C'est la meme famille de defaut que ce fichier vient d'eviter ailleurs,
+   et que ce depot a retiree trois fois en deux jours : un diagnostic calcule
+   puis jete (le troisieme argument de dit() dans essai-navigateur), une scene
+   « NON JOUE » que personne ne compte (essai-amorcage), une sortie en code 0
+   apres zero controle (essai-carte-doigt).
+   Ici l'enjeu est direct : une fuite vers www.gstatic.com veut dire que la page
+   a recharge le SDK Firebase, donc qu'un compte anonyme a ete cree dans la base
+   de PRODUCTION. Le proxy mort et la route du second contexte sont le
+   mecanisme ; cette ligne est ce qui le PROUVE a chaque passage. */
+if (fuites.length) {
+  console.log("  FUITE : " + fuites.length + " requete(s) vers l'exterieur ont abouti — l'isolement de cet essai n'est plus tenu");
+  fuites.slice(0, 8).forEach((u) => console.log("    " + u));
+}
+console.log("\n  " + (ko === 0 && graves.length === 0 && fuites.length === 0
+  ? "TOUT EST VERT"
+  : (ko ? ko + " CONTROLE(S) EN ECHEC" : "")
+    + (graves.length ? (ko ? " · " : "") + graves.length + " ERREUR(S) DU SERVICE WORKER" : "")
+    + (fuites.length ? ((ko || graves.length) ? " · " : "") + fuites.length + " FUITE(S) VERS L'EXTERIEUR" : "")));
 await nav.close(); srv.closeAllConnections(); srv.close();
 await rm(bac, { recursive: true, force: true });
-process.exit(ko === 0 && graves.length === 0 ? 0 : 1);
+process.exit(ko === 0 && graves.length === 0 && fuites.length === 0 ? 0 : 1);
