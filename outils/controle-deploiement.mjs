@@ -472,12 +472,30 @@ if (liste) {
      du service worker, qui controle bien la page (1 enregistrement,
      controleur : oui). Dans cette scene les six sont LOCALES, donc aucune
      fuite reelle ; mais un compteur branche sur pg ne verrait pas une requete
-     EXTERNE de cette classe. Huit des outils convertis sont dans ce cas : ils
-     ne bloquent pas le service worker et n'emploient pas de proxy mort. Le
-     dommage principal — la creation de compte — est ferme chez tous, puisque
-     le SDK ne peut plus se charger ; c'est la PREUVE d'isolement qui est
-     incomplete chez ces huit, pas l'isolement du compte. A reprendre en
-     branchant leur compteur sur le contexte.
+     EXTERNE de cette classe.
+
+     COMBIEN D'OUTILS SONT DANS CE CAS : DIX-SEPT, et pas huit comme ecrit ici
+     d'abord. Le huit venait d'un comptage fait sur les seuls 17 fichiers des
+     deux lots du 30/11, alors que la population concernee est TOUS les outils
+     modernes — y compris ceux convertis avant ce jour-la. Recompte sur les 26 :
+     dix-sept ne bloquent pas le service worker et n'emploient pas de proxy
+     mort (controle-avant-mise-en-ligne, essai-affirmations, -alerte-admin,
+     -carte-demontee, -chargement, -doublons, -entree-catalogue,
+     -fiche-magasin, -horaires, -navigateur, -photo-tap, -recalcul-scores,
+     -recherche-rendu, -retour, -revendication, -signalement, -site-allege).
+     C'est la cinquieme fois en deux jours qu'un chiffre que j'avance est
+     corrige par une mesure, et la deuxieme fois qu'il l'est dans CE
+     commentaire : le premier etait « ils ne coupent rien ou presque ».
+
+     CE QUE CELA CHANGE, ET CE QUE CELA NE CHANGE PAS. Le dommage principal —
+     la creation d'un compte anonyme en production — est ferme chez tous les
+     26, parce que le SDK Firebase ne peut plus se charger : c'est le module de
+     gstatic qui appelle signUp, et il est refuse. Ce qui est incomplet chez
+     ces dix-sept, c'est la PREUVE de leur isolement, pas l'isolement lui-meme.
+     Remede, qui ne change rien a ce qui est mesure : brancher le compteur de
+     fuites sur le contexte (ctx, ou pg.context()) au lieu de la page. Ou
+     serviceWorkers:"block" quand l'essai ne mesure pas le service worker —
+     mais c'est un changement de comportement, qui demande de relancer.
      Le motif de ce controle ne reconnait que la forme litterale
      « route("**''/*" ». Il ne voit donc pas les formes a expression reguliere
      ni a fonction, et c'est sans consequence : la regle de coupure ne

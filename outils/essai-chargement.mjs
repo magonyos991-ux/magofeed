@@ -112,7 +112,19 @@ async function ouvrir(options,attente,init){
      garde la main sur ses trois hotes — ils ne comptent pas dans « refusees »,
      qui ne mesure que ce qui sortait vraiment sans etre coupe. */
   const estLocal=(u)=>u.startsWith(`http://127.0.0.1:${port}/`)||/^(data|blob|about|chrome-error):/.test(u);
-  pg.on("requestfinished",q=>{const u=q.url();if(!estLocal(u))fuites.push(u.slice(0,90));});
+  /* ══ LE COMPTEUR DE FUITES ECOUTE LE CONTEXTE, PAS LA PAGE ════════════════
+   MESURE DU 30/11 : sur la meme scene, le CONTEXTE voit 42 requetes et la PAGE
+   36. Six echappent — sw.js, la racine, manifest.json et trois icones — parce
+   qu'elles viennent du service worker, qui controle bien la page (un
+   enregistrement, controleur : oui). Dans cette scene les six sont LOCALES,
+   donc il n'y avait aucune fuite reelle a rattraper ; mais un compteur branche
+   sur la page ne verrait pas une requete EXTERNE de cette classe, et sw.js a
+   justement une branche cross-origin. Un compteur qui ne peut pas voir ce
+   qu'il pretend surveiller est une preuve qui n'en est pas une.
+   Ecouter le contexte ne change RIEN a ce qui est mesure : aucune route n'est
+   touchee, le service worker n'est pas bloque, on regarde seulement plus
+   large. */
+  ctx.on("requestfinished",q=>{const u=q.url();if(!estLocal(u))fuites.push(u.slice(0,90));});
   await pg.route("**/*",(r)=>{
     if(estLocal(r.request().url()))return r.continue();
     refusees++; return r.abort();
