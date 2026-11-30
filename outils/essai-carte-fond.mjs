@@ -11,7 +11,19 @@
         disparaissait et le tap SUIVANT sur un pin etait avale.
    Chaque scenario est compare a son temoin (le meme geste sans le
    rechargement de fond). */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ CET OUTIL ATTEIGNAIT LA BASE DE PRODUCTION A CHAQUE PASSAGE ══════════
+   Il ne coupait que les tuiles de carte, les vignettes et markercluster.
+   Mesure du 29/11 au compteur de requetes : une page de Magofeed servie sans
+   coupure charge le SDK Firebase depuis gstatic, appelle
+   identitytoolkit/accounts:signUp — un compte anonyme CREE dans la vraie base
+   — puis ecrit presence/{uid}. Et « /opt/node22/… » comme
+   « /opt/pw-browsers/chromium » n'existent que dans le conteneur de
+   developpement, ce qui empechait de brancher cet outil ou que ce soit.
+   C'est l'un des trois derniers a avoir ete gardes pour la main, parce qu'il
+   telecharge Leaflet depuis cdnjs COTE NODE — hors de toute coupure du
+   navigateur — et parce qu'il porte une route-DOUBLURE qui FABRIQUE les
+   reponses d'Overpass. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -69,8 +81,21 @@ async function page(nav,{overpassDelai}){
   const pg=await ctx.newPage();
   const erreurs=[];
   pg.on("pageerror",e=>erreurs.push(String(e.message).slice(0,140)));
-  await pg.route(/leaflet\.markercluster/,r=>r.abort());
-  await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|images\.openfoodfacts\.org/,r=>r.abort());
+  /* ══ L'EXTERIEUR EST FERME, ET LA COUPURE PASSE AVANT LES DOUBLURES ══════
+     MESURE DU 30/11 : Playwright donne la priorite a la DERNIERE route
+     enregistree (sonde de vingt lignes, route universelle contre route
+     specifique sur un hote d'essai). La coupure doit donc etre posee ICI,
+     avant la doublure d'Overpass qui suit : placee apres, elle l'aurait tuee
+     en silence, et la scene aurait mesure une carte sans horaires tout en
+     restant verte.
+     Les deux anciennes routes — markercluster, puis tuiles et vignettes — sont
+     REMPLACEES et non doublees : gardees en second gestionnaire, elles
+     auraient avorte ces requetes sans les compter, et le total aurait
+     sous-compte ce qui sortait vraiment. */
+  await pg.route("**/*",(r)=>{
+    if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+    refusees++; return r.abort();
+  });
   let csvRequetes=0; const tenues=[];
   await pg.route(/overpass|maps\.mail\.ru|kumi\.systems/,async r=>{
     const body=decodeURIComponent((r.request().postData()||"").replace(/^data=/,""));
@@ -106,7 +131,14 @@ async function page(nav,{overpassDelai}){
   },STO);
   return {pg,ctx,erreurs,csv:()=>csvRequetes,lacher:()=>{const f=tenues.shift();if(f)f();return !!f;}};
 }
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », pas « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
+let refusees=0;   /* total sur toutes les pages ouvertes par cet essai */
 const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
 let erreursJS=0, mesureA=null;
@@ -238,6 +270,20 @@ for(const [nom,ok,det] of etapes){
   console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(48)+" "+det);
 }
 console.log("\n  erreurs JavaScript : "+erreursJS);
-console.log("\n  "+(ko===0&&erreursJS===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+/* ══ UNE COUPURE MUETTE N'EST PAS UNE PAGE SAGE ════════════════════════════
+   index.html importe cinq modules Firebase depuis www.gstatic.com et quagga
+   depuis cdnjs : la coupure DOIT donc refuser quelque chose. Zero refus ne
+   voudrait pas dire « rien n'a essaye de sortir », mais « la route n'est pas
+   posee la ou je crois » — le piege exact du goto sur « localhost » teste par
+   un startsWith sur « 127.0.0.1 ». Ce compteur decide donc du code de sortie
+   au lieu de s'imprimer : un compteur qu'on affiche sans s'en servir est la
+   forme la plus repandue du faux-vert dans ce depot. */
+console.log("  requetes externes refusees : "+refusees);
+const coupureMuette = refusees===0;
+if(coupureMuette)console.log("  COUPURE MUETTE : aucune requete refusee — la route n'est pas posee la ou cet essai croit");
+console.log("\n  "+(ko===0&&erreursJS===0&&!coupureMuette?"TOUT EST VERT"
+  :(ko?ko+" CONTROLE(S) EN ECHEC":"")
+   +(erreursJS?(ko?" · ":"")+erreursJS+" ERREUR(S) JS":"")
+   +(coupureMuette?((ko||erreursJS)?" · ":"")+"COUPURE MUETTE":"")));
 await nav.close(); srv.close();
-process.exit(ko===0&&erreursJS===0?0:1);
+process.exit(ko===0&&erreursJS===0&&!coupureMuette?0:1);

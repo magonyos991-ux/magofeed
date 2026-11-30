@@ -425,28 +425,31 @@ if (liste) {
     + " outil(s) .mjs lu(s) pour la regle du reseau"
     + (candidats.length < 10 ? " — trop peu, ce controle ne mesure pas ce qu'il croit" : ""));
   /* ══ DEUX POPULATIONS, ET CE N'EST PAS LA MEME GRAVITE ════════════════════
-     MESURE DU 30/11, APRES DEUX LOTS. 36 outils de ce depot servent
+     MESURE DU 30/11, FIN DU CHANTIER. 36 outils de ce depot servent
      l'application depuis leur propre serveur et ouvrent un navigateur.
-     VINGT-SIX passent par navigateur.mjs et ferment l'exterieur (verifie
-     ci-dessous, et chacun le verifie aussi a l'execution). Les 10 autres
+     VINGT-NEUF passent par navigateur.mjs et ferment l'exterieur (verifie
+     ci-dessous, et chacun le verifie aussi a l'execution). Les 7 autres
      lancent chromium eux-memes, avec « /opt/pw-browsers/chromium » ecrit en
-     dur.
+     dur — mais ces sept COUPENT DEJA FIREBASE : essai-annonce-affichage,
+     -marque et -outil, essai-nutrition-hors-ligne et essai-vert-merite par une
+     route universelle ; essai-firestore-reseau en refusant tout sauf 127.0.0.1
+     et gstatic ; essai-hors-ligne-probables en refusant gstatic, googleapis,
+     firebase et openfoodfacts.
 
-     CE QUE LES 10 RESTANTS COUPENT — compte a la main, parce que « ils ne
-     coupent rien ou presque » a ete ecrit ici le 29 et etait FAUX pour sept
-     d'entre eux :
-        7  coupent deja Firebase : essai-annonce-affichage, -marque et -outil,
-           essai-nutrition-hors-ligne et essai-vert-merite par une route
-           universelle ; essai-firestore-reseau en refusant tout sauf
-           127.0.0.1 et gstatic ; essai-hors-ligne-probables en refusant
-           gstatic, googleapis, firebase et openfoodfacts. Ceux-la ne touchent
-           PAS la production ;
-        3  l'atteignent encore, et ce sont exactement les trois gardes de cote
-           volontairement : essai-amorcage relance une scene dans un processus
-           enfant via l'emulateur ; essai-carte-doigt a besoin de Leaflet
-           depuis node_modules, absent de ce conteneur, donc sa conversion
-           serait invérifiable ici ; essai-carte-fond telecharge Leaflet depuis
-           cdnjs cote Node, hors de toute coupure du navigateur.
+     CE QUE CELA PERMET D'ECRIRE, ET QUI EST VERIFIABLE LIGNE PAR LIGNE : plus
+     AUCUN outil de ce depot n'atteint la base de production. Ce qui reste aux
+     sept est un defaut de portabilite — deux chemins de machine ecrits en dur
+     qui les empechent de tourner ailleurs qu'ici — pas un dommage.
+
+     LES TROIS DERNIERS ONT ETE FAITS A LA MAIN, chacun pour une raison :
+     essai-carte-fond porte une route-DOUBLURE qui fabrique les reponses
+     d'Overpass, donc la coupure devait passer AVANT elle — verifie par son
+     propre controle « la reponse horaires arrive pendant le vol », reste vert ;
+     essai-carte-doigt avait besoin de Leaflet, absent de ce conteneur, donc sa
+     conversion aurait ete inverifiable — Leaflet a ete installe avant, et cet
+     outil MESURE pour la premiere fois ici (16 controles verts, 20 requetes
+     refusees) ; essai-amorcage, enfin, ne creait PAS de compte en production,
+     contrairement a ce que j'avais ecrit d'apres ses seuls motifs de route.
 
      DIX-SEPT ONT ETE CONVERTIS LE 30/11 — un a la main pour eprouver la
      recette, puis deux lots de huit — et seize sont verts ; le dix-septieme,
@@ -518,7 +521,7 @@ if (liste) {
      desormais parmi les neuf.
 
      CE QUE CE CONTROLE EXIGE DONC, ET QUI SUFFIT A EMPECHER LE RETOUR :
-       1. aucun de ces 10 ne peut entrer dans un workflow — c'est exactement le
+       1. aucun de ces 7 ne peut entrer dans un workflow — c'est exactement le
           chemin par lequel le defaut est devenu automatique ce matin ;
        2. leur nombre ne peut pas augmenter ;
        3. les outils modernes, eux, doivent couper, sans exception.
@@ -527,13 +530,32 @@ if (liste) {
      qu'aucun ne soit branche.
 
      LE CRAN SE RESSERRE QUAND LA DETTE EST PAYEE. Ce chiffre est passe de 28 a
-     27 quand interface-chasse-navigateur a ete converti, puis a 18, puis a 10,
-     a mesure des deux lots. Sans ce
+     27 quand interface-chasse-navigateur a ete converti, puis a 18, a 10 et a
+     7 a mesure des lots. Sans ce
      resserrage, on pourrait en reintroduire un en silence sous un plafond
      devenu trop large : un garde-fou qui ne descend jamais finit par ne plus
      rien garder. Qui en convertit un abaisse ce nombre, et le controle rougit
      pour le lui rappeler. */
-  const DETTE_MESUREE = 10;
+  const DETTE_MESUREE = 7;
+  /* ══ UNE SEULE EXCEPTION, ET ELLE PORTE SA MESURE ═════════════════════════
+     essai-amorcage ne pose pas de route universelle, et il ne DOIT pas en poser
+     une : ce qu'il mesure, c'est precisement le demarrage de l'app selon que le
+     SDK et l'API sont joignables ou non. Ses scenes basculent donc deux
+     drapeaux, sdk et api, dans une route a fonction — forme que le motif
+     litteral de ce controle ne reconnait pas. Lui imposer la route universelle
+     reviendrait a lui retirer son objet.
+     POURQUOI C'EST SANS DANGER, MESURE LE 30/11 EN BLOQUANT LA TENTATIVE POUR
+     NE RIEN CREER : sa seule scene qui ouvre l'API tourne en mode repetition,
+     et l'URL de creation de compte y est
+         http://127.0.0.1:9399/identitytoolkit.googleapis.com/v1/accounts:signUp
+     c'est-a-dire l'emulateur Auth LOCAL, pas Google. Les autres scenes laissent
+     sdk et api a false : le SDK ne se charge meme pas. La seule sortie reelle
+     mesuree est fonts.googleapis.com, une feuille de style.
+     L'EXCEPTION EST VERROUILLEE : la liste doit valoir exactement ce nom. Un
+     deuxieme outil qui s'en reclamerait fait rougir le deploiement, et si
+     celui-ci recevait un jour sa route universelle, il rougirait aussi — pour
+     qu'on retire son nom plutot que de le laisser dormir ici. */
+  const EXCEPTION_MESUREE = ["outils/essai-amorcage.mjs"];
   const sansCoupure = [];
   const dette = [];
   let aNavigateur = 0;
@@ -616,8 +638,16 @@ if (liste) {
      personne et la regle passerait au vert en ne regardant rien. */
   dit(aNavigateur >= 5, aNavigateur + " outil(s) qui servent l'app et ouvrent un navigateur"
     + (aNavigateur < 5 ? " — trop peu : les motifs ne reconnaissent plus rien" : ""));
-  dit(sansCoupure.length === 0, sansCoupure.length
-    ? "OUTIL QUI SORT SUR INTERNET : " + sansCoupure.join(", ")
+  const attendue = EXCEPTION_MESUREE.slice().sort().join(", ");
+  const vue = sansCoupure.slice().sort().join(", ");
+  dit(vue === attendue, vue === attendue
+    ? "le seul outil sans route universelle est celui dont c'est l'objet (essai-amorcage), et sa"
+      + " connexion part vers l'emulateur local, mesure"
+    : "LISTE DES OUTILS SANS ROUTE UNIVERSELLE INEXACTE — mesure : [" + (vue || "aucun")
+      + "] ; declare : [" + attendue + "]");
+  dit(sansCoupure.filter((r) => EXCEPTION_MESUREE.indexOf(r) === -1).length === 0,
+    sansCoupure.filter((r) => EXCEPTION_MESUREE.indexOf(r) === -1).length
+    ? "OUTIL QUI SORT SUR INTERNET : " + sansCoupure.filter((r) => EXCEPTION_MESUREE.indexOf(r) === -1).join(", ")
       + " — il sert l'app depuis son propre serveur et ne pose pas de route universelle qui"
       + " refuse. Mesure du 29/11 : cela cree un compte anonyme et ecrit dans la base de"
       + " PRODUCTION a chaque passage, et rend la mesure dependante du reseau"

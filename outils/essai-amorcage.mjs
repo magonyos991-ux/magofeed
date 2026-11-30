@@ -33,7 +33,26 @@
    Lancer :  MAGO_RACINE=$PWD node outils/essai-amorcage.mjs
    La scene emulateur demande firebase-tools (npm install dans
    functions-a-deployer/tests-regles) ; sans lui, elle est dite « non jouee ». */
-const { chromium, devices } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ LE NAVIGATEUR NE SE CHOISIT PLUS ICI ═════════════════════════════════
+   « /opt/node22/… » et « /opt/pw-browsers/chromium » n'existent que dans le
+   conteneur de developpement : cet outil ne pouvait donc tourner nulle part
+   ailleurs. outils/navigateur.mjs cherche le vrai Chromium la ou il est et
+   ecarte le « headless shell », qui n'implemente pas l'API des permissions.
+
+   ET CET OUTIL NE CREE PAS DE COMPTE EN PRODUCTION, contrairement a ce que
+   j'avais ecrit le 30/11 d'apres ses seuls motifs de route. Mesure, en
+   bloquant la tentative pour ne rien creer : sa seule scene qui ouvre l'API
+   (« sdk:true, api:true ») tourne en mode repetition, et l'URL de creation de
+   compte y est
+
+       http://127.0.0.1:9399/identitytoolkit.googleapis.com/v1/accounts:signUp
+
+   c'est-a-dire l'emulateur Auth LOCAL, pas Google. Les autres scenes laissent
+   sdk et api a false, donc le SDK ne se charge meme pas. La seule sortie reelle
+   mesuree est fonts.googleapis.com, une feuille de style. Ce qui manquait a cet
+   outil etait donc la portabilite, pas la fermeture. */
+const { devices } = await playwright();
+import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, copyFile, mkdtemp, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -76,7 +95,13 @@ function portLibre(depart){
     s.once("listening",()=>{const p=s.address().port;s.close(()=>ok(p));});s.listen(depart,"127.0.0.1");});
 }
 const proxy=process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:"127.0.0.1,localhost"}:undefined;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium",args:["--no-sandbox"],proxy});
+let nav;
+try{ nav=await ouvrirNavigateur({args:["--no-sandbox"],proxy}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », pas « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  process.exit(2);
+}
 
 /* Le telephone : iPhone 13, CPU ralenti, tuiles et photos abortees, Firebase
    injoignable (API, SDK) sauf demande contraire, intro deja vue. */
