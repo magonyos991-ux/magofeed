@@ -513,6 +513,54 @@ if (liste) {
     if (lanceLuiMeme && !parNavigateurMjs) { dette.push(rel); continue; }
     if (code.indexOf(UNIVERSELLE) === -1 || code.indexOf(AVORTE) === -1) sansCoupure.push(rel);
   }
+  /* ══ UNE COUPURE UNIVERSELLE POSEE TROP TARD TUE LES DOUBLURES ════════════
+     MESURE DU 30/11, faite parce que je refusais de deviner la regle. Deux
+     routes qui correspondent toutes les deux a une requete : laquelle traite ?
+     Sonde de vingt lignes, une page locale, une route universelle et une route
+     specifique sur « exemple.test » :
+
+         universelle enregistree EN PREMIER  -> c'est la SPECIFIQUE qui traite
+         universelle enregistree EN DERNIER  -> c'est l'UNIVERSELLE qui traite
+
+     Playwright donne donc la priorite a la DERNIERE route enregistree. Une
+     coupure universelle ajoutee a la fin tue en silence toutes les doublures du
+     fichier — celles qui fabriquent une reponse d'Overpass, une image, une
+     bibliotheque. Et l'essai peut rester VERT en ayant perdu ce qu'il mesurait,
+     ce qui est la pire des deux issues.
+     Les neuf outils convertis le 30/11 ont ete verifies un par un sur ce point :
+     les trois qui ont des doublures (images-stockage, photo-tap,
+     service-worker) les enregistrent bien APRES la coupure.
+     LIMITE DE CE CONTROLE, dite a voix haute : il compare des NUMEROS DE LIGNE,
+     pas l'ordre d'execution. Une route posee dans une fonction appelee plus
+     tard echapperait a la comparaison. C'est un filet, pas une preuve, et le
+     message le dit pour qu'on verifie a la main. */
+  const ROUTE = ".rou" + "te(";
+  const mauvaisOrdre = [];
+  for (const rel of candidats.sort()) {
+    let src = "";
+    try { src = readFileSync(join(RACINE, rel), "utf8"); } catch (e) { continue; }
+    const code = retirerCommentairesJs(src);
+    if (code.indexOf(UNIVERSELLE) === -1) continue;
+    const lignes = code.split(/\r?\n/);
+    let ligneUniverselle = -1;
+    const ligneAutres = [];
+    for (let i = 0; i < lignes.length; i++) {
+      if (lignes[i].indexOf(UNIVERSELLE) !== -1) { if (ligneUniverselle === -1) ligneUniverselle = i; continue; }
+      if (lignes[i].indexOf(ROUTE) !== -1) ligneAutres.push(i);
+    }
+    if (ligneUniverselle === -1) continue;
+    const apres = ligneAutres.filter((l) => l < ligneUniverselle);
+    if (apres.length) mauvaisOrdre.push(rel + " (universelle a la ligne " + (ligneUniverselle + 1)
+      + ", doublure(s) avant elle : " + apres.map((l) => l + 1).join(", ") + ")");
+  }
+  dit(mauvaisOrdre.length === 0, mauvaisOrdre.length
+    ? "COUPURE POSEE APRES UNE DOUBLURE : " + mauvaisOrdre.join(" ; ")
+      + " — Playwright donne la priorite a la DERNIERE route enregistree, donc la coupure"
+      + " universelle tue ces doublures et l'essai peut rester vert en ayant perdu ce qu'il"
+      + " mesurait. Pose la coupure AVANT. Ce controle lit des numeros de ligne : si la"
+      + " route est posee dans une fonction appelee plus tard, verifie a la main"
+    : "aucune coupure universelle n'est posee apres une doublure de route");
+
   dit(dette.length <= DETTE_MESUREE, "outils a navigateur qui lancent chromium eux-memes : "
     + dette.length + " (dernier compte : " + DETTE_MESUREE + ")"
     + (dette.length <= DETTE_MESUREE ? "" : " — EN AUGMENTATION : un nouvel outil ne doit pas"
