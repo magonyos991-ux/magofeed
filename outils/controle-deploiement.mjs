@@ -429,7 +429,26 @@ if (liste) {
      propre serveur et ouvrent un navigateur. NEUF passent par navigateur.mjs
      et coupent le reseau (verifie ci-dessous, et chacun le verifie aussi a
      l'execution). Les 27 autres lancent chromium eux-memes, avec
-     « /opt/pw-browsers/chromium » ecrit en dur, et ne coupent rien ou presque.
+     « /opt/pw-browsers/chromium » ecrit en dur.
+
+     CE QUE LES 27 COUPENT VRAIMENT — compte a la main le 30/11, parce que
+     « ils ne coupent rien ou presque » etait ecrit ici le 29 et etait FAUX
+     pour sept d'entre eux :
+        5  posent deja une route universelle qui refuse tout sauf leur serveur
+           (annonce-affichage, annonce-marque, annonce-outil, nutrition-hors-
+           ligne, vert-merite) — ils ne touchent donc PAS la production ;
+        2  coupent Firebase par un autre motif : essai-firestore-reseau refuse
+           tout sauf 127.0.0.1 et gstatic, essai-hors-ligne-probables refuse
+           gstatic, googleapis, firebase et openfoodfacts ;
+       20  ne bloquent que les tuiles de carte, les images ou OpenFoodFacts, et
+           atteignent donc Firebase : un compte anonyme par passage. Trois
+           n'ont AUCUNE route du tout — essai-doublons, essai-entree-catalogue
+           et essai-horaires.
+     Le motif de ce controle ne reconnait que la forme litterale
+     « route("**''/*" ». Il ne voit donc pas les formes a expression reguliere
+     ni a fonction, et c'est sans consequence : la regle de coupure ne
+     s'applique qu'aux outils modernes, qui emploient tous la forme litterale.
+     Le decompte ci-dessus, lui, a ete fait a la main et porte sa date.
 
      POURQUOI ON NE LES BLOQUE PAS TOUS AUJOURD'HUI. Aucun des 27 n'est lance
      par un workflow : ils ne tournent que quand quelqu'un les lance a la main.
