@@ -24030,7 +24030,15 @@ function _stripAutoDrinks(s){
 }
 function sanitizeAutoStores(){try{(window.STORES||[]).forEach(_stripAutoDrinks);}catch(e){}}
 function autoImportZone(cLat,cLng){
-  if(_autoImportBusy||typeof cLat!=="number"||!cLat)return;
+  /* LE GARDE ETAIT COMPOSITE, ET SES DEUX MOITIES N'ONT PAS LE MEME SENS.
+     Une coordonnee invalide : il n'y a rien a dire, on sort en silence.
+     Une recherche deja en cours : il y a quelque chose a dire, et c'est
+     justement ce silence-la qui faisait mentir la banniere. */
+  if(typeof cLat!=="number"||!cLat)return;
+  if(_autoImportBusy){
+    window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
+    return;
+  }
   // Le suffixe de version force un nouvel import des zones déjà visitées quand on
   // élargit la liste des commerces (ex : ajout d'Action / bazars = variety_store).
   var cell="v2_"+Math.round(cLat*20)+"_"+Math.round(cLng*20);
@@ -24047,6 +24055,12 @@ function autoImportZone(cLat,cLng){
   try{echecs=JSON.parse(localStorage.getItem("magoAutoEchecs")||"{}");}catch(e){}
   if(echecs[cell]&&Date.now()-echecs[cell]<10*60000)return;
   _autoImportBusy=true;
+  /* ON LE DIT DES LE DEPART, PAS A L'ARRIVEE. La premiere ecriture de
+     _exploreDerniereRecherche se faisait dans le .then d'Overpass, dont le
+     delai va jusqu'a 40 s. Pendant tout ce temps l'objet restait null, et la
+     banniere affichait « Aucun magasin dans cette zone » — le message du cas
+     « on n'a rien cherche » — alors que la recherche tournait. */
+  window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
   var _marquerFaite=function(){
     zones[cell]=Date.now();
     try{localStorage.setItem("magoAutoZones",JSON.stringify(zones));}catch(e){}
@@ -26753,7 +26767,16 @@ function exploreLoadStores(useCache){
     // Zone du monde encore vierge (Dakar, Tokyo...) : au lieu d'afficher le
     // vide, on declenche la decouverte OpenStreetMap automatique — avant, ce
     // reflexe n'existait qu'a la position de l'utilisateur, pas en balade.
-    if(!useCache&&list.length<8&&radiusKm<=25&&typeof autoImportZone==="function"){
+    /* LE TROU ENTRE 25 ET 30 KM. Ce test disait radiusKm<=25, alors que la
+       vue trop large est refusee plus haut a radiusKm>30. Entre les deux, la
+       carte se dessinait SANS jamais lancer la decouverte : ni recherche, ni
+       message disant qu'il n'y en avait pas. Mesure : a Cancun (lat 21), sur
+       un ecran de 390x600 au zoom 11, la demi-diagonale calculee plus haut
+       vaut ~25,5 km — pile dans le trou. C'est pour ca que le Mexique disait
+       « a echoue » (recherche lancee) et Cancun « aucun magasin dans cette
+       zone » (jamais lancee) : deux villes, deux cadrages, deux cotes du trou.
+       Le seuil devient le complement exact de celui d'en haut. */
+    if(!useCache&&list.length<8&&radiusKm<=30&&typeof autoImportZone==="function"){
       try{autoImportZone(cLat,cLng);}catch(eAI){}
     }
     var hiddenClosed=0,withDrink=0;
@@ -27279,7 +27302,22 @@ function exploreGoCity(auto){
       var deja={};_mags.forEach(function(x){deja[String(x.fbId||x.id)]=1;});
       var neufs=loin.filter(function(x){return !deja[String(x.fbId||x.id)];});
       if(!neufs.length)return;
-      _mags=_mags.concat(neufs).slice(0,8);
+      /* TRI PAR DISTANCE, et non par ordre alphabetique. Firestore rend ces
+         magasins avec orderBy("name") et rien ne les retriait : « Paris
+         Grocery », a 6 022 km, se glissait entre un magasin a 265 km et un
+         autre a 273 km. L'autre chemin de recherche du fichier trie bien par
+         distance ; les deux definitions avaient diverge. On ne peut pas trier
+         sur .dist — les resultats Firestore ne le portent pas — donc on
+         recalcule, exactement comme la ligne qui AFFICHE la distance. */
+      _mags=_mags.concat(neufs);
+      if(typeof userLat==="number"&&userLat){
+        _mags.sort(function(a,b){
+          var da=(typeof a.lat==="number")?haversine(userLat,userLng,a.lat,a.lng):9e9;
+          var dbb=(typeof b.lat==="number")?haversine(userLat,userLng,b.lat,b.lng):9e9;
+          return da-dbb;
+        });
+      }
+      _mags=_mags.slice(0,8);
       var h=document.getElementById("explore-city-mags");
       if(h){h.innerHTML=_htmlMags(_mags);return;}
       box.innerHTML='<div id="explore-city-mags" style="background:var(--app-bg);border:1.5px solid var(--border);border-radius:16px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);max-height:46vh;overflow-y:auto">'+
@@ -27321,7 +27359,13 @@ function exploreGoCity(auto){
       }).slice(0,6);
       var wrap=document.createElement("div");
       if(_mags.length){
-        var _tetePlaces='<div id="explore-city-mags" style="padding:0">'+_htmlMags(_mags)+'</div>'+
+        /* TROIS MAGASINS, PAS HUIT. Le panneau est plafonne a 46vh : huit
+           lignes de magasin le remplissaient entierement, et l'en-tete
+           « LIEUX » avec « Paris · France » tombait sous le pli. La ville
+           etait bien la, personne ne pouvait la voir. Les magasins restent
+           joignables : les trois plus proches d'abord, le reste par la
+           recherche magasins. */
+        var _tetePlaces='<div id="explore-city-mags" style="padding:0">'+_htmlMags(_mags.slice(0,3))+'</div>'+
           '<div style="padding:8px 10px 2px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--s3)">'+sanitize(tr("Lieux"))+'</div>';
         wrap.innerHTML=_tetePlaces;
       }
@@ -28863,6 +28907,22 @@ function showRouteToStore(lat,lng,store,sansCompter){
      de 50 km, on ouvre la FICHE du magasin : tout se passe dans l'app. */
   var _dKm=(function(){var a=(userLat-lat)*111,b=(userLng-lng)*111*Math.cos(lat*Math.PI/180);return Math.sqrt(a*a+b*b);})();
   if(_dKm>50){
+    /* ══ « CARTE » N'EST PAS « ITINERAIRE » ══════════════════════════
+       sansCompter=true veut dire : appele par montrerMagasinSurCarte, donc par
+       le bouton « Carte » d'une fiche. La personne demande OU EST ce magasin.
+       Refermer la carte et rouvrir la fiche repond a une autre question que la
+       sienne — et comme elle vient de la fiche, elle a l'impression que le
+       bouton ne fait rien : « quand j'appuie sur carte [...] ca me remet
+       directement dans detail ».
+       C'est le defaut le plus visible a l'etranger : tout magasin vu depuis
+       chez soi est a plus de 50 km, donc cette branche tombe a chaque fois.
+       L'auteur avait vu le motif pour le cas « sans GPS » (le garde de
+       montrerMagasinSurCarte) et avait oublie ces deux sorties-ci. */
+    if(sansCompter){
+      try{if(window.exploreMap)exploreMap.setView([lat,lng],17);}catch(eV){}
+      window._vueAvantItineraire=null;
+      return;
+    }
     playSound("pop");
     var _sidLoin=(window._navDest&&(window._navDest.id||window._navDest.fbId));
     if(_sidLoin!=null){
@@ -28979,6 +29039,15 @@ function showRouteToStore(lat,lng,store,sansCompter){
     /* Le calcul a echoue (service ferme, zone non couverte) : on reste DANS
        l'app et on ouvre la fiche — jamais d'ejection vers Google Maps sans
        que la personne l'ait demande. */
+    /* Meme raison que la sortie des 50 km : si on nous a demande la carte, un
+       trace impossible ne transforme pas la demande en « ouvre la fiche ». On
+       reste sur la carte, centre sur le magasin, et on le dit. */
+    if(sansCompter){
+      try{if(window.exploreMap)exploreMap.setView([lat,lng],17);}catch(eV2){}
+      window._vueAvantItineraire=null;
+      toast(tr("Trac\u00e9 indisponible \u2014 le magasin est sur la carte"));
+      return;
+    }
     toast("Trac\u00e9 indisponible \u2014 voici la fiche du magasin");
     var _sidKo=(window._navDest&&(window._navDest.id||window._navDest.fbId));
     if(_sidKo!=null){
