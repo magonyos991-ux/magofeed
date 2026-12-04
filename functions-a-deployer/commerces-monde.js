@@ -58,7 +58,76 @@ if (!getApps().length) initializeApp();
 const db = getFirestore();
 
 const REGION = "europe-west1";
-const OVERTURE = "s3://overturemaps-us-west-2/release/2026-08-19.0/theme=places/type=place/*";
+/* ══ LA RELEASE OVERTURE NE S'ECRIT PLUS EN DUR ═════════════════════
+   Cette ligne disait :
+     "s3://overturemaps-us-west-2/release/2026-08-19.0/theme=places/type=place/*"
+   Overture publie une release par mois ET RETIRE LES ANCIENNES. Mesure du
+   04/12/2026 sur le seau public, en listant release/ :
+     release/2026-08-19.0/                      -> 0 objet   (celui d'ici)
+     release/2026-10-21.0/                      -> existe
+     release/2026-11-18.0/theme=places/type=place/ -> existe
+   Le chemin epingle ne designait plus rien. read_parquet levait, le catch
+   plus bas rendait « unavailable », et l'app affichait « La recherche des
+   commerces a echoue » — PARTOUT DANS LE MONDE, pendant des semaines, sans
+   que rien ne le signale. C'est la meme pourriture de version que le runtime
+   Node du serveur en octobre : un nombre ecrit a la main dans un fichier, que
+   personne ne confronte a la realite.
+
+   Donc on ne l'ecrit plus a la main. La release est RESOLUE A L'EXECUTION en
+   listant le seau, et le resultat est garde six heures par instance (c'est un
+   appel HTTP de quelques kilo-octets, pas une lecture Parquet). Si la liste
+   est illisible — reseau coupe, format change — on retombe sur la derniere
+   release vue a la main, et on le DIT dans les journaux : un repli silencieux
+   est exactement ce qui a fait durer la panne. */
+const OVERTURE_SEAU = "overturemaps-us-west-2";
+const OVERTURE_REGION_S3 = "us-west-2";
+/* Repli : la plus recente vue le 04/12/2026. Elle finira par disparaitre elle
+   aussi ; c'est pour ca qu'elle n'est qu'un repli, jamais le chemin normal. */
+const OVERTURE_REPLI = "2026-11-18.0";
+const OVERTURE_CACHE_MS = 6 * 3600 * 1000;
+
+let _ovRelease = null, _ovQuand = 0;
+
+/* Trie « 2026-11-18.0 » correctement, y compris si le suffixe passe a deux
+   chiffres : la date en texte, puis le suffixe en nombre. */
+function _ovPlusRecente(a, b) {
+  const [da, na] = [a.slice(0, 10), Number(a.slice(11)) || 0];
+  const [dbb, nb] = [b.slice(0, 10), Number(b.slice(11)) || 0];
+  if (da !== dbb) return da < dbb ? -1 : 1;
+  return na - nb;
+}
+
+async function releaseOverture() {
+  if (_ovRelease && Date.now() - _ovQuand < OVERTURE_CACHE_MS) return _ovRelease;
+  try {
+    const url = "https://" + OVERTURE_SEAU + ".s3." + OVERTURE_REGION_S3 +
+                ".amazonaws.com/?list-type=2&prefix=release/&delimiter=/";
+    const rep = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!rep.ok) throw new Error("HTTP " + rep.status);
+    const xml = await rep.text();
+    const vues = [];
+    const re = /<Prefix>release\/(\d{4}-\d{2}-\d{2}\.\d+)\/<\/Prefix>/g;
+    let m;
+    while ((m = re.exec(xml)) !== null) vues.push(m[1]);
+    if (!vues.length) throw new Error("aucune release dans la reponse du seau");
+    vues.sort(_ovPlusRecente);
+    const choisie = vues[vues.length - 1];
+    if (choisie !== _ovRelease) console.log("overture-release:", choisie, "parmi", vues.length, "disponibles");
+    _ovRelease = choisie;
+  } catch (e) {
+    /* On n'avale pas : si ce repli s'allume souvent, la resolution est cassee
+       et c'est la prochaine panne mondiale qui s'annonce. */
+    console.error("overture-release: liste illisible (" + (e && e.message) +
+                  ") — repli sur " + OVERTURE_REPLI + ", qui peut avoir ete retiree.");
+    _ovRelease = OVERTURE_REPLI;
+  }
+  _ovQuand = Date.now();
+  return _ovRelease;
+}
+
+function cheminOverture(release) {
+  return "s3://" + OVERTURE_SEAU + "/release/" + release + "/theme=places/type=place/*";
+}
 const RAYON_KM = 2.5;
 /* Second passage pour les zones presque vides : voir le commentaire en face
    des deux appels a lire(), plus bas. */
@@ -209,6 +278,7 @@ exports.chercherCommerces = onCall(
       const dLat = rayonKm / 111, dLng = rayonKm / (111 * Math.cos(lat * Math.PI / 180));
       const xmin = lng - dLng, xmax = lng + dLng, ymin = lat - dLat, ymax = lat + dLat;
       const con = await duck();
+      const OVERTURE = cheminOverture(await releaseOverture());
       const r = await con.runAndReadAll(`
         SELECT id, names.primary AS nom, categories.primary AS cat, confidence,
                bbox.ymin AS lat, bbox.xmin AS lon
