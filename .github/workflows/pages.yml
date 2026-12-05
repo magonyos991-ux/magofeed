@@ -443,6 +443,26 @@ jobs:
             echo "::error::index.html : une balise <script src=\"data/…\"> est restee sans ?v=."
             exit 1
           fi
+          # LES TRANCHES app/*.js AUSSI, et ce trou a ete trouve par trois
+          # relectures independantes le 05/12 : la verification ci-dessus ne
+          # parle que de data/. Une balise app/ restee sans ?v= serait servie
+          # depuis le cache HTTP apres une mise a jour, et l'utilisateur ferait
+          # tourner l'ANCIEN code d'une partie de l'app avec le NOUVEAU du
+          # reste — avec un deploiement tout vert. Sans tranche, ce grep ne
+          # trouve rien et ne bloque rien.
+          if grep -nE '<script src="app/[A-Za-z0-9_.-]+\.js">' index.html; then
+            echo "::error::index.html : une balise <script src=\"app/…\"> est restee sans ?v=."
+            exit 1
+          fi
+          # ET L'INDENTATION DES ENTREES APP_SHELL EST PORTEUSE DE SENS. Le sed
+          # de l'estampillage est « s#^(  \"\./(data/…|app/…|app\.css))\",# » :
+          # il exige EXACTEMENT DEUX espaces en tete de ligne. Une entree
+          # indentee autrement n'est pas estampillee, et le grep « ?v= »
+          # ci-dessus reste vert parce que les AUTRES entrees le sont.
+          if grep -nE '^\s*"\./app/[A-Za-z0-9_.-]+\.js"' sw.js | grep -vE '^[0-9]+:  "' ; then
+            echo "::error::sw.js : une entree APP_SHELL de app/ n'a pas exactement deux espaces d'indentation — le sed de l'empreinte ne la touchera pas."
+            exit 1
+          fi
           if grep -nE '^  "\./(data/[A-Za-z0-9_.-]+\.js|app\.css)",' sw.js; then
             echo "::error::sw.js : une entree APP_SHELL est restee sans ?v=."
             exit 1

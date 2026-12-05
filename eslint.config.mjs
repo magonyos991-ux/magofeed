@@ -45,6 +45,73 @@ function globalsFromData() {
   return out;
 }
 
+/* ══ LES NOMS DE L'APPLICATION, OU QU'ILS VIVENT ═══════════════════════════
+   LA SIXIEME LISTE, ET PERSONNE NE L'AVAIT COMPTEE. Le bloc <script> de
+   31 225 lignes de index.html va etre coupe en tranches app/*.js. Trois
+   relectures independantes du 05/12/2026 ont trouve la meme chose, que mes
+   six regles de decoupe ne couvraient pas : eslint.config.mjs n'a de bloc que
+   pour les fichiers .html, pour data/ et sw.js, et functions-a-deployer/ + growth/.
+   Mesure directe : « npx eslint --print-config app/x.js » rend ZERO regle,
+   ZERO globale et sourceType "module" — alors que le code est un script
+   classique. Une tranche sortirait donc entierement du linter EN SILENCE, et
+   ce linter bloque le deploiement (lint.yml et pages.yml).
+
+   ET LE PROBLEME EST DANS LES DEUX SENS. Les tranches et le bloc en ligne de
+   index.html partagent UN SEUL espace de noms global, parce qu'un <script src>
+   classique n'isole rien. Apres une coupe :
+     - une tranche qui appelle une fonction restee dans index.html,
+     - et du code reste dans index.html qui appelle une fonction sortie,
+   sont tous deux parfaitement corrects a l'execution. Sans les globales
+   ci-dessous, no-undef en ferait des erreurs : une relecture a mesure 91
+   erreurs no-undef avec un bloc app/ naif. Eteindre no-undef serait la
+   solution facile et la mauvaise : c'est la regle qui attrape une faute de
+   frappe sur un nom de variable. On declare donc les noms, des deux cotes.
+
+   Meme methode que globalsFromData juste au-dessus : acorn, les instructions
+   de PREMIER NIVEAU seulement. Tant qu'aucune tranche n'existe, ces deux
+   fonctions rendent ce qu'elles ont toujours rendu et rien ne change. */
+function nomsDuPremierNiveau(code, source) {
+  const out = {};
+  let ast = null;
+  for (const type of ["script", "module"]) {
+    try { ast = parse(code, { ecmaVersion: 2022, sourceType: type }); break; } catch (e) { ast = null; }
+  }
+  /* UN FICHIER QU'ON N'ARRIVE PAS A LIRE DOIT LE DIRE. Rendre {} en silence
+     ferait croire qu'il ne declare rien, et no-undef crierait au loup sur du
+     code sain — exactement le defaut que ce depot retire partout. */
+  if (!ast) { console.error("eslint.config.mjs : " + source + " n'a pas pu etre analyse ; ses noms ne seront pas declares"); return out; }
+  for (const node of ast.body) {
+    if (node.type === "VariableDeclaration")
+      for (const d of node.declarations) if (d.id.type === "Identifier") out[d.id.name] = "writable";
+    if (node.type === "FunctionDeclaration" && node.id) out[node.id.name] = "writable";
+    if (node.type === "ClassDeclaration" && node.id) out[node.id.name] = "writable";
+  }
+  return out;
+}
+
+/* Les noms declares par les tranches app/*.js : indispensables au bloc des fichiers .html, sinon le code reste dans index.html ne les verrait plus. */
+function globalsFromApp() {
+  let fichiers = [];
+  try { fichiers = readdirSync("app").filter((f) => f.endsWith(".js")).sort(); } catch (e) { return {}; }
+  const out = {};
+  for (const f of fichiers) Object.assign(out, nomsDuPremierNiveau(readFileSync(`app/${f}`, "utf8"), `app/${f}`));
+  return out;
+}
+
+/* Les noms declares par les blocs <script> EN LIGNE de index.html :
+   indispensables au bloc des tranches app/, sinon une tranche ne verrait plus le
+   code qui est reste. On ne prend que les blocs sans src et sans type, c'est
+   a dire ceux qui portent le JavaScript de l'application. */
+function globalsFromIndexInline() {
+  let html = "";
+  try { html = readFileSync("index.html", "utf8"); } catch (e) { return {}; }
+  const out = {};
+  const re = /<script(?![^>]*\s(?:src|type)=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let m, n = 0;
+  while ((m = re.exec(html)) !== null) { n++; Object.assign(out, nomsDuPremierNiveau(m[1], "index.html, bloc en ligne " + n)); }
+  return out;
+}
+
 const BROWSER = {
   window: "writable", document: "readonly", console: "readonly", navigator: "readonly",
   location: "writable", history: "readonly", localStorage: "readonly", sessionStorage: "readonly",
@@ -122,7 +189,22 @@ export default [
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "module",
-      globals: { ...BROWSER, ...globalsFromData() }
+      globals: { ...BROWSER, ...globalsFromData(), ...globalsFromApp() }
+    },
+    rules: BUG_RULES
+  },
+  {
+    /* LES TRANCHES app/*.js. Script CLASSIQUE, pas module : un <script src>
+       sans type="module" s'execute dans l'espace global et au moment ou il
+       est ecrit — c'est toute la raison pour laquelle la coupe est sans
+       danger. Declarer "module" ici ferait analyser le code sous des regles
+       qui ne sont pas les siennes (mode strict implicite, hissage different).
+       Tant que le dossier app/ n'existe pas, ce bloc ne s'applique a rien. */
+    files: ["app/**/*.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "script",
+      globals: { ...BROWSER, ...globalsFromData(), ...globalsFromApp(), ...globalsFromIndexInline() }
     },
     rules: BUG_RULES
   },

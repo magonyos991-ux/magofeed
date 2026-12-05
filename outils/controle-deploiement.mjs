@@ -788,7 +788,41 @@ if (liste) {
           + " avec un deploiement vert");
     }
 
-    /* 6. L'ALLEGEMENT DOIT CONNAITRE app/.
+    /* 6. LE LINTER DOIT VOIR LES TRANCHES — LA SIXIEME LISTE.
+       TROIS RELECTURES INDEPENDANTES L'ONT TROUVEE LE 05/12, et mes six
+       premieres regles ne la couvraient pas. eslint.config.mjs n'avait de bloc
+       que pour les fichiers .html, pour data/ + sw.js, et pour
+       functions-a-deployer/ + growth/. Mesure directe : « npx eslint
+       --print-config app/x.js » rendait ZERO regle, ZERO globale et sourceType
+       « module » alors que le code est un script classique. Une tranche
+       sortait donc entierement du linter EN SILENCE — et ce linter bloque le
+       deploiement, dans lint.yml comme dans pages.yml.
+       ET DANS LES DEUX SENS : les tranches et le bloc en ligne de index.html
+       partagent un seul espace de noms, donc il faut aussi que le bloc des
+       fichiers .html connaisse les noms declares par les tranches, sinon
+       no-undef crie au loup sur du code sain (91 erreurs mesurees avec un bloc
+       app/ naif). D'ou globalsFromApp et globalsFromIndexInline.
+       Mesure apres correction, sur une tranche reelle de 31 195 lignes :
+       20 regles, 1 533 globales, sourceType script, et « npx eslint . » rend
+       zero erreur des DEUX cotes.
+       C'est un controle de FORME : il verifie que le bloc et les deux
+       fonctions existent, pas qu'eslint fait son travail. Son travail a ete
+       mesure a la main ce jour-la, et les chiffres sont ci-dessus. */
+    const cfg = existsSync(join(RACINE, "eslint.config.mjs"))
+      ? readFileSync(join(RACINE, "eslint.config.mjs"), "utf8") : "";
+    const blocApp = /files:\s*\[\s*"app\/\*\*\/\*\.js"\s*\]/.test(cfg);
+    const vuDeHtml = /globalsFromApp\(\)/.test(cfg) && /\.\.\.globalsFromApp\(\)/.test(cfg);
+    const vuDeApp = /globalsFromIndexInline\(\)/.test(cfg);
+    dit(blocApp && vuDeHtml && vuDeApp,
+      (blocApp && vuDeHtml && vuDeApp)
+        ? "le linter couvre les tranches app/, et les deux cotes se voient"
+        : "LE LINTER NE COUVRE PAS LES TRANCHES : eslint.config.mjs manque"
+          + (blocApp ? "" : " le bloc files:[\"app/**/*.js\"]")
+          + (vuDeHtml ? "" : " globalsFromApp() dans le bloc des .html")
+          + (vuDeApp ? "" : " globalsFromIndexInline() dans le bloc app/")
+          + " — une tranche sortirait du linter en silence, alors qu'il bloque le deploiement");
+
+    /* 7. L'ALLEGEMENT DOIT CONNAITRE app/.
        allegerIndex() ne nettoie QUE les blocs <script> SANS attribut src : une
        tranche partirait donc en ligne avec tous ses commentaires. MESURE DU
        05/12 sur une tranche reelle de 31 185 lignes : 1869 Ko -> 1241 Ko brut,
@@ -859,6 +893,15 @@ function toutesLesSources(depart, trouvees) {
     "outils/source-app.mjs",     // c'est lui qui lit, par definition
     "outils/coutures-index.mjs", // son SUJET est « ou couper index.html »
     "outils/alleger-site.mjs",   // il travaille sur _site/index.html, le fichier publie
+    /* QUATRIEME EXCEPTION, ET SA RAISON EST L'INVERSE DES AUTRES. Le travail de
+       globalsFromIndexInline() est precisement de distinguer ce qui est ENCORE
+       dans les blocs <script> en ligne de ce qui est SORTI dans une tranche :
+       les premiers deviennent des globales pour le bloc app/, les seconds pour
+       le bloc des fichiers .html, via globalsFromApp(). Le reconstitueur
+       effacerait exactement cette distinction en recollant tout, et les deux
+       listes deviendraient identiques. Lire index.html en direct est donc ici
+       la bonne lecture, pas un oubli. */
+    "eslint.config.mjs",
   ];
   const fautifs = [];
   const sources = toutesLesSources(RACINE, []);
@@ -876,8 +919,12 @@ function toutesLesSources(depart, trouvees) {
     ? "FICHIER QUI LIT index.html EN DIRECT : " + fautifs.join(", ")
       + " — il deviendra aveugle a la premiere tranche sans rien dire ; passe par"
       + " texteApp() de outils/source-app.mjs"
+    /* LE NOMBRE EST COMPTE, PAS ECRIT. Il disait « les trois exceptions »
+       alors qu'une quatrieme venait d'etre declaree : un message qui annonce
+       le mauvais chiffre est exactement ce que ce depot retire partout. */
     : "aucun des " + sources.length + " fichiers .mjs ne lit index.html en direct,"
-      + " hors les trois exceptions declarees");
+      + " hors les " + EXCEPTIONS.length + " exceptions declarees ("
+      + EXCEPTIONS.join(", ") + ")");
 }
 
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,
