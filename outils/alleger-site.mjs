@@ -25,7 +25,7 @@
    d'origine est recopie tel quel et le script le dit. Un site lent vaut mieux
    qu'un site casse.
 ════════════════════════════════════════════════════════════════════════════ */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { retirerCommentairesJs } from "./sans-commentaires.mjs";
 import { gzipSync } from "node:zlib";
 
@@ -167,7 +167,63 @@ function allegerIndex() {
     + (avant / 1024).toFixed(0) + " -> " + (apres / 1024).toFixed(0) + " Ko compresses)");
 }
 
+/* ── 3. LES TRANCHES app/*.js, QUAND IL Y EN AURA ───────────────────────── */
+/* POURQUOI CETTE FONCTION EXISTE AVANT LA PREMIERE TRANCHE. Le bloc <script>
+   de 31 225 lignes de index.html va etre coupe en fichiers app/*.js — c'est ce
+   qu'une amie developpeuse a conseille a Ilias, et il a choisi « par tranches,
+   sans build ». allegerIndex() ci-dessus ne nettoie QUE les blocs <script>
+   SANS attribut src : une tranche partirait donc en ligne avec tous ses
+   commentaires.
+
+   CE QUE CA COUTERAIT, MESURE. index.html passe de 2344 a 1546 Ko ici : les
+   commentaires font un TIERS du fichier, parce que ce depot commente le
+   pourquoi de chaque correction. Une tranche de 31 185 lignes emporterait donc
+   environ 800 Ko de commentaires chez chaque visiteur, sur sa connexion
+   mobile. Ce n'est pas un detail d'octets : c'est le temps d'ouverture de
+   l'app.
+
+   Le garde-fou de compilation est le meme que pour index.html : si le
+   nettoyage casse le fichier, c'est l'original qui part en ligne, avec un
+   avertissement qui NOMME le fichier et la cause. Et si la tranche tombe au
+   milieu d'une construction (une fonction coupee en deux), new Function()
+   refusera le morceau : le repli protege ce cas aussi. */
+function allegerTranches() {
+  const dossier = SITE + "/app";
+  if (!existsSync(dossier)) {
+    console.log("  app/ : aucune tranche (le code vit encore entierement dans index.html)");
+    return;
+  }
+  const fichiers = readdirSync(dossier).filter((x) => x.endsWith(".js")).sort();
+  if (!fichiers.length) { console.log("  app/ : dossier present mais vide"); return; }
+  const casses = [];
+  let brutAvant = 0, brutApres = 0, zAvant = 0, zApres = 0;
+  for (const nom of fichiers) {
+    const p = dossier + "/" + nom;
+    const src = readFileSync(p, "utf8");
+    let net = src;
+    try {
+      net = retirerCommentairesJs(src);
+      new Function(net);
+    } catch (e) {
+      net = src;
+      casses.push(nom + " : " + String((e && e.message) || e).split("\n")[0]);
+    }
+    writeFileSync(p, net);
+    brutAvant += Buffer.byteLength(src); brutApres += Buffer.byteLength(net);
+    zAvant += gzipSync(Buffer.from(src)).length; zApres += gzipSync(Buffer.from(net)).length;
+  }
+  gagne += (zAvant - zApres);
+  if (casses.length) {
+    console.warn("  app/ : " + casses.length + " tranche(s) livree(s) telles quelles — "
+      + casses.join(" ; "));
+  }
+  console.log("  app/ : " + fichiers.length + " tranche(s), "
+    + (brutAvant / 1024).toFixed(0) + " Ko -> " + (brutApres / 1024).toFixed(0) + " Ko brut   ("
+    + (zAvant / 1024).toFixed(0) + " -> " + (zApres / 1024).toFixed(0) + " Ko compresses)");
+}
+
 console.log("Allegement de ce qui part en ligne :");
 decouperTextes();
 allegerIndex();
+allegerTranches();
 console.log("  total economise sur le reseau : " + (gagne / 1024).toFixed(0) + " Ko compresses");

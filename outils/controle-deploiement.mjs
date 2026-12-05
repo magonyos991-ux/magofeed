@@ -740,6 +740,25 @@ if (liste) {
       const p = join(DOSSIER_OUTILS, n + ".mjs");
       return !existsSync(p) || readFileSync(p, "utf8").indexOf("reperesApp") === -1;
     });
+    /* 4. L'ALLEGEMENT DOIT CONNAITRE app/.
+       allegerIndex() ne nettoie QUE les blocs <script> SANS attribut src : une
+       tranche partirait donc en ligne avec tous ses commentaires. MESURE DU
+       05/12 sur une tranche reelle de 31 185 lignes : 1869 Ko -> 1241 Ko brut,
+       602 -> 335 Ko compresses. Soit 267 Ko compresses telecharges en trop par
+       CHAQUE visiteur, a chaque renouvellement du cache, sur sa connexion
+       mobile. C'est un controle de FORME — il verifie que la fonction existe et
+       qu'elle est appelee, pas qu'elle fait son travail ; son travail a ete
+       mesure a la main ce jour-la, et le chiffre est ci-dessus. */
+    const al = existsSync(join(DOSSIER_OUTILS, "alleger-site.mjs"))
+      ? readFileSync(join(DOSSIER_OUTILS, "alleger-site.mjs"), "utf8") : "";
+    const alOk = /function allegerTranches\(/.test(al) && /\ballegerTranches\(\);/.test(al)
+      && al.indexOf('SITE + "/app"') !== -1;
+    dit(alOk, alOk
+      ? "l'allegement du site connait les tranches app/ (allegerTranches)"
+      : "L'ALLEGEMENT NE CONNAIT PAS app/ : outils/alleger-site.mjs ne nettoie que les"
+        + " blocs <script> sans src, donc la tranche partirait en ligne avec tous ses"
+        + " commentaires — mesure du 05/12 : 267 Ko compresses en trop par visiteur");
+
     dit(sansReperes.length === 0, sansReperes.length
       ? "OUTIL QUI CITERAIT UNE LIGNE FAUSSE : " + sansReperes.join(", ")
         + " — il ecrit « index.html l. N » et une tranche existe ; il doit passer par"
