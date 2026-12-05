@@ -3033,7 +3033,7 @@ window.fbLoadNearbyStores = async function(lat, lng, radiusKm, opts) {
        autre ville) rejouait la banniere et donnait l'impression d'un site
        qui recharge tout. */
     if (banner && !servedFromCache && !(window.STORES && window.STORES.length)) { banner.style.display = "block"; banner.textContent = tr("Recherche des magasins à proximité…"); }
-    var stores = await queryNearbyStores(lat, lng, radiusKm);
+    var stores = await _queryNearbyDemarrage(lat, lng, radiusKm);
     if (mySeq !== window._fbQuerySeq) return stores; // une requête plus récente a pris la main
     /* UNE REPONSE VIDE N'EST PAS UNE ABSENCE DE DONNEES. Servie par le cache
        memoire du SDK (reseau coupe, tunnel, sous-sol), elle REMPLACAIT les
@@ -4795,6 +4795,143 @@ window.fbQueryZone = async function (lat, lng, radiusKm, did) {
   } catch (e) { console.warn("chemin allégé indisponible, chemin complet:", e); }
   return fusionnerDoublons(await queryNearbyStores(lat, lng, radiusKm));
 };
+
+/* ============================================================================
+   LE CHARGEMENT DU DEMARRAGE PASSE, LUI AUSSI, PAR LE CHEMIN LEGER.
+   Jusqu'ici seule la carte etait allegee. Le chargement qui peuple l'accueil,
+   la recherche et les listes (fbLoadNearbyStores) restait sur le SDK : documents
+   entiers, par le canal en long polling que l'on a impose pour que iOS ne tue
+   plus la page. Le long polling a regle la memoire (1,6 Go -> 100 Mo) mais il
+   rallonge le premier chargement de quelques secondes, et il telecharge encore
+   le champ « drinks », 96 % des octets, que l'app jette presque entierement.
+
+   POURQUOI ON PEUT S'EN PASSER. Sur un magasin importe d'OpenStreetMap (son
+   identifiant commence par « o »), _stripAutoDrinks ne garde de `drinks` que ce
+   qui a une confirmation > 0 : tout le reste est un rayon devine, efface au
+   rendu. On reconstruit donc `drinks` depuis `confirmations`, qu'on a deja, et
+   on obtient ce que l'app aurait garde — sans telecharger le reste.
+
+   POURQUOI LES AUTRES CHAMPS SONT LES BONS. La liste ci-dessous est celle que
+   compactStore ecrit dans le cache local : l'app sait deja demarrer six heures
+   sans reseau avec exactement ces champs. On ne lui en retire aucun, et on ne
+   devine rien : drinksVerified est lu tel quel (c'est lui qui allume le « en
+   stock » d'un catalogue d'enseigne verifie, avec ou sans confirmation).
+
+   CE QUI N'EST PAS RECONSTRUIT. Un magasin cree par la communaute (identifiant
+   sans « o ») n'est pas soumis a _stripAutoDrinks : un ancien signalement fait
+   de loin peut figurer dans drinks sans confirmation, et il s'affiche. Pour
+   ceux-la on demande le document entier, a part. Ils sont rares ; au-dela de
+   MAGO_COMPLETS_MAX on renonce et on laisse le SDK faire, comme avant.
+
+   FILET. Le moindre pepin (reseau, reponse inattendue, zone vide, trop de
+   magasins hors OpenStreetMap) ramene a queryNearbyStores, le chemin d'origine,
+   inchange. MAGO_DEMARRAGE_LEGER a false, ou localStorage.magoDemarrageSdk = "1"
+   sur un appareil, coupe tout ce bloc.
+   ============================================================================ */
+var MAGO_DEMARRAGE_LEGER = true;
+var MAGO_COMPLETS_MAX = 600;
+var MAGO_CHAMPS_DEMARRAGE = MAGO_CHAMPS_LEGER.concat([
+  "drinksVerified", "address", "phone", "website", "description", "claimPending",
+  "community", "seenAt", "confirmedBy", "confirmedAt", "absentBy", "absentAt",
+  "certifiedAt", "verifiedSource"
+]);
+/* Les boissons qu'un humain a vues : ce que _stripAutoDrinks garderait. */
+function _drinksConfirmees(conf) {
+  var out = [];
+  Object.keys(conf || {}).forEach(function (k) {
+    var n = Number(k);
+    if (!isNaN(n) && Number(conf[k]) > 0) out.push(n);
+  });
+  out.sort(function (a, b) { return a - b; });
+  return out;
+}
+/* Documents entiers (drinks et drinksVerified seulement), par lots : batchGet
+   applique les memes regles de lecture que la requete de zone. */
+async function _restCompletsDrinks(ids) {
+  var racine = "projects/" + firebaseConfig.projectId + "/databases/(default)/documents/stores/";
+  var out = {};
+  for (var i = 0; i < ids.length; i += 100) {
+    var lot = ids.slice(i, i + 100);
+    var r = await fetch(_urlRest(":batchGet"), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        documents: lot.map(function (id) { return racine + id; }),
+        mask: { fieldPaths: ["drinks", "drinksVerified"] }
+      })
+    });
+    var rows = await r.json();
+    if (!r.ok || !Array.isArray(rows)) throw new Error("REST batchGet " + r.status);
+    for (var j = 0; j < rows.length; j++) {
+      if (rows[j].error) throw new Error(rows[j].error.message || "REST batchGet erreur");
+      if (rows[j].found) out[String(rows[j].found.name || "").split("/").pop()] = _docRest(rows[j].found);
+    }
+  }
+  return out;
+}
+window.fbZoneDemarrage = async function (lat, lng, radiusKm) {
+  var t0 = Date.now();
+  var box = boundingBox(lat, lng, radiusKm);
+  var docs = await _restPages(
+    { from: [{ collectionId: "stores" }], where: { compositeFilter: { op: "AND", filters: _filtresBande(box.latMin, box.latMax) } } },
+    MAGO_CHAMPS_DEMARRAGE, 1000, 20);
+  var out = [], vus = {}, parId = {}, horsO = [];
+  for (var i = 0; i < docs.length; i++) {
+    var d = docs[i];
+    var id = String(d.name || "").split("/").pop();
+    if (!id || vus[id]) continue;             // frontiere de page : un doc peut arriver 2x
+    vus[id] = 1;
+    var o = _docRest(d);
+    if (o.lat == null || o.lng == null) continue;
+    if (o.lng < box.lngMin || o.lng > box.lngMax) continue;
+    var dist = haversineKm(lat, lng, o.lat, o.lng);
+    if (dist > radiusKm) continue;            // la boite deborde le cercle : on tranche ici
+    if (id.charAt(0) === "o") {
+      o.drinks = _drinksConfirmees(o.confirmations);
+      /* Ce que _stripAutoDrinks fait aussi : sur un magasin « o » dont le
+         rayon contenait des boissons sans confirmation (le cas courant), il
+         filtre drinksVerified par confirmations > 0. Sans ce filtre ici, un
+         « rayon verifie » sans personne derriere s'allumerait en vert la ou
+         l'ancien chemin ne l'allumait pas : le vert se merite. On suppose,
+         comme les ecritures de l'app, que drinksVerified est inclus dans
+         drinks ; un cas ou il ne le serait pas verrait ses entrees non
+         confirmees masquees, jamais ajoutees. */
+      if (o.drinksVerified && o.drinksVerified.length) {
+        var confO = o.confirmations || {};
+        o.drinksVerified = o.drinksVerified.filter(function (x) { return Number(confO[x]) > 0; });
+      }
+    } else horsO.push(id);
+    parId[id] = normalizeStore(o, id, dist);
+    out.push(parId[id]);
+  }
+  if (horsO.length) {
+    if (horsO.length > MAGO_COMPLETS_MAX) throw new Error(horsO.length + " magasins hors OpenStreetMap : on laisse le SDK");
+    var complets = await _restCompletsDrinks(horsO);
+    var disparus = {};
+    horsO.forEach(function (id) {
+      var c = complets[id];
+      if (!c) { disparus[id] = 1; return; }   // supprime entre les deux lectures : il n'existe plus
+      parId[id].drinks = c.drinks || [];
+      if (c.drinksVerified) parId[id].drinksVerified = c.drinksVerified;
+    });
+    out = out.filter(function (s) { return !disparus[s.fbId]; });
+  }
+  window._fbDernierChargement = { chemin: "leger", n: out.length, horsO: horsO.length, ms: Date.now() - t0 };
+  return out;
+};
+/* Le point d'entree que fbLoadNearbyStores appelle a la place du SDK. */
+async function _queryNearbyDemarrage(lat, lng, radiusKm) {
+  var coupe = false;
+  try { coupe = localStorage.getItem("magoDemarrageSdk") === "1"; } catch (e) { coupe = false; }
+  if (MAGO_DEMARRAGE_LEGER && !coupe) {
+    try {
+      _lectureDepuisCache = false;              // une reponse REST vient du reseau, jamais du cache du SDK
+      var legers = await window.fbZoneDemarrage(lat, lng, radiusKm);
+      if (legers && legers.length) return legers;
+    } catch (e) { console.warn("démarrage allégé indisponible, chemin du SDK:", e); }
+  }
+  window._fbDernierChargement = { chemin: "sdk" };
+  return queryNearbyStores(lat, lng, radiusKm);
+}
 window.fbImportStores = async function(list, onProgress) {
   await ensureAuthed();
   var done = 0;

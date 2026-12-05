@@ -497,3 +497,12 @@ fil. Les plus récents en bas.
 - 2026-12-05 : écriture de HISTORIQUE.md, la chronique du 15 septembre au
   27 novembre 2026 (214 commits), pour que le projet garde sa mémoire quand
   les conversations changent.
+- 2026-12-05 : le chargement du demarrage (fbLoadNearbyStores) passe par le
+  chemin leger REST au lieu du SDK : sur une base fabriquee de 4 865 magasins,
+  2,5 Mo au lieu de 10,1 Mo, premier lot a 1,8 s au lieu de 5,1 s (reseau simule
+  a 20 Mbit/s). Pourquoi : le long polling rallongeait le premier chargement et
+  `drinks` (96 % des octets) etait presque tout jete. Le SDK reste le filet,
+  inchange, sur toute anomalie. Preuve : outils/essai-demarrage-leger.mjs (23
+  epreuves ; sur l'ancien code 8 sur 13 echouent). Limites dites : l'« avant »
+  mesure est le meme contenu en documents entiers, pas le SDK (injouable hors
+  ligne) ; la memoire du SDK ne se mesure que sur iPhone.
