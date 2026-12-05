@@ -1,0 +1,499 @@
+# Historique de Magofeed
+
+## À quoi sert ce fichier
+
+Ce fichier raconte d'où vient l'application et où elle en est. Il est écrit
+pour quelqu'un qui arrive sans rien connaître du projet : un nouveau fil de
+travail, ou Ilias lui-même dans six mois. Dix minutes de lecture doivent
+suffire pour comprendre ce qui a été construit, pourquoi, et ce qui attend.
+
+Il ne remplace ni le README (comment le code est rangé), ni les documents
+listés à la fin. Il les relie dans le temps.
+
+La règle, sans exception : chaque fil de travail qui livre quelque chose
+d'important ajoute deux ou trois lignes en bas de ce fichier, dans le
+« Journal des fils » : la date, ce qui a été fait, pourquoi. Pas de bilan.
+Le détail reste dans les messages de commit, la vraie mémoire du projet : ils
+disent le problème vécu, la mesure faite, et ce qui a changé.
+
+## L'app en une page
+
+**Ce qu'elle fait.** Magofeed répond à une question : quel magasin près de
+moi a la boisson que je cherche. La réponse vient des gens qui y sont passés
+et l'ont vue en rayon. Le domaine est volontairement étroit : des boissons
+rares ou introuvables (Mountain Dew, Mogu Mogu, éditions limitées de Red Bull,
+sodas importés), et jamais d'alcool, pas même du 0,0 %. Le site est en ligne
+sur GitHub Pages ; les données vivent chez Firebase, en Europe.
+
+**Les écrans.** L'accueil (« Autour de toi », la mission du jour). La
+recherche, qui propose dès la deuxième lettre. La fiche d'une boisson : la
+réponse d'abord (le plus proche qui l'a), une carte courte, les magasins, le
+sucre et les calories, les alternatives au même goût. La fiche d'un magasin :
+boissons, horaires, « Y aller ». La carte d'exploration : pins verts (vu en
+rayon), ambre (possible), gris (en retrait). Le scanner, qui reconnaît aussi
+une canette sans code. La chasse : chasses en cours, veilles, codes-barres à
+confirmer, recommandations. Le profil : points, niveau, série, amis,
+messagerie. Les réglages. L'administration, réservée à un seul compte.
+
+**La pile technique.** Un seul fichier index.html (38 306 lignes au 27
+novembre 2026, 88 grands en-têtes), en HTML, CSS et JavaScript sans
+framework et sans étape de compilation. app.css pour les styles, sw.js pour
+le hors ligne. Le dossier data/ porte le catalogue (drinks.js, 4 450 fiches,
+6 650 codes-barres), les traductions (textes.js), la nutrition, les dessins
+de canettes, les horaires belges d'OpenStreetMap. Firebase fournit Firestore,
+Auth, les Cloud Functions (Node 22, dossier functions-a-deployer/) et les
+notifications. Leaflet dessine les cartes, OpenStreetMap et Overture Maps
+fournissent les commerces, Open Food Facts les photos et la nutrition.
+
+**Les deux distributions.** Le site, publié à chaque poussée sur main. Et la
+même page embarquée dans une coquille native Capacitor : un APK Android signé
+publié en release GitHub, un projet iOS prêt pour TestFlight. Même base.
+
+**Les deux comptes.** Le compte utilisateur : anonyme au départ, puis Google,
+ou un compte Magofeed par adresse et mot de passe, ou les deux liés sur un
+même joueur. Le compte commerçant : un gérant revendique sa boutique avec
+trois preuves, l'administrateur certifie, et le gérant obtient la pastille
+bleue, sa fiche modifiable, sa vitrine, son annonce, son tableau de bord.
+
+**Les points et la chasse.** Le score est calculé par le serveur à partir des
+preuves que les contributions laissent dans Firestore. Un « vu en rayon » à
+moins de 500 m paie plein tarif ; au-delà il paie un point. La chasse est une
+alerte sur une boisson introuvable : les gens dans leur zone (1 à 50 km,
+choisie par celui qui reçoit) sont prévenus, celui qui la trouve gagne des
+points, la chasse s'arrête quand quelqu'un l'a eue en main.
+
+**L'administration.** Un écran dans l'app, en français, protégé par isAdmin() :
+demandes de commerçants, journal des alertes serveur, erreurs clients,
+sauvegardes, points offerts ou rendus, recalcul des scores, collabs de marque.
+
+## La chronique
+
+### Septembre 2026 (du 15 au 30)
+
+**La carte téléchargeait des dizaines de mégaoctets.** Sur iPhone, l'app
+« se relançait toute seule » dès qu'on ouvrait Paris. Mesure en production :
+65,7 Mo à 12 km, dont 96 % pour le champ drinks, des assortiments probables
+posés en masse et jamais confirmés. La carte ne demande plus ce champ : Paris
+passe à 2,82 Mo, Bruxelles de 37,8 à 2,40 Mo, zéro magasin perdu (12d5749,
+9609c27). « Qui a cette boisson ? » devient une requête à part, bornée par
+deux index composites que l'app détecte seule (0b02af2). Un seul fichier
+d'index dans le dépôt : un déploiement d'index remplace la liste entière et
+en aurait effacé huit (eba7d73).
+
+**Un rayon probable n'est jamais un stock.** Les 25 936 indépendants de la
+base (sur 34 137 magasins) reçoivent un rayon probable par type de commerce,
+comme les 8 201 magasins d'enseigne, sans recopie : 22 ensembles et une
+étiquette par magasin (2fb8b45). « En stock » n'a plus qu'une définition,
+magasinConfirmePour : quelqu'un l'y a vue. Les pins, la liste et les flèches
+de bord disaient chacun autre chose (8e35166, 9b49dea).
+
+**La chasse, auditée et rejouée.** La mission du jour ne se validait que par
+un chemin, la chasse partait sans position GPS, un verrou de six heures par
+personne faisait taire tout le téléphone (17e1bfb). Un seul rayon, celui du
+destinataire, écrit dans pushTokens et relu par le serveur (90e6323). La
+chasse annonçait son succès avant d'avoir écrit (1024c0c). Le voisin à 200 m
+était invisible : les positions publiques sont arrondies à 11 km et le filtre
+comparait à l'exact (b3e8806). Confirmer une boisson déjà rattachée ne
+prévenait personne (4ab2003). La chasse dure jusqu'à la validation en main et
+tout le monde la voit (c7618bc). Pas de chasse pour une boisson déjà
+trouvable à 400 m : on dit où elle est (daf51e1).
+
+**Les points qui restaient à zéro.** Le rapport ne portait pas la distance
+quand le magasin ne venait pas de la liste des proches ; le serveur lisait
+« inconnue » et ne créditait rien, pendant que l'app affichait +3 (daf51e1).
+
+**Les amis, complets.** Six états de relation, chacun avec sa liste, son
+action et son retour. Le trou réel : on pouvait bloquer sans jamais pouvoir
+débloquer. Onglets Amis, Demandes, Bloqués, et un clavier d'emojis (c705ba4).
+
+**Zéro alcool, pour de vrai.** 27 noms passaient la barrière (whiskies,
+cocktails, bières, spritz). Un « 0,0 % » dans le nom annulait tout le reste de
+l'étiquette. Chaque degré est examiné ; un seul degré non nul refuse. Trois
+mots essayés puis retirés parce qu'ils bloquaient treize boissons sans alcool
+(mojito, pina colada, bavaria) : un parfum n'est pas un alcool (b4e1504).
+
+**Le dépôt devient reprenable.** Un README, et les 260 épreuves des règles
+Firestore dans la chaîne de publication : rouges, rien n'est publié (a2711b4).
+Douze parcours utilisateur rejoués sur l'émulateur deviennent des tests
+permanents (77da443). ESLint est lancé en local avant chaque poussée (e341671).
+
+**Le scan dit vrai.** Les deux Mountain Dew françaises (sans sucre, aux
+édulcorants) manquaient : scanner la canette qu'on croise vraiment ici ne
+donnait rien (ca1c613). 981 magasins avaient deux fiches ; elles sont
+fusionnées à la lecture, rien n'est écrit en base (709703a).
+
+**Android depuis GitHub.** Un bouton construit un .aab signé pour la Play
+Console, sans Android Studio ni Mac ; la clé vit dans quatre secrets GitHub
+(84965a6).
+
+### Octobre 2026
+
+**Le scanner lisait une autre image que celle qu'on cadrait.** Deux flux
+caméra, deux balises vidéo : la cause tenait en un mot de configuration.
+Les UPC-E (petites canettes américaines) passaient à 58 % ; 100 % après. Le
+lecteur matériel du téléphone est utilisé quand il existe (8bf5e7d).
+
+**Les crashs iPhone en balade.** Tuiles et marqueurs gardés après fermeture,
+écouteurs jamais retirés, caches sans borne : tout est rendu. Plafond de
+1 200 marqueurs au lieu de 3 000, et la bannière de recherche ne s'affiche
+plus que si l'app n'a rien à montrer (e5ec387, 8c7c815).
+
+**La recherche refaite.** Trois personnes écrivaient la même boisson de trois
+façons et une seule la trouvait. Mots voisins en trois langues, tournures
+ramenées à un jeton, classement par score : 30/40 puis 39/40 requêtes réelles
+dans les cinq premiers (8bb4c63). Suggestions dès la deuxième lettre, couleur
+qui mène au parfum (« fanta jaune »), marque demandée qui écarte les autres
+(28614cf). Passe exhaustive de 12 319 recherches : 100 % des noms exacts en
+premier (d741749, 18ec182). Fautes de pouce, catégories, pluriels
+néerlandais, volumes qui précisent sans exclure (2ca3391).
+
+**Les doublons du catalogue.** La peur d'Ilias était fondée : le garde-fou
+anti-doublon se taisait sur 1 339 fiches, 29 % du catalogue, parce qu'il
+cherchait les marques comme des morceaux de texte (aa3022c). La barrière
+apprend le produit phare, les couleurs d'édition, les tailles (4b3746b,
+163f6ff). 88 doublons retirés en deux passes, chaque groupe fusionné seulement
+à l'unanimité de trois vérificateurs : 4 543 fiches puis 4 455, 6 650
+codes-barres avant comme après (52c3146, 0dbd9c4). « Pur jus » et « jus »
+restent deux produits. Le nom donné par la personne survit en alias quand le
+nom officiel arrive (0b727a0). Le doublon serveur vu par Ilias a sa cause
+fermée (c9ba02a, 27cc390).
+
+**Recommander, sans jamais parler de santé.** Quatrième onglet de la chasse,
+vocabulaire fermé à cinq motifs, seuils affichés en chiffres, aucun classement
+du pire. Les +3 points de l'ancien bouton et le compteur indéfendable sont
+retirés (6afe9bd).
+
+**Plus léger au démarrage.** 8,1 s puis 5,8 s pour être utilisable ; 680 Ko
+puis 352 Ko téléchargés. Les traductions sont découpées par langue au
+déploiement, un francophone n'en télécharge aucune ; les commentaires sortent
+de ce qui est livré (f37e375). Plein écran sous 560 px (1547aaa).
+
+**La fiche d'une boisson, la réponse d'abord.** Trente actions cliquables
+tombent à une action principale et quatre outils ; la carte réponse dit
+« Pas encore confirmé ici » tant que personne n'a vu (d75c7e1, 27e1310).
+Alternatives au même goût, tirées du catalogue (c9050b9). Sucre et calories
+pour 3 801 boissons sur 4 455, récoltés une fois chez Open Food Facts et figés
+dans data/nutrition.js (34fa5c2, 67c6268). On cesse d'afficher des absences
+(f7c6874) ; la liste des magasins passe de 190 à 103 px par carte (2d56ec4).
+
+**La carte de la fiche, honnête et lisible.** La légende est tirée du
+comptage réel des pins ; la vue cadre sur moi et le plus proche, plancher de
+zoom 11 ; « 2 possibles · +10 plus loin » (d23325c, 00033fa, ee502e0,
+1d02814). L'en-tête sépare « en rayon » et « possibles » (5feb257, 14d7b84).
+Retour revient d'où l'on vient (8fd8b69). Les autres magasins restent sur la
+carte, gris, sinon on ne peut pas déclarer un stock là où l'app l'ignore
+(ecec465). Un contrôle avant mise en ligne parcourt les écrans et échoue à la
+moindre erreur JavaScript (349a9f7).
+
+**Le verre et le sonar.** Le carré de chargement devient un verre qui se
+remplit, plein quand l'app est prête, et un sonar aux quinze endroits qui
+attendent (8fc8e82). La couleur du verre se gagne avec le niveau et se
+choisit dans Paramètres ; la règle Firestore en fait une vraie récompense
+(81dede6).
+
+**Le compte Magofeed natif.** Adresse et mot de passe sans Google, liaison
+avec Google sur un même compte, les inverses qui manquaient (se déconnecter,
+délier, changer, supprimer). Le piège : sans e-mail de vérification, Firebase
+détruit le mot de passe à la première connexion Google (3c38b45). Trois trous
+mesurés à l'émulateur : « mot de passe oublié » disait qui est inscrit,
+changer d'adresse était impossible, changer de mot de passe ne déconnectait
+pas le voleur (598cc92). 28 scénarios sur les vraies fonctions, dans la CI.
+
+**Le balayage des affirmations.** Partout où l'app affirmait ce qu'elle ne
+savait pas. Le bouton Waze n'avait jamais fonctionné (743853e). Confirmer un
+stock depuis un pin n'enregistrait rien (92838de). Huit gestes annonçaient des
+points que rien ne versait ; Ilias a tranché : l'app dit la vérité plutôt que
+de hausser le barème (7bea75a, 8b01fb9, 40dc561). Le désabonnement e-mail
+n'écrivait rien (3aa9645). La nutrition n'invente plus de contenance et se
+tait quand elle se contredit (e07db97). « Zéro » n'est pas « on ne sait pas »
+(40e9515).
+
+**Les horaires.** Un bouton d'administration promettait de ne rien écraser et
+aurait effacé les horaires saisis par les commerçants : débranché (0f5f90d).
+À 23 h, la puce « Ouvert » montrait 100 devinettes pour 18 faits ; trois tas
+désormais : ouverts, fermés, inconnus (485de49). Le fichier d'horaires sait
+se refabriquer : récolte hebdomadaire le lundi à 03h17, garde-fous de volume
+et de dérive, une clé par ligne, et rien n'est écrit dans Firestore (068dfe9).
+La première récolte a appris que le fichier couvre Lille et pas la frontière
+belge, et qu'Overpass cite les trois quarts des valeurs (9bf60c4, 12cc371).
+
+**L'app se tient à la verticale** sur Android, iOS et web (bb8405b). L'APK
+installable est produit à côté du .aab (8341068). Le build iPhone pour
+TestFlight existe, non vérifié faute de Mac (5dd4c49). Le scanner reconnaît
+une canette sans code-barres par la brique IA déjà déployée ; l'utilisateur
+confirme toujours d'un tap (1a3bc04). La carte repliée s'ouvre au toucher et
+passe en plein écran pour un itinéraire (ff877ff).
+
+### Novembre 2026
+
+**Le serveur ne déployait plus.** Google a retiré Node 20 le 31 octobre ; le
+dossier passe à Node 22, mesuré sur le paquet assemblé (9cca8a7). Rien ne
+figeait les versions : package-lock.json versionné, npm ci, engine-strict, et
+un garde-fou qui lit la table des runtimes du CLI (3c55998, de26532). Un
+journal de chasse appelait une fonction avant sa déclaration (0fc201e).
+
+**Le commerçant, de bout en bout.** Un paiement ne prouve pas qui tient une
+boutique (18bb083). Revendiquer demande trois preuves : numéro d'entreprise à
+clé vérifiée, téléphone de la boutique, photo d'un code du jour écrit sur
+place (55a3147). Répétition générale sur émulateurs, filmée : le pass complet
+est offert au lancement, l'admin change le pass sans console (5442899). Huit
+gérants fictifs relisent le parcours : guide, « Modifier ma fiche », alertes
+serveur au gérant, 317 épreuves de règles (c0e1701). 114 textes traduits ; le
+✓ du gérant remet vraiment en stock (81aa699).
+
+**Les notifications arrivaient au mauvais endroit.** Le tap ouvrait toujours
+l'accueil : le service worker ne lisait pas le lien là où FCM le met
+(ccf5781). Le bouton de mise à jour disait « à jour » hors ligne (3be2595).
+Une traduction périmée pouvait s'épingler pour tout un déploiement à cause du
+cache de dix minutes de GitHub Pages (4330909). L'APK a un lien permanent en
+release, sans compte GitHub (95bed5e).
+
+**La carte au doigt.** Deux doigts déplaçaient déjà l'aperçu, et le plein
+écran les tuait pour de bon (1fef07d). « +10 plus loin » n'est pas une porte
+(ed7f5bf). « Aldi Paris » ne montrait qu'un Aldi sur huit à cause d'un
+dédoublonnage de villes homonymes (eae5133). Les cartes démontées recevaient
+encore des ordres ; initLeafletMap devient idempotente ; le contrôle avant
+mise en ligne redevient vert après des semaines de rouge (4019afd, 22eb570).
+Un seul chargeur de regroupement, Overpass au calme, zoom 13 de 2,8 s à
+0,3 s (229f9dc).
+
+**Les doublons, à l'envoi.** Un nom déjà au catalogue ouvre sa fiche au lieu
+d'en créer une ; l'ordre des mots est ignoré ; cinq doublons déguisés tombent,
+4 455 fiches puis 4 450 (fd5fd94, 9b109fd). Banc de torture : triple-tap et
+double-envoi ne cassent plus rien (df6e63a). Audit par personas : quatre
+failles hautes et seize moyennes corrigées (43e3ac2).
+
+**Le vert se mérite.** Trois endroits traitaient le rayon probable comme une
+preuve : la pastille « Près de toi », l'élargissement de la recherche, le
+signal de demande (49fe0c0). Le repli du remplissage d'enseignes écrivait des
+pastilles vertes en base avec une provenance inventée (8ef7aed). La
+déclaration de marque : une collab est un seul document, aucun magasin
+modifié, affichage toujours signé « Annonce par X », outil d'administration
+qui refuse l'alcool avant d'écrire, 322 épreuves (fe1b89c, f6dbab8, 1cc2542).
+
+**Les points de la chasse n'arrivaient jamais.** Ils tombaient dans un champ
+que personne ne lit ; une colonne pointsChasse entre dans la somme, et la
+règle ferme la porte (1a2c2d2, 327 épreuves). Un outil recalcule tous les
+scores sans gonfler ceux jamais figés (1d2b863). Relecture adverse : l'ancienne
+colonne, écrivable depuis un navigateur, ne doit pas être payée ; elle est
+comptée et affichée, et c'est une personne qui décide (5368cd6).
+
+**Démarrage et hors ligne.** Une clé localStorage corrompue tuait l'app ;
+journal des erreurs clients vers l'administration (c3c7459). Le service
+worker n'interrompt plus personne en pleine saisie (178 mises en ligne en
+66 jours), installe le bon code malgré le cache de dix minutes de GitHub
+Pages, et a une page de repli (0c3875b). Liste non rebâtie au retour, catalogue
+indexé, splash qui n'attend plus (04e831b). Firestore en long polling : le tas
+JavaScript montait à 1,1 à 1,6 Go au premier lancement et iOS tuait la page ;
+90 à 101 Mo après (93c52d9). Les photos ont un cache et le stockage plein ne
+perd plus les favoris (b8f1637).
+
+**Les alertes admin et la chaîne.** Un secret non déclaré rendait le secours
+e-mail muet ; tout refus de poussée ouvre le secours ; un bouton teste la
+chaîne entière (36ec4e2). Un déploiement Pages en échec ne se relance jamais :
+une exécution neuve, sinon il devient irréparable (c07741f). Une fusion avait
+laissé trois marqueurs de conflit dans index.html (d043f2d). Le build iPhone
+est sauté tant que la clé Apple est absente (9577739).
+
+## Les décisions prises et pourquoi
+
+### Sécurité
+
+- **La clé Firebase web est publique par conception.** Elle est dans la page,
+  comme chez tout site Firebase. Ce qui protège, c'est firestore.rules : tout
+  ce que le client peut écrire, n'importe qui peut l'écrire. Toute
+  modification des règles passe par le banc sur émulateur (327 épreuves au 24
+  novembre). Reste à restreindre la clé par référent HTTP (DEPLOIEMENT-
+  SECURITE.md §4). App Check n'est pas activé : sans initialisation côté app,
+  il couperait tout.
+- **Les points ne sont jamais écrits par le client.** Le serveur recalcule le
+  score depuis les preuves (reports, discoveries, pointsChasse, pointsOfferts).
+  La règle users/{uid} tient une liste d'interdits, champsServeur() ; toute
+  colonne calculée par le serveur s'y ajoute. Le compteur local n'est qu'un
+  affichage optimiste, écrasé au prochain chargement du profil.
+- **Les photos de preuve sont réservées à l'administrateur.** La photo du code
+  du jour vit dans shopClaims, lisible par l'admin et le demandeur, effacée à
+  la décision. La vitrine d'un commerce, elle, est publique et bornée à douze.
+- **Aucun secret dans le dépôt.** Clés de signature Android, compte de service
+  Firebase, clés Apple, clés Stripe : tout vit dans les secrets GitHub ou dans
+  firebase functions:secrets:set. Le .gitignore refuse les fichiers de clés.
+  Personne de légitime ne demandera jamais une clé dans une conversation.
+- **Les positions publiques sont arrondies** au dixième de degré (environ
+  11 km) : croisées avec un profil public, des coordonnées précises donneraient
+  le quartier d'une personne nommée. Le profil public ne porte jamais d'e-mail.
+- **Le lien gérant-boutique** vit dans merchants/{uid}, lisible par son seul
+  propriétaire, plus dans stores.owner.
+
+### Monétisation
+
+- Tout ce qu'un commerçant paierait existe et est offert : pass à trois
+  niveaux (aucun, frigo, complet), écrit par l'admin seul ; vitrine ; annonce ;
+  tableau de bord. La caisse Stripe est écrite et débranchée.
+- Ligne rouge : un paiement n'achète jamais un signal de confiance sur la
+  carte. La pastille bleue se gagne ; une publicité s'achète et se voit.
+- Reprise quand trois conditions sont réunies : l'app dans les stores, trois
+  commerçants actifs par semaine, une structure juridique (numéro
+  d'entreprise). Tant qu'une manque, MONETISATION-decision.md reste une note.
+- Le don existe (une carte du profil, une ligne des réglages, une demande
+  unique après la troisième contribution) et ne débloque rien : dès qu'un
+  paiement débloque quelque chose, c'est un achat soumis aux stores. Il
+  s'allume en remplissant DON_LIEN dans index.html.
+
+### Langues
+
+- Le texte français est la clé. tr("Ta zone") suffit si l'entrée existe dans
+  data/textes.js avec ses traductions : anglais, néerlandais, allemand,
+  espagnol, italien, portugais, turc, polonais, arabe, chinois.
+- verifier-textes.mjs doit sortir à zéro ; francais-restant.mjs mesure les
+  phrases françaises hors table (74 au 25 novembre) et ne doit pas monter.
+  L'écran d'administration reste en français, par choix, et ses fonctions sont
+  nommées dans cet outil.
+- Au déploiement, la table est découpée en un fichier par langue ; un
+  francophone n'en télécharge aucun.
+
+### Catalogue
+
+- Zéro alcool, pas même 0,0 % : data/alcool.js, barrière à l'écriture partout
+  (catalogue, annonces, déclarations de marque, imports de commerces).
+- Chercher et identifier ne sont pas la même chose. La recherche canonise
+  (« sans sucre » vaut « zero ») ; l'identification compare les mots tels
+  qu'écrits (chez Red Bull, Sugarfree et Zero sont deux recettes). Une
+  contenance n'est pas une fiche ; pur jus et jus sont deux produits ; une
+  couleur est souvent un parfum. Les fusions passent par DRINK_MERGES, qui
+  suit rayons, favoris et veilles ; aucune chaîne de redirection n'est tolérée.
+- Un rayon probable (enseigne, type de commerce, annonce de marque) n'est
+  jamais un stock. Seul un humain allume le vert.
+- La nutrition est récoltée une fois et figée dans data/nutrition.js, bornes
+  0 à 40 g de sucre et 0 à 100 kcal ; on ne devine jamais une contenance.
+
+### Comment on teste
+
+- outils/essai-*.mjs : 37 bancs qui font tourner le vrai code dans un vrai
+  navigateur ou contre l'émulateur, sans réseau sortant. Règle : un test est
+  prouvé dans les deux sens, il échoue sur l'ancien code et passe sur le
+  nouveau ; un test qui passe des deux côtés ne prouve rien.
+- outils/controle-avant-mise-en-ligne.mjs parcourt les écrans et doit dire
+  « TOUT EST VERT ». outils/controle-deploiement.mjs vérifie que la commande
+  de déploiement emporte tout ce qu'index.js exige (trois fois mordu).
+- functions-a-deployer/tests-regles : le banc des règles Firestore (Java
+  requis) et le banc des comptes contre l'émulateur Auth, tous deux bloquants.
+- outils/repetition-commercant.mjs rejoue le parcours du gérant à cinq rôles,
+  filmé. ESLint, même version que la CI, avant chaque poussée.
+
+### Comment on déploie
+
+- **pages.yml**, à chaque poussée sur main : épreuves des règles, ESLint,
+  allègement du site, estampillage du service worker (vérifié), publication.
+  Si un déploiement Pages échoue, ne jamais le relancer : lancer une
+  exécution neuve.
+- **serveur.yml**, à la main (bouton « Run workflow ») : règles, index,
+  fonctions, en Node 22 avec npm ci. Volontairement manuel : il touche aux
+  données de vrais gens et à une facture.
+- **android.yml**, à la main : .aab pour la Play Console, APK installable,
+  release GitHub avec lien permanent.
+- **ios.yml**, à chaque poussée sur main et à la main : construit l'app et
+  l'envoie sur TestFlight depuis une machine Apple louée. Sauté tant que les
+  secrets Apple ne sont pas posés.
+- **horaires.yml**, le lundi à 03h17 : récolte des horaires belges, commit
+  seulement s'il y a un changement, puis déclenche pages.yml.
+- **lint.yml** à chaque poussée sur main.
+
+## Où on en est (fin novembre 2026)
+
+- Le site est en ligne et se publie à chaque poussée. Le serveur se déploie
+  depuis GitHub ; 36 fonctions exportées au 1er novembre, sauvegardes
+  quotidiennes déployées.
+- Mesures connues : 34 137 magasins (16 septembre), 4 450 fiches et 6 650
+  codes-barres, 3 801 fiches avec nutrition, 169 comptes dont 164 sans point
+  (13 octobre), 178 mises en ligne entre septembre et novembre.
+- Le parcours commerçant est complet et répété sur émulateur. Aucun
+  commerçant réel n'a encore été démarché.
+- Android : un APK signé avec lien permanent. iOS : le workflow attend ses
+  secrets. Aucune des deux apps n'est dans un store.
+- La déclaration de marque est prête de bout en bout ; aucune collab n'est
+  déclarée.
+- Une réécriture native en React Native et Expo a été commencée dans un autre
+  fil (dossier mobile/, v1 : recherche, fiche, carte, « Y aller »). Elle ne
+  porte ni confirmation, ni scan, ni points, ni chasse. Rien n'est décidé entre
+  continuer l'app actuelle et cette réécriture ; le site reste la référence.
+
+## Ce qui reste
+
+Les décisions qui attendent Ilias :
+
+1. **Les secrets Apple pour TestFlight** : APPSTORE_ISSUER_ID, APPSTORE_KEY_ID,
+   APPSTORE_PRIVATE_KEY, APPLE_TEAM_ID, à poser dans GitHub (Settings,
+   Secrets). Le build iPhone part tout seul ensuite. Il faut un compte Apple
+   Developer (99 $ par an) et un compte Play Console (25 $ une fois).
+2. **Continuer l'app actuelle ou la réécriture Expo de mobile/.** Les deux
+   parlent à la même base ; la réécriture repart de zéro sur tout ce qui fait
+   vivre l'app (confirmer, chasser, scanner, points). À trancher avant d'y
+   remettre du temps.
+3. **Kombucha et kéfir dans la liste des mots alcool** (data/alcool.js). Ils y
+   sont parce que la fermentation laisse des traces d'alcool et que la règle
+   est « pas même 0,0 % ». Mais ce sont des boissons vendues comme sans alcool,
+   et une fiche bloquée ne s'affiche nulle part, donc personne ne peut la
+   signaler. À décider : garder la règle stricte, ou les retirer de la liste.
+4. **Déployer le serveur** après les derniers lots : points de la chasse,
+   recalcul des scores, alertes commerçant et admin. Vérifier que la dernière
+   exécution verte de serveur.yml est postérieure au 26 novembre.
+5. **Les points de l'ancienne colonne « pts »** : comptés et affichés par le
+   recalcul, pas versés. Regarder les valeurs (un petit multiple de cinq est
+   une vraie confirmation, un grand nombre rond ne l'est pas), puis décider.
+   Et regarder la liste des comptes jamais figés avant de figer : un compte à
+   999 999 points écrit depuis une console y figure.
+6. **Nettoyer les pastilles vertes inventées** : les magasins portant la
+   provenance « missions 1-5 (07/2026) » sans qu'on y soit allé. Un outil
+   d'administration de vingt lignes suffit ; c'est une suppression de données
+   de production, donc une décision.
+7. **La migration geohash** : code prêt des deux côtés, 43 % de lectures en
+   moins mesurées, derrière l'interrupteur MAGO_GEOHASH_READY à false. À faire
+   à deux, une fois, sur toute la base.
+8. **Restreindre la clé web par référent** et, plus tard, App Check.
+9. **La monétisation**, aux trois conditions ci-dessus. Numéro d'entreprise
+   d'abord (guichet d'entreprises), puis Stripe en mode empreinte.
+
+Les chantiers techniques ouverts, pour un prochain fil :
+
+- essai-carte-fiche.mjs est instable sans réseau (Leaflet chargé du CDN) et
+  essai-signalement reste à 91/92 : servir les octets épinglés depuis un
+  cache, comme essai-carte-demontee.
+- Les pins peuvent chevaucher la bande d'information de l'aperçu de carte
+  (branche plancher de cadrerSurLesPins, noté dans ed7f5bf). L'étiquette
+  verifiedSource « photos rayon (07/2026) » est en dur. Pas de CSP complète.
+- Snacks et friteries : growth/compter-snacks.js mesure d'abord de combien la
+  carte grossirait, à lancer depuis le PC d'Ilias (Overpass est injoignable
+  depuis les conteneurs de travail).
+- Côté commerçant : déléguer à un employé, déplacer le pin, alerter le gérant
+  quand quelqu'un cherche près de chez lui (COMMERCANT.md). Une ligne de test
+  dans searchLog à effacer depuis la console Firebase.
+
+## Où chercher
+
+| Besoin | Document |
+|---|---|
+| Comprendre le code, le lancer, les contrôles | README.md |
+| Déployer le serveur, les droits de la clé, les sauvegardes, les décisions en attente | DEPLOIEMENT-SECURITE.md |
+| Le détail des fonctions serveur et la commande PowerShell de secours | functions-a-deployer/README.md |
+| Les règles de sécurité, avec le raisonnement de chacune | functions-a-deployer/firestore.rules |
+| Les index Firestore, et pourquoi un seul fichier | INDEX-FIRESTORE-a-creer.md, functions-a-deployer/INDEX-A-DEPLOYER.md |
+| La bascule des points vers le serveur | functions-a-deployer/BASCULE-POINTS-ET-PARRAINAGE.md |
+| Le parcours du commerçant et sa répétition | COMMERCANT.md |
+| Ce qui est décidé et reporté côté argent | MONETISATION-decision.md |
+| Le chemin de l'argent, Stripe, les dons, les arnaques | ARGENT-COMMENT-CA-MARCHE.md |
+| Les textes des fiches store | STORE-LISTING.md |
+| Publier sur Google Play et l'App Store, permissions, captures | STORE-SUBMISSION.md |
+| La réécriture Expo, chantier parallèle non décidé | mobile/README.md |
+| Dépôt de concept et de marque ; stratégie et mesures OSM ; vidéos et kit réseaux | PROPRIETE-INTELLECTUELLE/, growth/, promo/GUIDE-PUBLICATION.md |
+| Les bancs d'essai | outils/ (essai-*.mjs, controle-*.mjs) |
+| Avant et après des écrans refaits ; provenance des horaires belges | apercu-*.html, data/horaires-osm-be.meta.json |
+| Le pourquoi de chaque changement | git log, les messages de commit |
+
+## Journal des fils
+
+Format : une date, ce qui a été livré, pourquoi. Deux ou trois lignes par
+fil. Les plus récents en bas.
+
+- 2026-12-05 : écriture de HISTORIQUE.md, la chronique du 15 septembre au
+  27 novembre 2026 (214 commits), pour que le projet garde sa mémoire quand
+  les conversations changent.
