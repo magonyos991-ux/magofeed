@@ -109,7 +109,7 @@ await pg.route("**/*",(r)=>{
 /* Le greffon du CDN est rendu INJOIGNABLE : c'est la panne qu'on rejoue. */
 await pg.route(/leaflet\.markercluster/,r=>r.abort());
 await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|images\.openfoodfacts\.org/,r=>r.abort());
-await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
+await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
 
 const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}

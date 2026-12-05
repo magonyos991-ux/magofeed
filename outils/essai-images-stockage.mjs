@@ -142,7 +142,7 @@ const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
 const attendre=(ms)=>pg.waitForTimeout(ms);
 
-await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
+await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
 async function demarrer(){
   await pg.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:"domcontentloaded"});
   await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&typeof toggleFav==="function",{timeout:40000});

@@ -56,7 +56,7 @@ await pg.route("**/*",(r)=>{
   if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
   refusees++; return r.abort();
 });
-await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
+await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&typeof window.horaireTexte==="function",{timeout:40000});
 /* Le fichier d'horaires se charge paresseusement : on le reclame et on attend. */

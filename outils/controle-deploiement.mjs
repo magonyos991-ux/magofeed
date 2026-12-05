@@ -1022,6 +1022,39 @@ function toutesLesSources(depart, trouvees) {
     : "aucun des " + sources.length + " fichiers .mjs ne lit index.html en direct,"
       + " hors les " + EXCEPTIONS.length + " exceptions declarees ("
       + EXCEPTIONS.join(", ") + ")");
+
+  /* ══ SAUTER L'INTRODUCTION DEMANDE DEUX CLES, PAS UNE ═══════════════════
+     CE QUE LE 05/12/2026 A MESURE, en prenant une simple capture d'ecran.
+     Les outils a navigateur posent localStorage magoOnboard=1 pour sauter
+     l'introduction. Ca ne suffit plus : l'ecran « Magofeed · 1 sur 5 » est
+     tenu par une AUTRE cle, magoob. Avec la seule magoOnboard, la page
+     s'ouvre sur l'introduction, PAR-DESSUS l'ecran que l'outil croit
+     mesurer. Dix-neuf outils sur trente-sept etaient dans ce cas.
+     CE QUE CA FAUSSAIT POUR DE VRAI, mesure avant/apres sur les memes
+     outils : essai-chinois comptait 285 caracteres chinois sur l'ecran
+     Messages, il y en a 28 — les 257 autres etaient le texte de
+     l'introduction. Et essai-carte-fiche sortait en « SCENE NON JOUEE »
+     parce que sa carte etait couverte ; il est vert depuis.
+     CE QUE CA NE CASSAIT PAS, et c'est pour ca que personne ne l'a vu : un
+     outil qui ne fait que LIRE le DOM trouve quand meme le bon ecran sous
+     l'introduction, et un outil qui CLIQUE aurait rougi bruyamment, puisque
+     Playwright refuse de cliquer un element couvert.
+     resetOnboarding() nomme les quatre cles : magoob, magotuto, magoOnboard,
+     magoCoach. On exige au moins les deux qui comptent. */
+  const sansIntro = [];
+  for (const p2 of sources) {
+    const rel2 = p2.slice(RACINE.length + 1);
+    const t2 = readFileSync(p2, "utf8");
+    if (t2.indexOf("magoOnboard") === -1) continue;
+    if (t2.indexOf("magoob") === -1) sansIntro.push(rel2);
+  }
+  const avecIntro = sources.filter((p2) => readFileSync(p2, "utf8").indexOf("magoOnboard") !== -1).length;
+  dit(avecIntro >= 20, avecIntro + " outil(s) sautent l'introduction"
+    + (avecIntro >= 20 ? "" : " — TROP PEU, cette regle ne mesure pas ce qu'elle croit"));
+  dit(sansIntro.length === 0, sansIntro.length
+    ? "OUTIL QUI POSE magoOnboard SANS magoob : " + sansIntro.join(", ")
+      + " — il mesurera l'app SOUS l'ecran d'introduction, sans rien dire"
+    : "les " + avecIntro + " outils qui sautent l'introduction posent bien les deux cles (magoOnboard et magoob)");
 }
 
 /* ══ UN LECTEUR DE YAML MINIMAL, ET SANS AUCUNE DEPENDANCE ════════════════

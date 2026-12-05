@@ -285,7 +285,7 @@ async function ouvrir(base, mode, options) {
     return r.fulfill({ status: 200, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: await readFile(f) });
   });
   await pg.addInitScript((arg) => {
-    localStorage.setItem("magoOnboard", "1");
+    ["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});
     localStorage.setItem("magoLastPos", JSON.stringify({ lat: arg.lat, lng: arg.lng, ts: Date.now(), acc: 20 }));
     if (arg.coupe) localStorage.setItem("magoDemarrageSdk", "1");
     window.addEventListener("fbStoresLoaded", (e) => { if (window.__t1 === undefined) { window.__t1 = performance.now(); window.__n1 = (e.detail || []).length; } });

@@ -92,7 +92,7 @@ const TS_30H=Date.now()-30*3600*1000;
   await pg.route(u=>!/^http:\/\/127\.0\.0\.1/.test(u.href)&&!/gstatic\.com/.test(u.hostname),r=>r.abort());
   await pg.addInitScript(({cacheV,lat,lng,ts,temoins})=>{
     try{
-      localStorage.setItem("magoOnboard","1");
+      ["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});
       localStorage.setItem("magoLastPos",JSON.stringify({lat:lat,lng:lng,ts:Date.now(),acc:20}));
       localStorage.setItem("magoNearbyCache",JSON.stringify({v:cacheV,lat:lat,lng:lng,radiusKm:10,ts:ts,stores:temoins}));
     }catch(e){}
@@ -163,7 +163,7 @@ const TS_30H=Date.now()-30*3600*1000;
   await pg.route(/github\.io\/magofeed\/data\/horaires-osm-be\.json/,r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify({"999999999":"24/7","__temoin":"Mo-Fr 09:00-17:00"})}));
   await pg.route(u=>!/^http:\/\/127\.0\.0\.1/.test(u.href)&&!/github\.io/.test(u.hostname),r=>r.abort());
   await pg.addInitScript(()=>{
-    try{localStorage.setItem("magoOnboard","1");}catch(e){}
+    try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}
     window.__cap={ecoutes:{},sorties:0};
     window.Capacitor={
       isNativePlatform:function(){return true;},
@@ -260,7 +260,7 @@ const TS_30H=Date.now()-30*3600*1000;
   const requetes=[];
   pg.on("request",r=>{ const u=r.url(); if(/horaires-osm-be/.test(u))requetes.push(u.replace(BASE,"")); });
   await pg.route(u=>!/^http:\/\/127\.0\.0\.1/.test(u.href),r=>r.abort());
-  await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
+  await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
   await pg.goto(BASE+"/index.html");
   await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&typeof window.chargerHorairesOSM==="function",{timeout:40000});
   await pg.waitForTimeout(1200);

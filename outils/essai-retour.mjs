@@ -108,7 +108,7 @@ await pg.route("**/*",(r)=>{
   if(/identitytoolkit\.googleapis\.com/.test(u)){refusees++; return r.abort();}
   return r.continue();
 });
-await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
+await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
 await pg.evaluate(()=>{try{document.getElementById("onboarding")?.remove();}catch(e){}});

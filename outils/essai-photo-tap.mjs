@@ -104,7 +104,7 @@ function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
 /* Trois boissons d'une meme marque, pour que la recherche les montre ensemble.
    Choisies dans le catalogue au demarrage : sans code-barre (la recherche OFF
    passe alors directement par search.pl) et avec un nom simple. */
-await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
+await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:"domcontentloaded"});
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
 await pg.evaluate(()=>{try{document.getElementById("onboarding")?.remove();}catch(e){}});

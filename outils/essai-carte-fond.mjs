@@ -109,7 +109,7 @@ async function page(nav,{overpassDelai}){
     }
     return r.fulfill({status:200,contentType:"application/json",body:'{"elements":[]}'});
   });
-  await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");localStorage.removeItem("magoHorairesZone");}catch(e){}});
+  await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});localStorage.removeItem("magoHorairesZone");}catch(e){}});
   await pg.goto(`http://127.0.0.1:${port}/index.html`);
   await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
   await pg.evaluate(()=>{try{document.getElementById("onboarding")?.remove();}catch(e){}});

@@ -147,7 +147,7 @@ await pg.route(/overpass-api\.de/,r=>{principal++;r.fulfill({status:200,contentT
 await pg.route(/maps\.mail\.ru/,r=>{miroir++;r.fulfill({status:200,contentType:"text/csv",body:TSV,
   headers:{"access-control-allow-origin":"*"}});});
 await pg.route(/overpass\.kumi\.systems/,r=>r.abort());
-await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");localStorage.removeItem("magoHorairesZone");}catch(e){}
+await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});localStorage.removeItem("magoHorairesZone");}catch(e){}
   // samedi 10 h : la plupart des commerces dont on connait l'horaire sont ouverts
   window.__forceNow=new Date(2026,10,28,10,0).getTime();});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);

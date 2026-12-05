@@ -126,7 +126,7 @@ await pg.route("**/*", (route) => {
 
 const erreurs = [];
 pg.on("pageerror", (e) => erreurs.push(String(e.message).split("\n")[0]));
-await pg.addInitScript(() => { try { localStorage.setItem("magoOnboard", "1"); } catch (e) {} });
+await pg.addInitScript(() => { try { ["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");}); } catch (e) {} });
 await pg.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "load" });
 await pg.waitForTimeout(2200);
 

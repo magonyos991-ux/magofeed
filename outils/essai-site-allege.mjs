@@ -204,7 +204,7 @@ await ctx.route("**/*", (route) => {
 const pg = await ctx.newPage();
 const erreurs = [];
 pg.on("pageerror", (e) => erreurs.push(String(e.message).slice(0, 160)));
-await pg.addInitScript(() => { try { localStorage.setItem("magoOnboard", "1"); } catch (e) {} });
+await pg.addInitScript(() => { try { ["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");}); } catch (e) {} });
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 /* On attend que le catalogue soit en place : c'est la preuve que le gros
    module s'est execute jusqu'au bout, pas seulement qu'il s'analyse. */

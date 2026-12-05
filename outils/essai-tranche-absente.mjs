@@ -110,7 +110,7 @@ async function ouvrir() {
   pg.on("response", (r) => { if (r.status() === 404) quatreCentQuatre++; });
   const erreurs = [];
   pg.on("pageerror", (e) => erreurs.push(String(e.message).split("\n")[0]));
-  await pg.addInitScript(() => { try { localStorage.setItem("magoOnboard", "1"); } catch (e) {} });
+  await pg.addInitScript(() => { try { ["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");}); } catch (e) {} });
   await pg.goto("http://127.0.0.1:" + PORT + "/index.html", { waitUntil: "load" });
   /* LE FILET SE DECLENCHE A 20 SECONDES : on attend 23, pas 5. Attendre moins
      rendrait cet essai vert pour une mauvaise raison. */

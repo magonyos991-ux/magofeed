@@ -559,3 +559,14 @@ fil. Les plus récents en bas.
   échouer » de CLAUDE.md était fausse sur quatre entrées sur cinq, et elle
   disait de ne pas s'occuper de essai-retour — c'est-à-dire d'ignorer la
   seule mesure qui ait attrapé cette régression. Liste remesurée.
+- 2026-12-05 : 19 outils à navigateur sur 37 mesuraient l'app SOUS l'écran
+  d'introduction. Trouvé en prenant une simple capture : « magoOnboard=1 », la
+  clé que CLAUDE.md recommandait, ne suffit plus — l'écran « Magofeed · 1 sur
+  5 » est tenu par magoob. Ce que ça faussait, mesuré avant/après sur les mêmes
+  outils : essai-chinois comptait 285 caractères chinois sur l'écran Messages,
+  il y en a 28 ; essai-carte-fiche sortait en « SCÈNE NON JOUÉE » depuis des
+  semaines parce que sa carte était couverte — il est vert depuis, trois fois
+  sur trois, et il est entré dans pages.yml. Nouvelle règle de
+  controle-deploiement.mjs : un outil qui pose magoOnboard sans magoob est
+  refusé, en se nommant. La liste des « essais connus pour échouer » de
+  CLAUDE.md, fausse sur ses cinq entrées, est remesurée.

@@ -42,7 +42,7 @@ await pg.route("**/*",(r)=>{
   if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
   refusees++; return r.abort();
 });
-await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
+await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>typeof window.showRouteToStore==="function",{timeout:40000});
 await pg.evaluate(()=>{try{document.getElementById("onboarding")?.remove();}catch(e){}});
