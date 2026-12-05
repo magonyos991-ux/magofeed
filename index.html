@@ -8382,6 +8382,21 @@ window.assurerLangue=assurerLangue;
 function setLang(l){
   if(l&&l!=="fr"&&!_languesChargees[l]){assurerLangue(l,function(){setLang(l);});return;}
   curLang=l;var T=LANGS[l];
+  /* L'ARABE S'ECRIT DE DROITE A GAUCHE, et l'app le servait a l'envers.
+     Sans dir="rtl", un lecteur arabe voyait le premier onglet a gauche, la
+     fleche de retour du mauvais cote et la ponctuation egaree au milieu des
+     chiffres. MESURE DU 05/12/2026, sept ecrans en 390x844, arabe des deux
+     cotes : 118 elements depassent l'ecran en ltr, 117 en rtl — ce sont les
+     memes rangees de pastilles qui defilent, elles sortent a gauche au lieu
+     de sortir a droite. Zero erreur JavaScript des deux cotes, et la page ne
+     devient jamais plus large que l'ecran. La bascule est donc sans danger.
+     On pose aussi lang : c'est lui qui dit au navigateur ou couper les mots
+     et au lecteur d'ecran comment prononcer. Seul l'arabe est de droite a
+     gauche parmi les dix langues proposees. */
+  try{
+    document.documentElement.setAttribute("lang",l||"fr");
+    document.documentElement.setAttribute("dir",l==="ar"?"rtl":"ltr");
+  }catch(e){}
   /* L'ecran Compte est CONSTRUIT en JavaScript : la passe de traduction du DOM
      ne le touche pas. Sans ce rendu, changer de langue laissait des libelles
      francais — et avant, remettait « Se connecter avec Google » par-dessus un
@@ -15913,9 +15928,15 @@ function renderNearby(){
        lien du haut. */
     var row=document.createElement("div");row.style.cssText="display:flex";
     var b1=document.createElement("div");
-    b1.setAttribute("role","button");b1.setAttribute("tabindex","0");b1.setAttribute("aria-label","Activer ma position");
+    /* CE LIBELLE N'ETAIT PAS TRADUIT. Mesure du 05/12/2026 : sur un
+       telephone en arabe, la carte « Autour de toi » affichait sa phrase en
+       arabe et son SEUL bouton en francais. Ni l'appel a tr() ni la
+       traduction n'existaient : les deux sont poses, la phrase est entree
+       dans data/textes.js avec ses dix langues. L'etiquette lue par les
+       lecteurs d'ecran etait francaise elle aussi. */
+    b1.setAttribute("role","button");b1.setAttribute("tabindex","0");b1.setAttribute("aria-label",tr("Activer ma position"));
     b1.style.cssText="flex:1;text-align:center;padding:12px;border-radius:13px;background:var(--s1);color:var(--app-bg);font-size:13.5px;font-weight:800;cursor:pointer";
-    b1.textContent="Activer ma position";
+    b1.textContent=tr("Activer ma position");
     /* Une permission REFUSEE ne peut plus etre redemandee par une page web :
        le navigateur ne rouvrira jamais la fenetre. Faire semblant de chercher
        (« Recherche de ta position... ») etait un mensonge poli. On explique

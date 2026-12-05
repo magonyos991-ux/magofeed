@@ -524,3 +524,16 @@ fil. Les plus récents en bas.
   du fichier leur devenait invisible SANS QU'AUCUN ESSAI NE ROUGISSE — mesure :
   essai-navigateur tombait de 91 a 90 epreuves. Le garde-fou ne reconnaissait
   que `readFileSync` alors que 15 fichiers sur 19 lisent avec `await readFile`.
+- 2026-12-05 : l'arabe s'affiche enfin de droite a gauche (dir="rtl" pose par
+  setLang, donc au demarrage comme au changement de langue). Pourquoi : l'app
+  servait a un lecteur arabe une page montee a l'envers — premier onglet a
+  gauche, fleche de retour du mauvais cote. Mesure avant de basculer, sept
+  ecrans en 390x844 : 118 elements depassent l'ecran en ltr, 117 en rtl (les
+  memes rangees de pastilles qui defilent), zero erreur JavaScript des deux
+  cotes. Au passage, deux fuites vues sur les captures arabes : le bouton
+  « Activer ma position » n'appelait pas tr() et sa traduction n'existait pas ;
+  l'onglet « Recommandées » reclamait une cle (segReco) qu'AUCUNE des onze
+  langues ne portait — il restait donc francais en arabe comme en chinois.
+  Nouveau compteur dans outils/verifier-textes.mjs : toute cle reclamee par
+  l'app (data-i18n ou _tr) et absente de data/i18n.js fait rougir le
+  deploiement en se nommant. L'ecran Chasse passe de 69/70 a 70/70.

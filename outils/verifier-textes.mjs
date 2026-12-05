@@ -205,6 +205,11 @@ const CRANS = {
      doit y rester — un libelle ajoute sans sa traduction fera rougir le
      deploiement en se nommant. */
   "CLÉS SANS TRADUCTION DANS data/i18n.js (LANGS)": 0,
+  /* ZERO, ET IL Y EN AVAIT UNE. « segReco », l'onglet Recommandees de
+     l'ecran Chasse, n'existait dans aucune des onze langues. Elle a ete
+     ecrite le 05/12/2026. Le cran reste a zero : une cle reclamee sans
+     traduction fera rougir le deploiement en se nommant. */
+  "CLÉ RÉCLAMÉE PAR L'APP ET ABSENTE DE data/i18n.js": 0,
   "tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE": 1,
 };
 const verdicts = [];
@@ -243,6 +248,7 @@ const i18nManquantes = [];
    degradation inverse. Le total de cles manquantes, lui, suit exactement
    l'effort : chaque libelle traduit le fait descendre de un. */
 let i18nClesManquantes = 0;
+let LANGS_LUES = null;
 try {
   /* ON EXECUTE LE FICHIER DANS UN BAC, PLUTOT QUE DE DECOUPER SON TEXTE.
      Premiere tentative : decouper de « var LANGS » jusqu'au dernier « }; » du
@@ -254,6 +260,7 @@ try {
   createContext(bac);
   runInContext(readFileSync("data/i18n.js", "utf8"), bac);
   const LANGS = bac.window.LANGS || bac.LANGS || null;
+  LANGS_LUES = LANGS;
   if (LANGS && LANGS.fr) {
     const cles = Object.keys(LANGS.fr);
     for (const lg of LANGUES) {
@@ -280,6 +287,38 @@ try {
   process.exit(2);
 }
 
+/* ══ LES CLES QUE L'APP RECLAME ET QUE PERSONNE NE PORTE ═══════════════════
+   CE QU'IL A TROUVE LE JOUR OU IL A ETE ECRIT, le 05/12/2026. L'onglet
+   « Recommandées » de l'ecran Chasse porte data-i18n="segReco". Cette cle
+   n'existait dans AUCUNE des onze langues : l'onglet retombait sur le texte
+   francais ecrit dans le HTML, en arabe comme en chinois, et personne ne
+   pouvait le savoir.
+
+   POURQUOI AUCUN AUTRE COMPTEUR NE POUVAIT LE VOIR. Les precedents comparent
+   les langues ENTRE ELLES : si le francais ne porte pas la cle non plus, il
+   n'y a aucun ecart a signaler, et tout parait en ordre. Celui-ci part du
+   sens inverse — de ce que l'app DEMANDE — et interroge la table.
+
+   DEUX FACONS DE DEMANDER, ET ON COUVRE LES DEUX : l'attribut data-i18n sur
+   un element du HTML, et l'appel _tr("cle") dans le code. Mesure a l'ecriture :
+   51 attributs distincts et 215 cles appelees par _tr(). */
+const i18nReclamees = new Map();
+for (const m of code.matchAll(/data-i18n(?:-[a-z]+)?="([A-Za-z0-9_.]+)"/g))
+  if (!i18nReclamees.has(m[1])) i18nReclamees.set(m[1], "data-i18n");
+for (const m of code.matchAll(/\b_tr\(\s*"([A-Za-z0-9_.]+)"/g))
+  if (!i18nReclamees.has(m[1])) i18nReclamees.set(m[1], '_tr()');
+const i18nOrphelines = [];
+if (LANGS_LUES && LANGS_LUES.fr) {
+  for (const [cle, forme] of i18nReclamees)
+    if (!LANGS_LUES.fr[cle]) i18nOrphelines.push(cle + "  (" + forme + ")");
+}
+/* UN COMPTEUR QUI N'A RIEN LU DOIT LE DIRE, au lieu d'annoncer zero defaut. */
+if (i18nReclamees.size < 40) {
+  console.log("\n  ARRET : seulement " + i18nReclamees.size
+    + " cle(s) i18n reclamees trouvees dans l'app — ce compteur ne mesure pas ce qu'il croit\n");
+  process.exit(2);
+}
+
 bloc("CLÉS ABSENTES DU CODE SOURCE (avertissement)", orphelines,
   "réécrites depuis, ou composées à l'exécution — la passe DOM les traduit alors très bien.");
 bloc("CLÉS ENCORE ÉCHAPPÉES", echappees,
@@ -290,6 +329,8 @@ bloc("TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT", suspectes,
   "la source a sans doute été recopiée au lieu d'être traduite.");
 bloc("CLÉS SANS TRADUCTION DANS data/i18n.js (LANGS)", i18nManquantes,
       "chaque ligne est une langue et le nombre de cles qui lui manquent");
+bloc("CLÉ RÉCLAMÉE PAR L'APP ET ABSENTE DE data/i18n.js", i18nOrphelines,
+  "l'app demande cette clé ; aucune langue ne la porte, donc le texte français du HTML reste affiché partout.");
 bloc("tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE", trAbsents,
   "le code la demande traduite ; elle restera en français dans les dix langues, sans rien signaler.");
 
@@ -299,6 +340,7 @@ ko += cran("CLÉS ENCORE ÉCHAPPÉES", echappees.length);
 ko += cran("TRADUCTIONS MANQUANTES", vides.length);
 ko += cran("TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT", suspectes.length);
 ko += cran("CLÉS SANS TRADUCTION DANS data/i18n.js (LANGS)", i18nClesManquantes);
+ko += cran("CLÉ RÉCLAMÉE PAR L'APP ET ABSENTE DE data/i18n.js", i18nOrphelines.length);
 ko += cran("tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE", trAbsents.length);
 
 /* UN OUTIL QUI NE MESURE RIEN DOIT LE DIRE. Si la table devient illisible ou si
