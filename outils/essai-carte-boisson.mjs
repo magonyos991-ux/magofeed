@@ -69,6 +69,15 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { RACINE } from "./racine.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 
 /* MAGO_RACINE : pour essayer une copie de travail (worktree) sans toucher au
    script ; par defaut le depot principal. */
@@ -233,7 +242,7 @@ verifier("« En stock » garde son propre bandeau (aucun retrait)",
   v.retrait.length+" en retrait");
 
 /* ─── 6. La carte peint reellement le lot mis en retrait ────────────────── */
-const source=await readFile(join(R,"index.html"),"utf8");
+const source=texteApp(R);
 verifier("la boucle de peinture ajoute le lot en retrait",
   /_pourCarte\s*=\s*_pourCarte\.concat\(_retrait\)/.test(source),
   "_pourCarte.concat(_retrait)");

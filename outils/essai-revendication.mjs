@@ -42,6 +42,15 @@ import { RACINE } from "./racine.mjs";
    navigateur.mjs ecarte le « headless shell », le binaire allege que
    chromium.launch() prend par defaut depuis Playwright 1.49. */
 import { ouvrirNavigateur } from "./navigateur.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 
 const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
@@ -188,7 +197,7 @@ verifier("le code et sa date partent avec la demande", /^\d{6}$/.test(envoi.code
   const regles=await readFile(join(R,"functions-a-deployer/firestore.rules"),"utf8");
   const index=JSON.parse(await readFile(join(R,"functions-a-deployer/firestore.indexes.json"),"utf8"));
   const ctrl=await readFile(join(R,"outils/controle-index.mjs"),"utf8");
-  const html=await readFile(join(R,"index.html"),"utf8");
+  const html=texteApp(R);
   verifier("regles : revendicationValide existe et verifie la cle mod 97 cote serveur", /function revendicationValide\(\)/.test(regles)&&/% 97/.test(regles)&&/&& revendicationValide\(\)/.test(regles), "");
   verifier("regles : aucun champ inconnu n'entre dans une demande (hasOnly)", /revendicationValide[\s\S]{0,400}hasOnly\(/.test(regles), "");
   verifier("index : reports (type, createdAt) pour le compteur", index.indexes.some(i=>i.collectionGroup==="reports"&&i.fields.map(f=>f.fieldPath).join(",")==="type,createdAt"), "");

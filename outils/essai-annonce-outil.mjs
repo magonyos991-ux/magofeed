@@ -25,6 +25,15 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 
 const R = RACINE;
 const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
@@ -39,7 +48,7 @@ const port = srv.address().port;
 
 /* ZERO ELEMENT PERMANENT : on le verifie sur le squelette SERVI, avant toute
    execution de JavaScript. */
-const squelette = await readFile(join(R, "index.html"), "utf8");
+const squelette = texteApp(R);
 const etapes = [];
 const srcOk = (n, c, d) => etapes.push([n, !!c, d || ""]);
 srcOk("l'outil n'ajoute aucun element permanent au squelette",

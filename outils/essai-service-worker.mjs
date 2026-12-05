@@ -45,12 +45,13 @@
    ────────────────────────────────────────────────────────────────────────── */
 process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = "1";
 import { createServer } from "node:http";
-import { readFile, readdir, writeFile, mkdtemp, cp, rm } from "node:fs/promises";
+import { readFile, readdir, writeFile, mkdtemp, mkdir, cp, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
 import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
+import { tranchesApp } from "./source-app.mjs";
 
 /* ══ CE QUE LA CONVERSION DU 30/11 A CHANGE ICI ═════════════════════════════
    AVANT, LE NAVIGATEUR. Il arrivait par deux chemins qui n'existent que dans
@@ -128,6 +129,18 @@ const dirs = {};
 for (const V of Object.keys(SHA)) {
   const d = join(bac, V); dirs[V] = d;
   for (const f of ["index.html", "app.css", "sw.js", "manifest.json"]) await cp(join(R, f), join(d, f));
+  /* ET LES TRANCHES app/*.js. CETTE LISTE EST UNE LISTE DE PLUS, et elle a
+     ete trouvee le 05/12/2026 en posant la premiere tranche : cet outil
+     assemble SON site a partir d'une liste a lui, qui ne connaissait pas
+     app/. Le site qu'il construisait aurait donc servi un 404 sur la tranche,
+     et l'app ne demarrait pas — sans que cet essai le dise, parce qu'un 404
+     n'est pas une erreur JavaScript. Il validait un site casse.
+     tranchesApp() lit les balises de index.html : une tranche ajoutee plus
+     tard est copiee sans rien a modifier ici. */
+  for (const t of tranchesApp(R)) {
+    await mkdir(join(d, dirname(t)), { recursive: true });
+    await cp(join(R, t), join(d, t));
+  }
   for (const f of ["data", "icons"]) await cp(join(R, f), join(d, f), { recursive: true });
   let erreurEtape = "";
   try { execFileSync("bash", ["-eo", "pipefail", "-c", etape.join("\n")], { cwd: d, env: { ...process.env, GITHUB_SHA: SHA[V] }, stdio: "pipe" }); }

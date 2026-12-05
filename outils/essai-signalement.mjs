@@ -67,6 +67,15 @@ catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a R
    « process.cwd() » dans un outil lance par un workflow. */
 import { RACINE } from "./racine.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
@@ -76,7 +85,7 @@ const dit = (nom, ok, note) => etapes.push([!!ok, nom, note || ""]);
 /* ── 1. CE QUI SE LIT SUR LA SOURCE ────────────────────────────────────────
    Le script de module ne s'execute pas sans reseau. Ces regles-la sont donc
    verifiees dans le fichier, comme le fait deja essai-navigateur.mjs. */
-const src = await readFile(join(RACINE, "index.html"), "utf8");
+const src = texteApp(RACINE);
 
 {
   const bloc = (src.match(/window\.fbAddDrinkToStore = async function[\s\S]*?\n};/) || [""])[0];

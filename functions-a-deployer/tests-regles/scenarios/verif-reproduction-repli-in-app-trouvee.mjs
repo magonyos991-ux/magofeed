@@ -27,6 +27,7 @@ import { doc, setDoc, getDoc, getDocs, collection, query, where, limit,
          serverTimestamp, arrayUnion, increment, updateDoc } from "firebase/firestore";
 import fs from "node:fs";
 import path from "node:path";
+import { texteApp } from "../../../outils/source-app.mjs";
 
 const env   = await banc("verif-repli-in-app-trouvee");
 const alice = env.authenticatedContext("alice").firestore();
@@ -48,7 +49,12 @@ async function serveur(fn) {
 function verifier(c, pourquoi) { if (!c) throw new Error(pourquoi); }
 
 /* ── LE VRAI CODE DE L'APP, LU SUR LE DISQUE ────────────────────────────── */
-const INDEX = fs.readFileSync(path.join(process.cwd(), "..", "..", "index.html"), "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs). Ce
+   scenario EXTRAIT des fonctions du vrai code par leur nom : le jour ou
+   l'une d'elles passe dans une tranche app/*.js, une lecture directe de
+   index.html la declarerait « introuvable » et ce scenario tomberait sur
+   une panne qui n'a rien a voir avec son sujet. */
+const INDEX = texteApp();
 function extraire(nom) {
   const marque = "\nfunction " + nom + "(";
   const debut = INDEX.indexOf(marque);

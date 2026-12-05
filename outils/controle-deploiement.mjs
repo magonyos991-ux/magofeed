@@ -825,7 +825,38 @@ if (liste) {
           + (vuDeApp ? "" : " globalsFromIndexInline() dans le bloc app/")
           + " — une tranche sortirait du linter en silence, alors qu'il bloque le deploiement");
 
-    /* 7. L'ALLEGEMENT DOIT CONNAITRE app/.
+    /* 7. UN OUTIL QUI ASSEMBLE SON PROPRE SITE DOIT COPIER LES TRANCHES.
+       LA SEPTIEME LISTE, TROUVEE EN POSANT LA PREMIERE TRANCHE LE 05/12/2026.
+       Deux essais construisent leur site dans un dossier jetable a partir
+       d'une liste a eux — ["index.html","app.css","sw.js","manifest.json"] et
+       ["data","icons"] — qui ne connaissait pas app/.
+       CE QUE CA A COUTE, MESURE : essai-site-allege a servi un site ou la
+       tranche faisait 404, l'app ne demarrait pas, et il est reste VERT. Son
+       sujet est « le site REELLEMENT publie s'ouvre sans erreur JavaScript »,
+       et un 404 n'est pas une erreur JavaScript. Il validait un site mort.
+       essai-service-worker avait le meme trou, et son sujet est justement le
+       cache hors ligne.
+       Les deux copient maintenant tranchesApp(), donc une tranche ajoutee
+       plus tard les suit sans rien a modifier. Cette regle verifie que cet
+       appel est toujours la : c'est un controle de FORME, dit comme tel. */
+    const ASSEMBLEURS = ["outils/essai-site-allege.mjs", "outils/essai-service-worker.mjs"];
+    const sansTranches = ASSEMBLEURS.filter((rel) => {
+      const p = join(RACINE, rel);
+      if (!existsSync(p)) return true;
+      const t = readFileSync(p, "utf8");
+      /* ON EXIGE LA BOUCLE, PAS LE SEUL NOM. Ma premiere version cherchait
+         « tranchesApp( » : la ligne d'import la contient deja, donc le
+         controle restait vert meme apres avoir supprime la boucle de copie.
+         Un controle qu'une ligne d'import suffit a satisfaire ne mesure rien. */
+      return !/for\s*\(\s*const\s+\w+\s+of\s+tranchesApp\(/.test(t);
+    });
+    dit(sansTranches.length === 0, sansTranches.length
+      ? "OUTIL QUI ASSEMBLE UN SITE SANS LES TRANCHES : " + sansTranches.join(", ")
+        + " — il servira un 404 sur chaque tranche et restera VERT, parce qu'un 404"
+        + " n'est pas une erreur JavaScript"
+      : ASSEMBLEURS.length + " outil(s) qui assemblent un site copient bien les tranches app/");
+
+    /* 8. L'ALLEGEMENT DOIT CONNAITRE app/.
        allegerIndex() ne nettoie QUE les blocs <script> SANS attribut src : une
        tranche partirait donc en ligne avec tous ses commentaires. MESURE DU
        05/12 sur une tranche reelle de 31 185 lignes : 1869 Ko -> 1241 Ko brut,
@@ -905,6 +936,16 @@ function toutesLesSources(depart, trouvees) {
        listes deviendraient identiques. Lire index.html en direct est donc ici
        la bonne lecture, pas un oubli. */
     "eslint.config.mjs",
+    /* CINQUIEME ET SIXIEME EXCEPTIONS, pour la meme raison : ces deux essais
+       ASSEMBLENT leur propre site dans un dossier jetable, puis lisent la
+       COPIE qu'ils viennent d'ecrire — pas la source du depot. C'est
+       exactement ce qu'il faut : ils eprouvent ce qu'ils servent. Leur liste
+       de copie, elle, doit connaitre app/, et c'est la regle juste au-dessus
+       qui s'en charge ; sans elle, le 05/12/2026, essai-site-allege a servi un
+       site ou la tranche faisait 404 et il est reste VERT, parce qu'un 404
+       n'est pas une erreur JavaScript. */
+    "outils/essai-site-allege.mjs",
+    "outils/essai-service-worker.mjs",
   ];
   const fautifs = [];
   const sources = toutesLesSources(RACINE, []);
@@ -912,7 +953,48 @@ function toutesLesSources(depart, trouvees) {
     const rel = p.slice(RACINE.length + 1);
     if (EXCEPTIONS.indexOf(rel) !== -1) continue;
     const nu = retirerCommentairesJs(readFileSync(p, "utf8"));
-    if (/readFileSync\([^)]*index\.html/.test(nu)) fautifs.push(rel);
+    /* TOUTES LES FORMES DE LECTURE, PAS SEULEMENT readFileSync. ET C'EST UNE
+       ERREUR DE MA MAIN QUI A COUTE UNE DEMI-HEURE. Ma premiere version ne
+       cherchait que readFileSync : elle laissait passer les QUINZE outils qui
+       lisent avec « await readFile », la version promesse. La premiere tranche
+       a donc fait tomber essai-navigateur de 91/91 a 90/91 — sur un controle
+       dont le motif venait de passer dans la tranche — alors que la regle
+       censee empecher exactement ca etait verte. On cherche maintenant
+       readFileSync, readFile, promises.readFile et createReadStream, avec le
+       chemin dans les 110 caracteres qui suivent (les appels sont parfois
+       ecrits sur deux lignes). */
+    const FORMES = [
+      /readFileSync\s*\(/g,
+      /(?<!Sync)\breadFile\s*\(/g,
+      /promises\s*\.\s*readFile\s*\(/g,
+      /createReadStream\s*\(/g,
+    ];
+    /* ON LIT LES ARGUMENTS DE L'APPEL, PAS SON VOISINAGE, et c'est ma deuxieme
+       correction sur cette regle. Une fenetre de 110 caracteres apres l'appel
+       attrapait un serveur local dont le gestionnaire fait « readFile(join(R,
+       u)) » et dont la ligne suivante parle de index.html : trois faux
+       positifs, dont essai-chargement. On remonte donc jusqu'a la parenthese
+       fermante correspondante, et on ne regarde QUE ce qu'il y a dedans. */
+    const argumentsDe = (texte, depart) => {
+      let prof = 0;
+      for (let i = depart; i < texte.length && i < depart + 400; i++) {
+        if (texte[i] === "(") prof++;
+        else if (texte[i] === ")") { prof--; if (prof === 0) return texte.slice(depart, i + 1); }
+      }
+      return texte.slice(depart, depart + 400);
+    };
+    let vu = false;
+    for (const re of FORMES) {
+      re.lastIndex = 0;
+      let m;
+      while (!vu && (m = re.exec(nu)) !== null) {
+        const ouvre = nu.indexOf("(", m.index);
+        if (ouvre === -1) continue;
+        if (argumentsDe(nu, ouvre).indexOf("index.html") !== -1) vu = true;
+      }
+      if (vu) break;
+    }
+    if (vu) fautifs.push(rel);
   }
   /* UN BALAYAGE QUI NE TROUVE RIEN DOIT LE DIRE : si le parcours casse, la
      liste des fautifs est vide et la regle semblerait tenue. */

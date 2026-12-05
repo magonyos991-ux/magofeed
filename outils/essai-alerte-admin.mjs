@@ -29,6 +29,15 @@ import { readFile, mkdir, writeFile, copyFile, rm } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { createRequire } from "node:module";
 import { RACINE } from "./racine.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 
 const R = RACINE;
 const F = join(R, "functions-a-deployer");
@@ -340,7 +349,7 @@ function neuf() { delete req.cache[req.resolve(join(LAB, "outils-admin.js"))]; r
    que l'enveloppe se procure bien son acces aux fonctions, dans la region du
    deploiement, comme les quinze autres appels du fichier. */
 {
-  const h = await readFile(join(R, "index.html"), "utf8");
+  const h = texteApp(R);
   const d = h.indexOf("window.fbTesterAlerteAdmin");
   const bloc = d === -1 ? "" : h.slice(d, d + 700);
   ok("fbTesterAlerteAdmin existe cote client", d !== -1, "");

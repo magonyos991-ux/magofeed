@@ -63,6 +63,15 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createServer as serveurNet } from "node:net";
 import { RACINE } from "./racine.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 
 const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
@@ -361,7 +370,7 @@ if(process.env.MAGO_SCENE_JOURNAL){
 
 /* ═══ 6. Ce que le code promet, noir sur blanc ═════════════════════════════ */
 {
-  const html=await readFile(join(R,"index.html"),"utf8");
+  const html=texteApp(R);
   const premier=html.slice(html.indexOf("FILET DE SECURITE"),html.indexOf("</script>",html.indexOf("FILET DE SECURITE")));
   const rejet=premier.slice(premier.indexOf('addEventListener("unhandledrejection"'));
   verifier("6. le premier script ne montre plus le panneau sur un rejet de promesse",rejet.indexOf("panel(")===-1||rejet.indexOf("panel(")>rejet.indexOf("});"),"");

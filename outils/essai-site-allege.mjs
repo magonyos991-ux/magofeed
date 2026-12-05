@@ -33,10 +33,11 @@
 import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile, mkdir, cp, rm } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
+import { tranchesApp } from "./source-app.mjs";
 
 const R = fileURLToPath(new URL("..", import.meta.url));
 const SITE = join(tmpdir(), "mago-site-allege");
@@ -48,6 +49,18 @@ await rm(SITE, { recursive: true, force: true });
 await mkdir(SITE, { recursive: true });
 for (const f of ["index.html", "app.css", "sw.js", "manifest.json"]) {
   await cp(join(R, f), join(SITE, f));
+}
+  /* ET LES TRANCHES app/*.js. CETTE LISTE EST UNE LISTE DE PLUS, et elle a
+     ete trouvee le 05/12/2026 en posant la premiere tranche : cet outil
+     assemble SON site a partir d'une liste a lui, qui ne connaissait pas
+     app/. Le site qu'il construisait aurait donc servi un 404 sur la tranche,
+     et l'app ne demarrait pas — sans que cet essai le dise, parce qu'un 404
+     n'est pas une erreur JavaScript. Il validait un site casse.
+     tranchesApp() lit les balises de index.html : une tranche ajoutee plus
+     tard est copiee sans rien a modifier ici. */
+for (const t of tranchesApp(R)) {
+  await mkdir(join(SITE, dirname(t)), { recursive: true });
+  await cp(join(R, t), join(SITE, t));
 }
 for (const d of ["data", "icons"]) {
   await cp(join(R, d), join(SITE, d), { recursive: true });

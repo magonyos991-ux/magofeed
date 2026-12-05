@@ -32,6 +32,15 @@ import { extname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { RACINE } from "./racine.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 
 const R = RACINE;
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -106,7 +115,7 @@ await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com/, (r) => r.abor
    premiere comparaison vaut par elle-meme : elle dit si l'empreinte epinglee
    correspond encore a ce que cdnjs sert vraiment. */
 const CACHE = R + "/node_modules/.cache-magofeed";
-const PAGE = await readFile(R + "/index.html", "utf8");
+const PAGE = texteApp(R);
 /* Toutes les paires « <var>.src = "<url>" ... <var>.integrity = "<sri>" »
    de la page : on ne devine ni le nom de la variable ni l'URL. */
 const PINS = [];

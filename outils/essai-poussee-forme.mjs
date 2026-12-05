@@ -27,6 +27,15 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sansCommentairesJs, sansCommentairesHtml, nettoyageFiable, REPERES_NOTIFS } from "./sans-commentaires.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct. Le bloc <script> de index.html est coupe en tranches
+   app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
+   SANS LUI, CET OUTIL DEVIENT AVEUGLE AU CODE SORTI, et c'est MESURE : le
+   05/12/2026, la premiere tranche a fait tomber essai-navigateur de 91/91 a
+   90/91, sur un controle dont le motif venait de passer dans la tranche.
+   Ma premiere regle « ne lis pas index.html en direct » ne cherchait que
+   readFileSync et laissait passer cette forme-ci. */
+import { texteApp } from "./source-app.mjs";
 
 /* LA RACINE EST DEDUITE DE L'EMPLACEMENT DE CE FICHIER, PAS ECRITE EN DUR.
    Elle valait « /home/user/magofeed » : ce controle ne pouvait donc tourner
@@ -380,7 +389,7 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
 
 /* ── 8. LE CLIENT ECRIT UNE ENTREE PAR APPAREIL ──────────────────────────── */
 {
-  const html = await readFile(join(R, "index.html"), "utf8");
+  const html = texteApp(R);
   ok("le client nomme l appareil", /window\.magoNomAppareil\s*=/.test(html), "");
   ok("le client donne un identifiant stable a l appareil", /window\.magoIdAppareil\s*=/.test(html), "");
   /* LES DEUX CHEMINS. Le natif (Capacitor) et le web ecrivent chacun leur
@@ -395,7 +404,7 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
 
 /* ── 9. L ECRAN N AFFIRME PLUS CE QU IL NE SAIT PAS ──────────────────────── */
 {
-  const html = await readFile(join(R, "index.html"), "utf8");
+  const html = texteApp(R);
   /* ON RETIRE LES COMMENTAIRES : ils citent volontairement les phrases
      fautives pour expliquer pourquoi elles ont disparu. Quatrieme fois dans
      cette session qu un controle attrape l explication au lieu du defaut.
@@ -485,7 +494,7 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
    On compare donc les deux ensembles, dans les deux sens. */
 {
   const admin = sansCommentairesJs(await readFile(join(F, "outils-admin.js"), "utf8"));
-  const html = sansCommentairesHtml(await readFile(join(R, "index.html"), "utf8"));
+  const html = sansCommentairesHtml(texteApp(R));
   /* ON LIT LA CASCADE, PAS TOUT LE FICHIER. Le champ « envoi » est ecrit a
      deux endroits : a la naissance de la trace (« en-cours »), et dans la mise
      a jour finale, sous forme d'une cascade de ternaires. On ancre donc sur le
@@ -543,7 +552,7 @@ ok("sw.js ne lit plus data.webpush : FCM ne le livre jamais",
    Mesure du 29/11 : cette branche ecrivait « reason: "refus" » en dur pour
    TOUTE cause, donc une coupure reseau retirait l'ardoise. */
 {
-  const html = sansCommentairesHtml(await readFile(join(R, "index.html"), "utf8"));
+  const html = sansCommentairesHtml(texteApp(R));
   const d0 = html.indexOf("window.fbDisablePush = async function()");
   const f0 = html.indexOf("window.magoRejouerExtinction", d0 === -1 ? 0 : d0);
   const corps = (d0 !== -1 && f0 > d0) ? html.slice(d0, f0) : "";
