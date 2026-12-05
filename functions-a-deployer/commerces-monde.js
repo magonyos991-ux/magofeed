@@ -125,6 +125,58 @@ async function releaseOverture() {
   return _ovRelease;
 }
 
+/* ══ LA COLONNE DES CATEGORIES NE S'ECRIT PLUS EN DUR NON PLUS ═══════════
+   DEUXIEME PANNE MONDIALE EN UN MOIS, DE LA MEME FORME QUE LA PREMIERE, et la
+   seconde n'a ete trouvee que parce que le correctif de la premiere portait en
+   toutes lettres « NON VERIFIE : la lecture DuckDB n'a pas ete rejouee ici ».
+
+   La requete nommait la colonne des categories en dur. Mesure du 05/12/2026,
+   DESCRIBE sur la release reellement servie :
+     18 colonnes : id, geometry, confidence, websites, emails, socials, phones,
+     brand, addresses, names, sources, operating_status, basic_category,
+     taxonomy, version, bbox, theme, type
+     la colonne demandee : ABSENTE.
+     « taxonomy » : STRUCT("primary" VARCHAR, hierarchy VARCHAR[], alternates VARCHAR[])
+   Overture l'a renommee. La requete levait « Binder Error: Referenced table
+   [...] not found! », le catch rendait « unavailable », et l'app affichait
+   « La recherche des commerces a echoue » — le symptome EXACT de la release
+   disparue. Reparer la release n'avait fait que deplacer la panne d'un cran,
+   sans que rien ne le dise.
+
+   Donc on ne suppose plus : on DEMANDE AU FICHIER quelle colonne il porte, une
+   fois par instance. Si aucune des colonnes connues n'y est, on s'arrete en
+   NOMMANT celles qu'on a vues, au lieu de laisser une erreur de SQL se
+   deguiser en panne de reseau. */
+const COLONNES_CATEGORIE = ["taxonomy", "categories"];
+let _ovColCat = null;
+
+async function colonneCategorie(con, chemin) {
+  if (_ovColCat) return _ovColCat;
+  let presentes = [];
+  try {
+    const d = await con.runAndReadAll(
+      "DESCRIBE SELECT * FROM read_parquet('" + chemin + "', hive_partitioning=1) LIMIT 0");
+    presentes = d.getRowObjects().map(function (r) {
+      return String(r.column_name != null ? r.column_name : Object.values(r)[0]);
+    });
+  } catch (e) {
+    console.error("overture-schema: DESCRIBE illisible (" + (e && e.message) + ")");
+  }
+  const trouvee = COLONNES_CATEGORIE.find(function (c) { return presentes.indexOf(c) !== -1; });
+  if (!trouvee) {
+    console.error("overture-schema: aucune colonne de categorie connue. Vues : " + presentes.join(", "));
+    throw new HttpsError("unavailable",
+      "Le fichier Overture a change de forme : aucune colonne de categorie connue ("
+      + COLONNES_CATEGORIE.join(", ") + ").");
+  }
+  if (trouvee !== COLONNES_CATEGORIE[0]) {
+    console.warn("overture-schema: colonne de categorie = " + trouvee
+      + ", et non " + COLONNES_CATEGORIE[0] + " — le schema a bouge, mets la liste a jour.");
+  }
+  _ovColCat = trouvee;
+  return trouvee;
+}
+
 function cheminOverture(release) {
   return "s3://" + OVERTURE_SEAU + "/release/" + release + "/theme=places/type=place/*";
 }
@@ -279,13 +331,14 @@ exports.chercherCommerces = onCall(
       const xmin = lng - dLng, xmax = lng + dLng, ymin = lat - dLat, ymax = lat + dLat;
       const con = await duck();
       const OVERTURE = cheminOverture(await releaseOverture());
+      const COL = await colonneCategorie(con, OVERTURE);
       const r = await con.runAndReadAll(`
-        SELECT id, names.primary AS nom, categories.primary AS cat, confidence,
+        SELECT id, names.primary AS nom, ${COL}.primary AS cat, confidence,
                bbox.ymin AS lat, bbox.xmin AS lon
         FROM read_parquet('${OVERTURE}', hive_partitioning=1)
         WHERE bbox.xmin >= ${xmin} AND bbox.xmax <= ${xmax}
           AND bbox.ymin >= ${ymin} AND bbox.ymax <= ${ymax}
-          AND categories.primary IN (${cats})
+          AND ${COL}.primary IN (${cats})
           AND confidence >= 0.5
         ORDER BY confidence DESC
         LIMIT ${MAX_LIEUX}
@@ -340,6 +393,21 @@ exports.chercherCommerces = onCall(
          « SweetShop » sont le meme commerce — vu en production a Lille, un
          releve manuel et un import a 14 m que ce filtre laissait passer. */
       const a = normTxt(s.name).replace(/[^a-z0-9]/g, ""), b = normTxt(c.name).replace(/[^a-z0-9]/g, "");
+      /* ══ DEUX CHAINES VIDES NE SONT PAS LE MEME MAGASIN ══════════════════
+         Le nettoyage ci-dessus ne garde que [a-z0-9]. Un nom ecrit en
+         cyrillique, en japonais, en arabe ou en thai n'a aucun de ces
+         caracteres : il devient la chaine VIDE. La ligne suivante comparait
+         alors "" a "" et concluait « meme magasin » — donc tout commerce au
+         nom non latin situe a moins de 60 m d'un autre deja en base etait
+         jete, en silence.
+         C'est un defaut qui ne touche QUE les pays qui n'ecrivent pas en
+         alphabet latin : mesure sur les 300 lieux reellement traites, part
+         des commerces ayant un voisin a moins de 60 m dont le nom n'a aucune
+         lettre latine — Moscou 23,3 %, Osaka 16,4 %, Le Caire 14,2 %,
+         Bangkok 11,4 % ; Bruxelles, Sao Paulo, Lagos, Lima, Mexico : 0,0 %.
+         Sans nom comparable, on ne conclut pas : on garde. Un doublon visible
+         se corrige ; un magasin jamais ecrit ne se retrouve pas. */
+      if (!a || !b) return false;
       return a === b || (a.length > 3 && b.includes(a)) || (b.length > 3 && a.includes(b));
     }));
 
