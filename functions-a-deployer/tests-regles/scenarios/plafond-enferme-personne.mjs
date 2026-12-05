@@ -32,6 +32,7 @@
 import { banc, doit, doitEchouer, note, bilan } from "../banc.mjs";
 import { doc, setDoc, getDoc, deleteField, serverTimestamp } from "firebase/firestore";
 import { readFileSync } from "node:fs";
+import { texteApp } from "../../../outils/source-app.mjs";
 
 /* withSecurityRulesDisabled ne rend PAS la valeur de son callback : on la
    recupere par une variable. Simuler l'Admin SDK sert ici a poser des
@@ -63,7 +64,13 @@ const MOI = "telaaa111";
    Ici, les deux fonctions qui ecrivent sont prises dans le fichier publie et
    EXECUTEES contre l'emulateur et les vraies regles. Si quelqu'un change le
    calcul des places, ce fichier tombe en rouge. */
-const HTML = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+const HTML = texteApp();
 function sourceDe(depart, fin) {
   const d = HTML.indexOf(depart);
   if (d === -1) throw new Error("introuvable dans index.html : " + depart);

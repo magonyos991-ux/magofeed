@@ -28,6 +28,7 @@ const { chromium, devices } = (await import("/opt/node22/lib/node_modules/playwr
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { texteApp } from "./source-app.mjs";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
 
@@ -47,7 +48,15 @@ const v=(nom,cond,det)=>etapes.push([nom,!!cond,det||""]);
 const erreurs=[];
 
 /* ── 1. Ce que dit le code lui-meme ──────────────────────────────────────── */
-const src=readFileSync(join(R,"index.html"),"utf8");
+/* Le texte de l'app vient du RECONSTITUEUR, pas de index.html en direct :
+   voir outils/source-app.mjs. index.html porte aujourd'hui tout le code dans
+   un seul <script> de 31 156 lignes, et ce bloc va etre coupe en tranches
+   app/*.js. Le reconstitueur remet chaque tranche a la place exacte de sa
+   balise, donc cet outil continue de voir UN SEUL morceau dans le bon ordre
+   et ne devient pas aveugle a du code qui a seulement change de fichier.
+   Sans aucune tranche, il rend index.html octet pour octet (eprouve par
+   outils/essai-source-app.mjs). */
+const src=texteApp(R);
 const nbGetFirestore=(src.match(/getFirestore\(app\)/g)||[]).length;
 v("long polling demande au SDK", /initializeFirestore\(app,\s*\{\s*experimentalForceLongPolling:\s*true/.test(src), "initializeFirestore(app,{experimentalForceLongPolling:true})");
 v("getFirestore(app) : un seul, en repli", nbGetFirestore===1&&/catch \(e\) \{\s*db = getFirestore\(app\);/.test(src), nbGetFirestore+" occurrence(s)");

@@ -22,8 +22,12 @@ import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { RACINE } from "./racine.mjs";
 import { retirerCommentairesJs } from "./sans-commentaires.mjs";
+import { tranchesApp, tranchesNonReconstituables } from "./source-app.mjs";
 
 const DOSSIER = "functions-a-deployer";
+/* Le dossier des outils, deduit de la racine, jamais ecrit en dur : voir
+   outils/racine.mjs et la panne de CI du 28/11 qui a cree ce fichier-la. */
+const DOSSIER_OUTILS = join(RACINE, "outils");
 const README = join(DOSSIER, "README.md");
 
 let ko = 0;
@@ -652,6 +656,161 @@ if (liste) {
       + " refuse. Mesure du 29/11 : cela cree un compte anonyme et ecrit dans la base de"
       + " PRODUCTION a chaque passage, et rend la mesure dependante du reseau"
     : "chaque outil qui sert l'app coupe le reseau vers l'exterieur");
+}
+
+/* ══ LA DECOUPE DE index.html : TROIS REGLES QUI LA RENDENT SURE ═══════════
+   CE QUE ILIAS A DEMANDE, ET POURQUOI C'EST DANGEREUX SANS GARDE-FOU. Une
+   amie developpeuse lui a dit ce que n'importe quel developpeur dirait : un
+   fichier de 39 431 lignes avec un bloc <script> de 31 225 lignes doit etre
+   coupe, sinon on ne suit plus les modifications. Elle a raison. La coupe
+   elle-meme est sans danger : un <script src> classique s'execute exactement
+   la ou il est ecrit, et outils/coutures-index.mjs mesure 1501 frontieres sur
+   1503 ou l'on peut couper sans deplacer un octet d'ordre d'execution.
+
+   CE QUI EST DANGEREUX, C'EST TOUT CE QUI TIENT UNE LISTE DE FICHIERS A COTE.
+   Trois listes explicites doivent rester d'accord, et aucune ne se deduit :
+     - index.html : les balises <script src="app/...">
+     - sw.js      : APP_SHELL, le cache hors ligne
+     - pages.yml  : les « cp » qui rassemblent _site/
+   Une tranche oubliee dans pages.yml est un 404 en production : l'app ne
+   demarre plus, pour les 169 comptes, et le gate actuel ne le verrait pas.
+   Une tranche oubliee dans APP_SHELL ne casse rien tout de suite — elle casse
+   l'app HORS LIGNE apres la prochaine mise a jour du cache, c'est-a-dire plus
+   tard, ailleurs, sans rien dans les journaux. C'est exactement la panne qui
+   a deja eu lieu sur data/nutrition.js et data/drinkart.js, et dont sw.js
+   porte encore le commentaire.
+
+   Ces regles ne demandent RIEN tant qu'aucune tranche n'existe. Elles
+   deviennent exigeantes a la seconde ou la premiere apparait. */
+{
+  /* On passe par source-app plutot que de lire index.html ici : la regle
+     suivante interdit justement de le lire en direct, et elle s'est attrapee
+     elle-meme a l'ecriture de ce bloc. tranchesApp rend les balises
+     reconstituables, tranchesNonReconstituables celles qui portent un
+     type="module", un defer ou un async — il faut les deux, parce qu'une
+     tranche oubliee dans pages.yml est un 404 quelle que soit sa balise. */
+  const balises = [...tranchesApp(RACINE), ...tranchesNonReconstituables(RACINE)];
+  const dossierApp = existsSync(join(RACINE, "app"))
+    ? readdirSync(join(RACINE, "app")).filter((x) => x.endsWith(".js")).map((x) => "app/" + x)
+    : [];
+
+  if (!balises.length && !dossierApp.length) {
+    console.log("  .  | aucune tranche app/ pour l'instant : les trois regles de"
+      + " decoupe sont posees et ne demandent rien (voir outils/source-app.mjs)");
+  } else {
+    /* 1. LES TROIS LISTES D'ACCORD. */
+    const sw = existsSync(join(RACINE, "sw.js")) ? readFileSync(join(RACINE, "sw.js"), "utf8") : "";
+    const wf = existsSync(join(RACINE, ".github/workflows/pages.yml"))
+      ? readFileSync(join(RACINE, ".github/workflows/pages.yml"), "utf8") : "";
+    const horsCache = balises.filter((b) => sw.indexOf('"./' + b + '"') === -1);
+    const horsCopie = balises.filter((b) => {
+      /* soit le fichier est cite nommement, soit le dossier app/ est copie en entier */
+      return wf.indexOf(b) === -1 && !/cp -r [^\n]*\bapp\b/.test(wf);
+    });
+    dit(horsCache.length === 0, horsCache.length
+      ? "TRANCHE ABSENTE DE APP_SHELL (sw.js) : " + horsCache.join(", ")
+        + " — l'app continuerait de marcher en ligne et tomberait HORS LIGNE apres le"
+        + " prochain renouvellement du cache, sans rien dans les journaux"
+      : balises.length + " tranche(s) app/ toutes presentes dans APP_SHELL de sw.js");
+    dit(horsCopie.length === 0, horsCopie.length
+      ? "TRANCHE NON COPIEE DANS _site (pages.yml) : " + horsCopie.join(", ")
+        + " — c'est un 404 en production et l'app ne demarre plus du tout"
+      : balises.length + " tranche(s) app/ bien rassemblee(s) dans _site par pages.yml");
+
+    /* 2. AUCUNE TRANCHE ORPHELINE SUR LE DISQUE, ET AUCUNE BALISE SANS FICHIER. */
+    const sansBalise = dossierApp.filter((x) => balises.indexOf(x) === -1);
+    const sansFichier = balises.filter((x) => !existsSync(join(RACINE, x)));
+    dit(sansFichier.length === 0, sansFichier.length
+      ? "BALISE SANS FICHIER : " + sansFichier.join(", ") + " — 404 en production"
+      : "chaque balise app/ a son fichier sur le disque");
+    dit(sansBalise.length === 0, sansBalise.length
+      ? "FICHIER app/ QUE index.html NE CHARGE PAS : " + sansBalise.join(", ")
+        + " — du code qui ne s'execute jamais, ou une balise oubliee"
+      : "aucun fichier app/ orphelin");
+
+    /* 3. LES DEUX OUTILS QUI CITENT DES NUMEROS DE LIGNE DOIVENT LES TRADUIRE.
+       inventaire-textes et francais-restant ecrivent « index.html l. 23145 ».
+       Des la premiere tranche, une ligne du texte recolle n'est plus une ligne
+       de index.html : tout ce qui suit la tranche glisse. Sans reperesApp, ces
+       outils enverraient quelqu'un lire une ligne qui ne parle pas du sujet.
+       Cette regle rend donc la premiere tranche impossible avant la reparation,
+       au lieu de compter sur la memoire de celui qui coupe. */
+    const aTraduire = ["inventaire-textes", "francais-restant"];
+    const sansReperes = aTraduire.filter((n) => {
+      const p = join(DOSSIER_OUTILS, n + ".mjs");
+      return !existsSync(p) || readFileSync(p, "utf8").indexOf("reperesApp") === -1;
+    });
+    dit(sansReperes.length === 0, sansReperes.length
+      ? "OUTIL QUI CITERAIT UNE LIGNE FAUSSE : " + sansReperes.join(", ")
+        + " — il ecrit « index.html l. N » et une tranche existe ; il doit passer par"
+        + " reperesApp (outils/source-app.mjs) pour nommer le vrai fichier et la vraie ligne"
+      : "les outils qui citent des lignes traduisent bien vers le vrai fichier");
+  }
+}
+
+/* ══ PLUS AUCUN OUTIL NE LIT index.html EN DIRECT ══════════════════════════
+   MESURE DU 05/12 : 52 outils mentionnent index.html, et neuf en lisaient le
+   TEXTE avec readFileSync pour y chercher une fonction, une phrase francaise
+   ou une forme interdite. Des la premiere tranche, ces neuf-la cessent de
+   voir le code sorti du fichier — et ils ne rougissent pas, ils comptent
+   simplement MOINS. Deux d'entre eux sont verifier-textes et francais-restant,
+   branches au portail avec un cran : un cran qui descend parce que l'outil est
+   devenu aveugle, c'est le defaut exact que ce depot retire partout.
+   Ils passent donc tous par outils/source-app.mjs, qui rend l'app recollee.
+
+   TROIS EXCEPTIONS, DECLAREES ET MESUREES :
+     source-app      c'est lui qui lit, par definition
+     coutures-index  son SUJET est « ou couper index.html » : lui donner le
+                     texte recolle lui ferait mesurer une tranche deja sortie
+     alleger-site    il travaille sur _site/index.html, le fichier publie,
+                     pas sur la source du depot */
+/* ET IL BALAIE TOUT LE DEPOT, PAS SEULEMENT outils/. C'EST UNE ERREUR QUE
+   J'AI FAITE LE 05/12 ET QUI VAUT D'ETRE ECRITE. Mon premier comptage
+   cherchait les lecteurs dans « outils/*.mjs » et « scenarios/*.mjs » — or
+   « scenarios/ » n'existe pas a la racine : les scenarios vivent dans
+   functions-a-deployer/tests-regles/scenarios/. Le motif n'a donc rien
+   trouve, SANS RIEN DIRE, et j'ai annonce neuf lecteurs alors qu'il y en
+   avait DIX-HUIT. Les neuf oublies comprenaient verifier-contraste.mjs, qui
+   tourne dans lint.yml, et deux scenarios qui tournent dans pages.yml et
+   serveur.yml. Un balayage qui se limite a un dossier repete cette erreur a
+   chaque fichier nouveau ; celui-ci descend l'arbre. */
+function toutesLesSources(depart, trouvees) {
+  for (const e of readdirSync(depart, { withFileTypes: true })) {
+    if (e.name === "node_modules" || e.name === ".git" || e.name === "_site"
+        || e.name === "deploiement") continue;
+    const p = join(depart, e.name);
+    if (e.isDirectory()) toutesLesSources(p, trouvees);
+    else if (e.name.endsWith(".mjs") || e.name.endsWith(".test.mjs")) trouvees.push(p);
+  }
+  return trouvees;
+}
+{
+  /* Les exceptions sont nommees par leur chemin depuis la racine, pour qu'un
+     fichier d'un autre dossier portant le meme nom ne soit pas dispense par
+     accident. */
+  const EXCEPTIONS = [
+    "outils/source-app.mjs",     // c'est lui qui lit, par definition
+    "outils/coutures-index.mjs", // son SUJET est « ou couper index.html »
+    "outils/alleger-site.mjs",   // il travaille sur _site/index.html, le fichier publie
+  ];
+  const fautifs = [];
+  const sources = toutesLesSources(RACINE, []);
+  for (const p of sources) {
+    const rel = p.slice(RACINE.length + 1);
+    if (EXCEPTIONS.indexOf(rel) !== -1) continue;
+    const nu = retirerCommentairesJs(readFileSync(p, "utf8"));
+    if (/readFileSync\([^)]*index\.html/.test(nu)) fautifs.push(rel);
+  }
+  /* UN BALAYAGE QUI NE TROUVE RIEN DOIT LE DIRE : si le parcours casse, la
+     liste des fautifs est vide et la regle semblerait tenue. */
+  dit(sources.length >= 100, sources.length + " fichier(s) .mjs parcouru(s) dans tout le depot"
+    + (sources.length >= 100 ? "" : " — TROP PEU, le parcours ne mesure pas ce qu'il croit"));
+  dit(fautifs.length === 0, fautifs.length
+    ? "FICHIER QUI LIT index.html EN DIRECT : " + fautifs.join(", ")
+      + " — il deviendra aveugle a la premiere tranche sans rien dire ; passe par"
+      + " texteApp() de outils/source-app.mjs"
+    : "aucun des " + sources.length + " fichiers .mjs ne lit index.html en direct,"
+      + " hors les trois exceptions declarees");
 }
 
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,

@@ -23,8 +23,15 @@
    ============================================================================ */
 
 import { readFileSync } from "node:fs";
+import { texteApp } from "../outils/source-app.mjs";
 
-const app = readFileSync("index.html", "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+const app = texteApp();
 const srv = readFileSync("functions-a-deployer/notif-admin.js", "utf8");
 
 function listeApp(nom) {

@@ -24,9 +24,18 @@
    ============================================================================ */
 
 import { readFileSync } from "node:fs";
+import { texteApp } from "./source-app.mjs";
 
 globalThis.window = {};
-const html = readFileSync("index.html", "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR, pas de index.html en direct :
+   voir outils/source-app.mjs. index.html porte aujourd'hui tout le code dans
+   un seul <script> de 31 156 lignes, et ce bloc va etre coupe en tranches
+   app/*.js. Le reconstitueur remet chaque tranche a la place exacte de sa
+   balise, donc cet outil continue de voir UN SEUL morceau dans le bon ordre
+   et ne devient pas aveugle a du code qui a seulement change de fichier.
+   Sans aucune tranche, il rend index.html octet pour octet (eprouve par
+   outils/essai-source-app.mjs). */
+const html = texteApp();
 function corpsDe(nom) {
   const d = html.indexOf("function " + nom + "(");
   if (d === -1) throw new Error("fonction " + nom + " introuvable dans index.html");
@@ -90,7 +99,7 @@ const pb = { alcool: [], identifiants: [], collisions: [], cle: [], categories: 
    Exception : une cible a 13 chiffres est une fiche communautaire, creee par
    Date.now() et vivant dans Firestore (voir growth/build-share-pages.js). */
 const MERGES = (() => {
-  const src = readFileSync("index.html", "utf8");
+  const src = texteApp();
   const m = src.match(/window\.DRINK_MERGES = \{([\s\S]*?)\n\};/);
   const t = new Map();
   if (m) for (const p of m[1].matchAll(/(\d+)\s*:\s*(\d+)/g)) t.set(Number(p[1]), Number(p[2]));

@@ -27,6 +27,7 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { texteApp } from "../../../outils/source-app.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const RACINE = path.resolve(ICI, "..", "..", "..");   // /home/user/magofeed
@@ -36,7 +37,13 @@ const RACINE = path.resolve(ICI, "..", "..", "..");   // /home/user/magofeed
    et on lui donne data/alcool.js, exactement comme le navigateur. Cela permet
    de dire si un nom accepte par les REGLES serait, ou non, refuse par le
    CLIENT — c'est toute la question de la regle produit « 100 % sans alcool ». */
-const SRC = fs.readFileSync(path.join(RACINE, "index.html"), "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+const SRC = texteApp(RACINE);
 function extraireFonction(nom) {
   const i = SRC.indexOf("function " + nom + "(");
   if (i < 0) throw new Error("fonction introuvable dans index.html : " + nom);

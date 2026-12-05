@@ -36,6 +36,7 @@ import {
 } from "firebase/firestore";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { texteApp } from "../../../outils/source-app.mjs";
 
 const env = await banc("jeton-par-appareil");
 const ALICE = "alice", BOB = "bob";
@@ -67,7 +68,13 @@ Module._load = charge_;
    exactement ce qu'il ne savait pas faire avant. */
 /* Chemin deduit de l'emplacement de ce fichier : ecrit en dur, ce scenario ne
    pouvait tourner que sur une seule machine. */
-const HTML = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+const HTML = texteApp();
 function sourceDe(depart, fin) {
   const d = HTML.indexOf(depart);
   if (d === -1) throw new Error("introuvable dans index.html : " + depart);

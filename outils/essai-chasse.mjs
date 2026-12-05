@@ -14,9 +14,15 @@
    node outils/essai-chasse.mjs [chemin/index.html]
 */
 import { readFileSync } from "node:fs";
+import { texteApp } from "./source-app.mjs";
 
 const fichier = process.argv[2] || "index.html";
-const src = readFileSync(fichier, "utf8");
+/* Sans argument, le texte vient du RECONSTITUEUR (outils/source-app.mjs) :
+   le code de l'app va etre coupe en tranches app/*.js, et le reconstitueur
+   les remet a la place exacte de leur balise, de sorte que cet outil continue
+   de voir un seul morceau. Avec un argument, on lit le fichier demande tel
+   quel : c'est l'usage qui sert a analyser une copie ou le fichier publie. */
+const src = process.argv[2] ? readFileSync(fichier, "utf8") : texteApp();
 function morceau(depart, fin) {
   const a = src.indexOf(depart);
   if (a === -1) throw new Error("introuvable : " + depart);
