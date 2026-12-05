@@ -15035,10 +15035,38 @@ function pick(d){
        conteneur. */
     try{ var nutAtt=document.getElementById("drink-nutri"); if(nutAtt)nutAtt.innerHTML=nutriHTML(d); }catch(eNA){}
     show("results");
-    window.addEventListener("fbStoresLoaded", function onReady() {
+    /* ══ UN SQUELETTE NE DOIT PAS DURER TOUJOURS ══════════════════════════
+       Cette branche attend l'evenement fbStoresLoaded. Le chargement des
+       magasins l'emet dans les DEUX cas qu'il connait : il a reussi, ou il a
+       echoue — le bloc de secours plus haut (« Echec reseau + aucun cache »)
+       emet une liste vide expres, pour ne bloquer personne.
+       IL RESTE UN TROISIEME CAS, qu'aucun des deux ne couvre : le reseau qui
+       ACCEPTE la connexion et ne repond jamais. Wi-Fi de gare, portail
+       captif, reseau d'entreprise, quota epuise cote serveur. Ni succes ni
+       erreur, donc aucun evenement, donc aucun de ces deux filets — et un
+       squelette qui tourne POUR TOUJOURS sur le telephone de quelqu'un qui a
+       simplement tape sur une boisson. Rien, dans l'app, ne l'arretait.
+       Au bout de quinze secondes on arrete de faire semblant : on dit que la
+       liste n'arrive pas, et on propose de reessayer. On ne dit SURTOUT pas
+       « aucun magasin » : ce serait une reponse, et on n'en a aucune. La
+       fiche reste utilisable — le bloc nutrition est deja rendu juste
+       au-dessus, et il ne demande rien au reseau. */
+    var onReady = function () {
+      clearTimeout(minuterieMagasins);
       window.removeEventListener("fbStoresLoaded", onReady);
       pick(d);
-    }, {once: true});
+    };
+    var minuterieMagasins = setTimeout(function () {
+      window.removeEventListener("fbStoresLoaded", onReady);
+      var tardif = document.getElementById("store-list");
+      if (!tardif || !curSel || curSel.id !== d.id) return;
+      tardif.innerHTML = '<div class="store-card" style="text-align:center;padding:18px 16px">'
+        + '<div style="font-size:13.5px;color:var(--s2);line-height:1.5;margin-bottom:12px">'
+        + tr("La liste des magasins n'arrive pas.") + '</div>'
+        + '<div role="button" tabindex="0" onclick="pick(curSel)" style="display:inline-block;min-height:44px;line-height:24px;padding:10px 18px;border-radius:12px;background:var(--s1);color:var(--app-bg);font-size:13px;font-weight:800;cursor:pointer">'
+        + tr("Réessayer") + '</div></div>';
+    }, 15000);
+    window.addEventListener("fbStoresLoaded", onReady, {once: true});
     return;
   }
   curSel=d;setAccent(d);incrementScan(d.id);

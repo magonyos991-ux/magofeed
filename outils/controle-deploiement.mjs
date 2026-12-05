@@ -946,6 +946,18 @@ function toutesLesSources(depart, trouvees) {
        n'est pas une erreur JavaScript. */
     "outils/essai-site-allege.mjs",
     "outils/essai-service-worker.mjs",
+    /* SEPTIEME EXCEPTION, pour une raison voisine mais pas identique : cet
+       essai SERT les fichiers du depot un par un a un vrai navigateur, comme
+       GitHub Pages les sert, et il doit en servir UN dans une version
+       modifiee — la minuterie repoussee tres loin — pour montrer l'app
+       d'AVANT le correctif. Recoller l'app lui enleverait precisement ce
+       qu'il eprouve : des fichiers separes, serv(is) separement.
+       L'ANGLE MORT QUE CETTE EXCEPTION OUVRE EST BOUCHE DANS L'ESSAI : il
+       cherche son ancre dans texteApp() d'abord, donc dans l'app ENTIERE, et
+       seulement ensuite il regarde lequel des fichiers la porte — index.html
+       aujourd'hui, une tranche app/ demain. Il ne peut donc pas devenir
+       aveugle a un deplacement de code. */
+    "outils/essai-fiche-sans-reponse.mjs",
   ];
   const fautifs = [];
   const sources = toutesLesSources(RACINE, []);

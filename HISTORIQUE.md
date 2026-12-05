@@ -537,3 +537,13 @@ fil. Les plus récents en bas.
   Nouveau compteur dans outils/verifier-textes.mjs : toute cle reclamee par
   l'app (data-i18n ou _tr) et absente de data/i18n.js fait rougir le
   deploiement en se nommant. L'ecran Chasse passe de 69/70 a 70/70.
+- 2026-12-05 : une fiche de boisson ouverte pendant que les magasins chargent
+  ne peut plus tourner dans le vide pour toujours. Pourquoi : la fiche attend
+  l'evenement fbStoresLoaded, que le chargement emet quand il reussit ET
+  quand il echoue — mais pas quand le reseau accepte la connexion sans jamais
+  repondre (Wi-Fi de gare, portail captif, quota epuise). Ni succes ni erreur,
+  donc aucun evenement, donc un squelette qui tournait sans fin. Une minuterie
+  de 15 s dit desormais que la liste n'arrive pas et propose de reessayer, sans
+  jamais pretendre qu'il n'y a aucun magasin. Preuve : outils/essai-fiche-sans-
+  reponse.mjs (11 controles), qui sert la page une seconde fois avec la
+  minuterie repoussee pour montrer le defaut d'avant.
