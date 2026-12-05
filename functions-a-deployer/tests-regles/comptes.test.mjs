@@ -36,6 +36,7 @@
 
 import { readFileSync } from "node:fs";
 import { initializeApp } from "firebase/app";
+import { texteApp } from "../../outils/source-app.mjs";
 import {
   getAuth, connectAuthEmulator, signInAnonymously, signOut,
   GoogleAuthProvider, EmailAuthProvider, linkWithCredential, signInWithCredential,
@@ -48,7 +49,13 @@ import {
 const PORT_AUTH = 9399;
 
 /* ── Extraction des vraies fonctions ──────────────────────────────────────── */
-const src = readFileSync("../../index.html", "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+const src = texteApp();
 
 /* Récupère un bloc depuis sa première accolade jusqu'à sa fermeture, en
    comptant les niveaux. Les chaînes contenant des accolades fausseraient le

@@ -11,11 +11,18 @@
 import { banc, doit, doitEchouer, note, bilan } from "../banc.mjs";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import fs from "node:fs";
+import { texteApp } from "../../../outils/source-app.mjs";
 
 const RACINE = "/home/user/magofeed";
 const SRC_PUSH  = fs.readFileSync(RACINE + "/functions-a-deployer/notifications-push.js", "utf8");
 const SRC_MAIL  = fs.readFileSync(RACINE + "/functions-a-deployer/emails-brevo.js", "utf8");
-const SRC_APP   = fs.readFileSync(RACINE + "/index.html", "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+const SRC_APP   = texteApp(RACINE);
 const L_PUSH = SRC_PUSH.split("\n"), L_MAIL = SRC_MAIL.split("\n"), L_APP = SRC_APP.split("\n");
 
 /* -- 1. Ce que le SERVEUR applique : la ligne 346, extraite, pas recopiee. -- */

@@ -10,11 +10,17 @@
    node outils/essai-zone-reelle.mjs chemin/index.html  (des octets telecharges)
 */
 import { readFileSync } from "node:fs";
+import { texteApp } from "./source-app.mjs";
 
 /* MAGO_RACINE : pour essayer une copie de travail (worktree) sans toucher au
    script ; sinon le fichier du dossier courant. */
 const fichier = process.argv[2] || (process.env.MAGO_RACINE ? process.env.MAGO_RACINE + "/index.html" : "index.html");
-const src = readFileSync(fichier, "utf8");
+/* Sans argument, le texte vient du RECONSTITUEUR (outils/source-app.mjs) :
+   le code de l'app va etre coupe en tranches app/*.js, et le reconstitueur
+   les remet a la place exacte de leur balise, de sorte que cet outil continue
+   de voir un seul morceau. Avec un argument, on lit le fichier demande tel
+   quel : c'est l'usage qui sert a analyser une copie ou le fichier publie. */
+const src = process.argv[2] ? readFileSync(fichier, "utf8") : texteApp();
 
 function extraire(depart, finInclus) {
   const a = src.indexOf(depart);

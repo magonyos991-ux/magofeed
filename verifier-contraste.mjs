@@ -9,9 +9,16 @@
  *     node verifier-contraste.mjs      (0 = tout passe, 1 = un texte illisible)
  */
 import fs from 'fs';
+import { texteApp } from "./outils/source-app.mjs";
 
 const css = fs.readFileSync('app.css', 'utf8');
-const html = fs.readFileSync('index.html', 'utf8');
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+const html = texteApp();
 
 function bloc(sel) {
   const i = css.indexOf(sel + '{');

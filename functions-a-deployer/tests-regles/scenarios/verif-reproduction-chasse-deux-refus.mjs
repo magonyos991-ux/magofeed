@@ -127,7 +127,18 @@ note("D(3 veilles) | => " + tD.length + " aller-retour(s) au total, dont " + ref
 
 /* ── E. Le repli est-il COMMENTE dans le code ? (choix assume ou accident) ── */
 import fs from "node:fs";
-const src = fs.readFileSync("/home/user/magofeed/index.html", "utf8").split("\n");
+import { texteApp } from "../../../outils/source-app.mjs";
+/* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
+   index.html en direct : le bloc <script> de 31 156 lignes va etre coupe en
+   tranches app/*.js, et le reconstitueur les remet a la place exacte de leur
+   balise. Sans lui, ce controle cesserait de voir le code sorti du fichier
+   SANS ROUGIR : il compterait simplement moins. Sans aucune tranche, il rend
+   index.html octet pour octet (eprouve par outils/essai-source-app.mjs). */
+/* ET LE CHEMIN EN DUR DISPARAIT AVEC. « /home/user/magofeed/index.html » ne
+   marchait que sur une machine : sur un runner GitHub le depot vit dans
+   /home/runner/work/magofeed/magofeed, et ce controle y plantait au lieu de
+   mesurer. C'est la panne du 28/11 qui a cree outils/racine.mjs. */
+const src = texteApp().split("\n");
 const zone = src.slice(4544, 4594).join("\n");
 await doit("E. le code EXPLIQUE lui-meme les deux replis (c'est un choix, pas un accident)", () => {
   if (!/les regles figent .at./.test(zone)) throw new Error("le 1er repli n'est pas commente");

@@ -49,8 +49,17 @@
    ============================================================================ */
 
 import { readFileSync } from "node:fs";
+import { texteApp } from "./source-app.mjs";
 
-const src = readFileSync("index.html", "utf8");
+/* Le texte de l'app vient du RECONSTITUEUR, pas de index.html en direct :
+   voir outils/source-app.mjs. index.html porte aujourd'hui tout le code dans
+   un seul <script> de 31 156 lignes, et ce bloc va etre coupe en tranches
+   app/*.js. Le reconstitueur remet chaque tranche a la place exacte de sa
+   balise, donc cet outil continue de voir UN SEUL morceau dans le bon ordre
+   et ne devient pas aveugle a du code qui a seulement change de fichier.
+   Sans aucune tranche, il rend index.html octet pour octet (eprouve par
+   outils/essai-source-app.mjs). */
+const src = texteApp();
 
 /* Les commentaires portent énormément de français et n'atteignent jamais
    l'écran. On les remplace par des espaces DE MÊME LONGUEUR : les positions ne
