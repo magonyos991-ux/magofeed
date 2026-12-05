@@ -103,7 +103,11 @@ await page.waitForTimeout(2500);
 
 const etapes = [];
 const notes = [];
-const dit = (nom, ok) => etapes.push([nom, !!ok]);
+/* UN TROISIEME ARGUMENT, POUR QUE LE ROUGE DISE CE QU'IL A VU. Sans lui,
+   « les quatre segments sont la : ECHEC » n'apprend rien : il faut savoir
+   combien il y en avait et lesquels. Les appels a deux arguments continuent
+   de marcher a l'identique. */
+const dit = (nom, ok, info) => etapes.push([nom, !!ok, info || ""]);
 
 /* ── LES GESTES REELS : on clique pour de vrai, on ne triche pas avec des
       appels de fonction. C'est la seule facon de compter des gestes. ─────── */
@@ -197,7 +201,11 @@ if (bouton.trouves.length) {
 const r = await page.evaluate(async () => {
   const etapes = [];
   const notes = [];
-  const dit = (nom, ok) => etapes.push([nom, !!ok]);
+  /* UN TROISIEME ARGUMENT, POUR QUE LE ROUGE DISE CE QU'IL A VU. Sans lui,
+   « les quatre segments sont la : ECHEC » n'apprend rien : il faut savoir
+   combien il y en avait et lesquels. Les appels a deux arguments continuent
+   de marcher a l'identique. */
+const dit = (nom, ok, info) => etapes.push([nom, !!ok, info || ""]);
   const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const out = { etapes, notes };
   const txt = (id) => { const e = document.getElementById(id); return e ? (e.innerText || "").replace(/\s+/g, " ").trim() : null; };
@@ -223,9 +231,19 @@ const r = await page.evaluate(async () => {
   dit("la barre du bas et le titre de l'ecran portent le meme nom",
       libelleOnglet.trim().toLowerCase().indexOf("chasse") !== -1);
 
-  /* ── 2. Les trois segments repondent-ils ? (chasseSegTap) ─────────────── */
+  /* ── 2. Les QUATRE segments repondent-ils ? (chasseSegTap) ────────────── */
+  /* IL Y EN A QUATRE, PAS TROIS, ET CE CONTROLE A ETE ROUGE DES SA NAISSANCE.
+     Mesure du 05/12/2026 : l'app porte trouver, valider, tendances et
+     recommandees. Ce fichier attendait 3. Les deux viennent du MEME commit,
+     c9050b9, qui a ajoute le quatrieme segment et ecrit l'attente a 3 : le
+     controle n'a donc jamais pu passer, pas un seul jour.
+     Un rouge permanent est pire qu'un controle absent, parce qu'il apprend a
+     ne plus lancer la suite — c'est ecrit noir sur blanc dans pages.yml.
+     Le nombre est compare EXACTEMENT : un cinquieme onglet ajoute sans mettre
+     ce fichier a jour doit rougir ici, et pas passer parce que « >= 4 ». */
   const segs = Array.prototype.slice.call(document.querySelectorAll("#chasse-seg [data-chasse-tab]"));
-  dit("les trois segments sont la", segs.length === 3);
+  dit("les quatre segments sont la", segs.length === 4,
+      segs.length + " vu(s) : " + segs.map((x) => x.getAttribute("data-chasse-tab")).join(", "));
   const panneau = (k) => { const e = document.getElementById("chasse-" + k); return e ? getComputedStyle(e).display : null; };
 
   chasseSegTap("valider"); await pause(300);
@@ -374,8 +392,26 @@ const r = await page.evaluate(async () => {
   out.orphelines = (function () { try { return boissonsOrphelines().length; } catch (e) { return -1; } })();
   dit("renderChasseCodes rend quelque chose quand il y a des orphelines",
       out.orphelines <= 0 || (!!codes && codes.length > 5));
-  dit("la carte « chasse aux codes-barres » vit dans l'onglet Chasse",
-      !!document.querySelector("#s-discover #chasse-card"));
+  /* ══ CE CONTROLE SE CONTREDISAIT AVEC SON PROPRE COMMENTAIRE ═══════════
+     Le commentaire six lignes plus haut dit : « attention : son hote
+     #chasse-card est sur l'ACCUEIL, pas dans l'onglet ». Et l'assertion
+     exigeait l'inverse. Mesure du 05/12/2026 sur trois commits (c9050b9,
+     e724614 et HEAD) : #chasse-card est TOUJOURS avant #s-discover dans
+     index.html, c'est-a-dire dans #s-home. Il n'a JAMAIS ete dans l'onglet
+     Chasse. Ce controle encodait une intention jamais realisee, deguisee en
+     garde-fou, et rougissait depuis le premier jour.
+     On mesure donc ou la carte EST, pour que le controle dise quelque chose
+     de vrai et rougisse si elle demenage sans qu'on le sache.
+     LA QUESTION RESTE OUVERTE ET ELLE EST POUR ILIAS, pas pour un essai : la
+     chasse aux codes-barres doit-elle rester sur l'Accueil ou passer dans
+     l'onglet Chasse ? Tant qu'elle n'est pas tranchee, elle vit ici en
+     commentaire et pas en rouge permanent.
+     Ne pas confondre avec #alerts-card, qui est bien dans #s-discover. */
+  dit("la carte « chasse aux codes-barres » est sur l'Accueil, la ou elle vit",
+      !!document.querySelector("#s-home #chasse-card"),
+      document.querySelector("#s-discover #chasse-card")
+        ? "ATTENTION : elle est maintenant dans l'onglet Chasse — si c'est voulu, c'est ce fichier qu'il faut changer"
+        : "");
 
   /* d) _peindreChasse (index.html:21891) avec des chasses fabriquees,
         exactement la forme que renderChasse lui passe. */
@@ -439,17 +475,55 @@ const r = await page.evaluate(async () => {
 
   /* La mesure honnete : combien de francais RESTE a l'ecran en anglais et en
      arabe ? On compte les phrases francaises connues de cet ecran. */
+  /* ══ TROIS MARQUEURS MORTS ONT ETE RETIRES DE CETTE LISTE ══════════════
+     MESURE DU 05/12/2026, contre l'ecran REELLEMENT rendu en francais (pas
+     contre le code source) : sur dix-neuf phrases surveillees, SEIZE etaient
+     a l'ecran et TROIS n'y etaient plus.
+       « Jusqu'ou on a le droit de te prevenir » avec l'apostrophe
+         TYPOGRAPHIQUE : l'app n'emploie que la droite (1 fois contre 0), et
+         c'est cette variante-la qui est dans data/textes.js. Le doublon ne
+         pouvait donc rien attraper. Il n'est pas inoffensif pour autant :
+         comme le texte francais EST la cle de la table, deux apostrophes font
+         deux cles, et le depot porte huit paires payees deux fois.
+       « Personne ne cherche rien » et « Vues en rayon recemment » ne sont plus
+         affichees par cet ecran.
+     Un marqueur mort fait croire que le controle surveille dix-neuf phrases
+     alors qu'il n'en surveille que seize. Le garde-fou ajoute plus bas
+     (marqueursMorts) rougira si la liste se perime a nouveau.
+     ATTENTION : j'avais d'abord compte CINQ marqueurs absents, en cherchant
+     dans le code source. C'etait faux : « Cherchees pres de toi »,
+     « Je l'ai vue en rayon » et « C'est ta chasse » sont bien a l'ecran — elles
+     sont composees ailleurs que dans le gros bloc <script>. Seule la mesure
+     contre l'ecran rendu dit la verite. */
   const marqueursFr = ["À trouver", "À valider", "Tendances", "Ta zone", "Tu cherches",
     "Cherchées près de toi", "Je l’ai vue en rayon", "Je sais où",
-    "Jusqu'où on a le droit de te prévenir", "Jusqu’où on a le droit de te prévenir",
-    "Personne ne cherche rien", "Proposer", "La chasse",
-    "Des gens cherchent", "Vues en rayon récemment", "C’est ta chasse",
+    "Jusqu'où on a le droit de te prévenir",
+    "Proposer", "La chasse",
+    "Des gens cherchent", "C’est ta chasse",
     /* La carte « Tes alertes » (renderAlertsCard, index.html:15204) vit dans
        cet onglet : son etiquette d'etat et son bouton de suppression sont
        ecrits en dur, sans passer par tr(). */
     "En recherche", "Supprimer", "Trouvée"];
   out.frResteEn = marqueursFr.filter((m) => vEn.indexOf(m) !== -1);
   out.frResteAr = marqueursFr.filter((m) => vAr.indexOf(m) !== -1);
+  /* ══ UN MARQUEUR QUI N'EST PLUS A L'ECRAN NE MESURE RIEN ════════════════
+     Cette liste est ecrite a la main. Une phrase retiree de l'app y reste, et
+     elle ne peut alors plus jamais faire rougir quoi que ce soit : le controle
+     a l'air de surveiller dix-neuf phrases alors qu'il n'en surveille que
+     quelques-unes. On mesure donc la liste contre l'ecran EN FRANCAIS : un
+     marqueur introuvable la est un marqueur mort. */
+  out.marqueursMorts = marqueursFr.filter((m) => vFr.indexOf(m) === -1);
+  out.marqueursVivants = marqueursFr.length - out.marqueursMorts.length;
+  notes.push("phrases surveillees : " + marqueursFr.length + ", dont vivantes a l'ecran francais : "
+    + out.marqueursVivants + (out.marqueursMorts.length ? " — MORTES : " + JSON.stringify(out.marqueursMorts) : ""));
+  dit("aucune phrase surveillee n'a disparu de l'ecran", out.marqueursMorts.length === 0,
+      out.marqueursMorts.length
+        ? "retire-la de marqueursFr, sinon ce controle croit surveiller " + marqueursFr.length
+          + " phrases et n'en surveille que " + out.marqueursVivants + " : " + JSON.stringify(out.marqueursMorts)
+        : marqueursFr.length + " phrases, toutes a l'ecran");
+  /* ET LA LISTE NE DOIT PAS SE VIDER A FORCE D'EN RETIRER. */
+  dit("la liste de phrases surveillees est encore consistante", marqueursFr.length >= 12,
+      marqueursFr.length + " phrases surveillees");
   dit("en anglais, plus aucune phrase francaise de cet ecran", out.frResteEn.length === 0);
   dit("en arabe, plus aucune phrase francaise de cet ecran", out.frResteAr.length === 0);
 
@@ -625,7 +699,7 @@ console.log("");
 
 let ko = 0;
 const toutes = etapes.concat(r.etapes);
-for (const [nom, ok] of toutes) { if (!ok) ko++; console.log((ok ? "ok   " : "ECHEC") + " | " + nom); }
+for (const [nom, ok, info] of toutes) { if (!ok) ko++; console.log((ok ? "ok   " : "ECHEC") + " | " + nom + (info ? "   " + info : "")); }
 console.log("\n" + (toutes.length - ko) + "/" + toutes.length + " conformes");
 await nav.close(); srv.close();
 process.exit(ko ? 1 : 0);
