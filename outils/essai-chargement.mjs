@@ -23,12 +23,13 @@
    magoSplashPret manque, et meme quand requestAnimationFrame ne tourne pas
    (app en arriere-plan) ; le mouvement reduit ; et que les deux blocs CSS morts
    (.spinner, .mago-skel) ont disparu. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
+import { ouvrirNavigateur } from "./navigateur.mjs";
 
-const R="/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 let LENT=0; /* ms de retard sur data/drinks.js : garantit une lecture PENDANT le remplissage */
 const srv=createServer(async(q,s)=>{
@@ -39,17 +40,95 @@ const srv=createServer(async(q,s)=>{
 });
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+/* Le navigateur vient de outils/navigateur.mjs : les deux chemins ecrits en dur
+   ici (l'import de /opt/node22 et executablePath /opt/pw-browsers/chromium)
+   n'existent que dans ce conteneur, et un essai qui ne demarre que sur une
+   machine ne peut pas etre branche au deploiement. Un navigateur introuvable
+   sort en 2, pas en 1 : « je n'ai pas pu mesurer » n'est pas « j'ai mesure un
+   defaut ». */
+let nav;
+try { nav = await ouvrirNavigateur({}); }
+catch (e) {
+  console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 
 const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
 const erreurs=[];
+/* Les scenes qui n'ont pas pu etre jouees. Une branche qui saute un controle
+   sans rien inscrire ici laisserait le bilan dire que tout va bien : elle
+   pesera sur le code de sortie (2). */
+const nonJouees=[];
+/* Ce que la coupure a refuse, et ce qui a quand meme abouti vers l'exterieur.
+   Les deux entrent dans le code de sortie (voir le bilan) : au lot 1,
+   essai-service-worker imprimait les sorties abouties et sortait vert quand
+   meme — un compteur qui ne decide de rien ne mesure rien. */
+let refusees=0;
+const fuites=[];
 
 async function ouvrir(options,attente,init){
   const ctx=await nav.newContext(Object.assign({viewport:{width:390,height:844},locale:"fr-BE",
     geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"]},options||{}));
   const pg=await ctx.newPage();
   pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
+  /* ══ L'EXTERIEUR EST FERME, PLUS SEULEMENT LES TUILES ET LES VIGNETTES ════
+     CE QUE CET ESSAI FAISAIT AVANT. Il ne coupait que tile.openstreetmap.org,
+     basemaps.cartocdn.com et images.openfoodfacts.org (la route juste en
+     dessous) ; tout le reste sortait, et cette fonction ouvre NEUF pages par
+     passage (neuf appels a ouvrir()). Mesure du 29/11 au compteur de requetes :
+     une page de Magofeed servie SANS coupure charge le SDK Firebase depuis
+     www.gstatic.com, appelle POST identitytoolkit.googleapis.com
+     /v1/accounts:signUp — donc CREE un compte anonyme dans la base de
+     PRODUCTION du proprietaire — puis ecrit presence/{uid} et ouvre des
+     ecouteurs sur les vraies donnees. index.html demande aussi
+     fonts.googleapis.com, fonts.gstatic.com et quagga sur cdnjs.
+     CE QUE LA FERMETURE CHANGE. Seul notre serveur repond, le reste est
+     abandonne et COMPTE : plus de compte cree, plus d'ecriture dans la vraie
+     base, et les durees mesurees ici ne dependent plus de la latence de
+     gstatic. Mesure du 30/11, les deux premiers passages convertis : 95 puis
+     97 requetes refusees sur les neuf pages (le compte varie d'un passage a
+     l'autre), zero sortie aboutie, 42 controles verts les deux fois.
+     CE QUE page.route NE VOIT PAS : les requetes parties d'un service worker.
+     Verifie ici — sw.js ne contient aucune URL absolue (zero « http:// » ou
+     « https:// ») : par ce chemin-la, il n'y a aucun hote exterieur a joindre.
+     POURQUOI UNE ROUTE ET PAS UN PROXY MORT, alors que cet essai mesure du
+     CHARGEMENT. Des qu'un seul gestionnaire de route existe, Playwright coupe
+     le cache HTTP de toute la session. Cet essai en posait DEJA un dans
+     CHACUNE de ses neuf pages (celui des tuiles, ci-dessous) : son cache etait
+     donc deja coupe avant conversion, et aucune de ses mesures ne passe par
+     lui — chaque scene ouvre un contexte neuf, aucune ne recharge une URL pour
+     la faire servir depuis le cache, et le « lancement chaud » des scenes
+     1 bis et 1 ter se joue sur le plancher de 600 ms et sur
+     sessionStorage.mago_sw_reloaded, pas sur le cache HTTP. La route ne peut
+     donc rendre vert aucun controle d'ici.
+     L'HOTE ET LE PORT COMPTENT : le goto plus bas vise 127.0.0.1, pas
+     localhost, et le port est celui que le noyau a attribue a srv.listen(0).
+     startsWith sur l'un ne reconnait pas l'autre — un modele recopie sans
+     regarder refuserait notre propre page.
+     ORDRE DES ROUTES, MESURE LE 30/11 SUR PLAYWRIGHT 1.63 (deux routes, une
+     universelle posee d'abord, une specifique ensuite) : la DERNIERE posee est
+     essayee la PREMIERE. Celle-ci est donc posee AVANT celle des tuiles, qui
+     garde la main sur ses trois hotes — ils ne comptent pas dans « refusees »,
+     qui ne mesure que ce qui sortait vraiment sans etre coupe. */
+  const estLocal=(u)=>u.startsWith(`http://127.0.0.1:${port}/`)||/^(data|blob|about|chrome-error):/.test(u);
+  /* ══ LE COMPTEUR DE FUITES ECOUTE LE CONTEXTE, PAS LA PAGE ════════════════
+   MESURE DU 30/11 : sur la meme scene, le CONTEXTE voit 42 requetes et la PAGE
+   36. Six echappent — sw.js, la racine, manifest.json et trois icones — parce
+   qu'elles viennent du service worker, qui controle bien la page (un
+   enregistrement, controleur : oui). Dans cette scene les six sont LOCALES,
+   donc il n'y avait aucune fuite reelle a rattraper ; mais un compteur branche
+   sur la page ne verrait pas une requete EXTERNE de cette classe, et sw.js a
+   justement une branche cross-origin. Un compteur qui ne peut pas voir ce
+   qu'il pretend surveiller est une preuve qui n'en est pas une.
+   Ecouter le contexte ne change RIEN a ce qui est mesure : aucune route n'est
+   touchee, le service worker n'est pas bloque, on regarde seulement plus
+   large. */
+  ctx.on("requestfinished",q=>{const u=q.url();if(!estLocal(u))fuites.push(u.slice(0,90));});
+  await pg.route("**/*",(r)=>{
+    if(estLocal(r.request().url()))return r.continue();
+    refusees++; return r.abort();
+  });
   /* Les vignettes OpenFoodFacts aussi : ce sont des <img> de l'accueil, et
      l'evenement load attend chacune. Sur un reseau qui les fait trainer, la
      page restait « en chargement » trente secondes alors que l'app etait
@@ -201,7 +280,11 @@ const ecart=(pg)=>pg.evaluate(()=>(window.__splashCacheAt&&window.__splashPretAt
   verifier("mouvement reduit : le verre est plein tout de suite", r.y==="9px", "--y = "+r.y);
   verifier("mouvement reduit : la houle est figee", r.vague==="none", "animation = "+r.vague);
   verifier("mouvement reduit : les bulles restent visibles", Number(r.bulle)>0, "opacity = "+r.bulle);
-  verifier("mouvement reduit : les ondes du sonar sont figees", r.ondes.every(a=>a==="none"), r.ondes.join(","));
+  /* « every » sur une liste VIDE rend vrai : si ondeHTML(5) ne rendait plus
+     une seule onde, ce controle sortait vert sans avoir lu une animation. Il
+     faut donc qu'il y ait quelque chose a regarder (la scene 5 en compte
+     trois). */
+  verifier("mouvement reduit : les ondes du sonar sont figees", r.ondes.length>0&&r.ondes.every(a=>a==="none"), r.ondes.join(","));
   await cache(pg);
   const e=await ecart(pg);
   verifier("mouvement reduit : pret -> cache ~0,3 s", e!==null&&e>=280&&e<=420, e+" ms");
@@ -227,7 +310,12 @@ const ecart=(pg)=>pg.evaluate(()=>(window.__splashCacheAt&&window.__splashPretAt
     choisirVerre("orange"); const a1=etat();             /* verrouillee a 0 point : rien ne change */
     choisirVerre("citron"); const a2=etat();             /* ouverte a tous : adoptee */
     userStats.pts=600; peindreVerres(); const a3=etat();  /* Expert : jusqu'a la menthe */
-    const table=Object.keys(window.MAGO_VERRES).every(id=>{const v=window.MAGO_VERRES[id];return v.niveau==null||LEVELS[v.niveau][0]===v.seuil;});
+    /* Les teintes qui ont un niveau sont les SEULES comparables (« or » n'en a
+       pas). « every » les aurait toutes acceptees si la table etait vide ou si
+       plus aucune n'avait de niveau : un controle vert sans un seul seuil
+       compare. Il y en a sept a comparer dans index.html. */
+    const comparables=Object.keys(window.MAGO_VERRES).filter(id=>window.MAGO_VERRES[id].niveau!=null);
+    const table=comparables.length>0&&comparables.every(id=>{const v=window.MAGO_VERRES[id];return LEVELS[v.niveau][0]===v.seuil;});
     const fete=LEVEL_LIQUIDE.length===7&&LEVEL_LIQUIDE[4][0]===window.MAGO_VERRES.menthe.hi;
     return {a0,a1,a2,a3,table,fete,libelle:(lis().find(b=>b.dataset.verre==="legende")||{}).getAttribute?.("aria-label")||""};
   });
@@ -245,6 +333,11 @@ const ecart=(pg)=>pg.evaluate(()=>(window.__splashCacheAt&&window.__splashPretAt
 /* ─── 7. Dans les sources ────────────────────────────────────────────────── */
 {
   const html=await readFile(join(R,"index.html"),"utf8"), css=await readFile(join(R,"app.css"),"utf8");
+  /* Cinq des controles de cette scene sont au NEGATIF (« .spinner a disparu »,
+     « plus de grille .onde ») : sur un fichier lu vide ils sortiraient tous
+     verts sans avoir regarde un octet. Zero octet n'est pas un seuil invente,
+     c'est l'absence de mesure. */
+  if(!html.length||!css.length)nonJouees.push("scene 7 : index.html ou app.css lu vide — les controles sur les sources n'ont regarde aucun octet");
   const is=html.slice(html.indexOf("function initSplash"),html.indexOf("function initSplash")+2500);
   verifier("magoSplashPret est defini AVANT le gros script",
     html.indexOf("window.magoSplashPret=")>0&&html.indexOf("window.magoSplashPret=")<html.indexOf("function initSplash"), "");
@@ -254,6 +347,7 @@ const ecart=(pg)=>pg.evaluate(()=>(window.__splashCacheAt&&window.__splashPretAt
   verifier("app.css : le squelette en double a disparu", !/\.mago-skel[\s{,:.>]/.test(css), "");
   verifier("app.css : plus de grille .onde", !/\.onde\b/.test(css), "");
   const regles=await readFile(join(R,"functions-a-deployer/firestore.rules"),"utf8");
+  if(!regles.length)nonJouees.push("scene 7 : firestore.rules lu vide — les deux controles sur les regles n'ont regarde aucun octet");
   verifier("regles : la teinte est verifiee cote serveur (verreValide)", /function verreValide\(\)/.test(regles)&&/&& verreValide\(\)/.test(regles), "");
   verifier("regles : les sept seuils y sont", ["50","150","300","600","1200","2500"].every(n=>new RegExp("pts >= "+n+"\\)").test(regles)), "");
   const tm=/verre-liq\s*\{[^}]*transition\s*:\s*([^;}]*)/.exec(css);
@@ -265,6 +359,30 @@ let ko=0;
 for(const [nom,ok,det] of etapes){ if(!ok)ko++; console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(74)+" "+det); }
 console.log("\n  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,4).forEach(e=>console.log("    "+e));
-console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+/* TOUT CE QUI EST MESURE DOIT DECIDER. Zero requete refusee ne voudrait pas
+   dire « rien ne cherchait a sortir » : la page importe cinq modules du SDK
+   Firebase depuis www.gstatic.com, donc cela voudrait dire que la coupure
+   n'est pas posee la ou on croit, et qu'on ne peut pas affirmer que ce passage
+   n'a pas ouvert neuf comptes dans la base de production. */
+console.log("  requetes vers l'exterieur refusees par la coupure : "+refusees
+  +(refusees===0?"  — RIEN A COUPER : la coupure n'a rien prouve":""));
+if(fuites.length){
+  console.log("  FUITE : "+fuites.length+" requete(s) vers l'exterieur ont ABOUTI — l'isolement de cet essai n'est plus tenu");
+  fuites.slice(0,8).forEach(u=>console.log("    "+u));
+}
+for(const s of nonJouees)console.log("  SCENE NON JOUEE : "+s);
+/* 1 L'EMPORTE SUR 2 : un controle rouge, une erreur JavaScript non rattrapee
+   ou une sortie qui aboutit sont des defauts mesures ; une scene sautee ou une
+   coupure muette sont des mesures absentes, et une mesure absente ne doit pas
+   se faire passer pour un succes. */
+const code=(ko!==0||erreurs.length!==0||fuites.length!==0)?1
+  :(nonJouees.length!==0||refusees===0)?2:0;
+console.log("\n  "+(code===0?"TOUT EST VERT"
+  :code===2?"RIEN DE ROUGE, MAIS "
+      +(nonJouees.length?nonJouees.length+" SCENE(S) NON JOUEE(S)":"COUPURE MUETTE")
+      +" : CE PASSAGE N'A PAS MESURE"
+  :ko+" CONTROLE(S) EN ECHEC"
+      +(erreurs.length?" · "+erreurs.length+" ERREUR(S) JAVASCRIPT":"")
+      +(fuites.length?" · "+fuites.length+" FUITE(S)":"")));
 await nav.close(); srv.close();
-process.exit(ko===0&&erreurs.length===0?0:1);
+process.exit(code);

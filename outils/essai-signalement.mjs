@@ -37,9 +37,36 @@ import { extname, join } from "node:path";
 
 let chromium;
 try { ({ chromium } = await import("playwright")); }
-catch { console.log("playwright n'est pas installe — essai saute (npm i -D playwright)"); process.exit(0); }
+/* UN ESSAI QUI NE PEUT PAS MESURER SORT EN CODE 2, PAS EN CODE 0.
+   CE QUE LA RELECTURE DU 29/11 A MESURE. Ces lignes rendaient 0 — un SUCCES —
+   quand le navigateur etait introuvable. C'est exactement la classe de defaut
+   que le commit du 28/11 au soir a retiree du CI (« trois controles ne
+   mesuraient rien sans le dire ») : elle vivait encore dans cinq endroits de
+   trois fichiers. Le jour ou l'un d'eux entre dans un workflow qui n'installe
+   pas Chromium, il annonce le succes sans rien regarder.
+   Code 2 veut dire « je n'ai pas pu mesurer », et se distingue du code 1
+   (« j'ai mesure et c'est faux »). Une etape de workflow echoue sur l'un comme
+   sur l'autre : plus de faux vert possible. */
+catch { console.error("ARRET : playwright n'est pas installe — cet essai n'a RIEN mesure (npm i -D playwright)"); process.exit(2); }
 
-const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs, pas par un chemin en dur.
+   Cet essai a ete branche dans pages.yml le 29/11 et a echoue au premier
+   passage en CI : « /opt/pw-browsers/chromium » et
+   « /opt/node22/lib/node_modules/playwright » n'existent que dans le conteneur
+   de developpement. navigateur.mjs cherche le VRAI Chromium la ou il est, et
+   ecarte le « headless shell », qui n'implemente pas l'API des permissions.
+   La constante NAVIGATEUR qui vivait ici a ete retiree : deux endroits qui
+   choisissent le navigateur, c'est un de trop. */
+/* LES CHEMINS PARTENT DE LA RACINE, PAS DU REPERTOIRE COURANT. Mesure du
+   29/11 : lance depuis un autre dossier, cet essai mourait en « ENOENT: no
+   such file or directory ». Il marchait en CI par accident — GitHub Actions
+   demarre dans GITHUB_WORKSPACE, qui est la racine du depot — et il casserait
+   le jour ou une etape pose un « working-directory ». C'est la meme fragilite
+   que les chemins de machine ecrits en dur, et outils/racine.mjs existe
+   precisement pour elle. outils/controle-deploiement.mjs refuse maintenant
+   « process.cwd() » dans un outil lance par un workflow. */
+import { RACINE } from "./racine.mjs";
+import { ouvrirNavigateur } from "./navigateur.mjs";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
@@ -49,7 +76,7 @@ const dit = (nom, ok, note) => etapes.push([!!ok, nom, note || ""]);
 /* ── 1. CE QUI SE LIT SUR LA SOURCE ────────────────────────────────────────
    Le script de module ne s'execute pas sans reseau. Ces regles-la sont donc
    verifiees dans le fichier, comme le fait deja essai-navigateur.mjs. */
-const src = await readFile(join(process.cwd(), "index.html"), "utf8");
+const src = await readFile(join(RACINE, "index.html"), "utf8");
 
 {
   const bloc = (src.match(/window\.fbAddDrinkToStore = async function[\s\S]*?\n};/) || [""])[0];
@@ -88,7 +115,7 @@ dit("aucun toast ne promet trois points hors de portee du serveur",
   !/Not\\u00E9 comme probable[\s\S]{0,200}\+3 pts/.test(src));
 
 /* Ce que le serveur fait, lu dans les fonctions a deployer. */
-const pts = await readFile(join(process.cwd(), "functions-a-deployer/points-et-parrainage.js"), "utf8");
+const pts = await readFile(join(RACINE, "functions-a-deployer/points-et-parrainage.js"), "utf8");
 dit("un « je l'ai vue » invérifiable rapporte quelque chose",
   /const MONTANT_DE_MEMOIRE = 1;/.test(pts) && /crediter\(rep\.by, MONTANT_DE_MEMOIRE, rep\.type\)/.test(pts));
 dit("une rupture declaree de loin ne rapporte toujours rien",
@@ -109,7 +136,7 @@ dit("le rattrapage lit du plus ancien au plus recent, et pagine",
 dit("cibler une personne n'annule pas la fenetre en jours",
   /where\("by", "==", quiSeul\)[\s\S]{0,120}where\("createdAt", ">=", depuis\)/.test(pts));
 
-const ia = await readFile(join(process.cwd(), "functions-a-deployer/reconnaissance-ia.js"), "utf8");
+const ia = await readFile(join(RACINE, "functions-a-deployer/reconnaissance-ia.js"), "utf8");
 dit("une fiche creee par l'IA emporte le code-barre qui a echoue au scan",
   /const codeLie = \/\^\[0-9\]\{8,14\}\$\/\.test\(discId\)/.test(ia) && /barcodes: codeLie \? \[codeLie\] : \[\]/.test(ia),
   "sans lui, la boisson reste introuvable au scan, a vie");
@@ -141,16 +168,28 @@ dit("un code deja connu ne cree pas une deuxieme fiche",
 dit("le scanner distingue les deux portees d'un lien de code",
   /var _chasse=window\._lienCodeChasse/.test(src) && /fbProposerCodeChasse\(cible\.id,cible\.name,rawCode\)/.test(src));
 
-const idx = await readFile(join(process.cwd(), "functions-a-deployer/index.js"), "utf8");
+const idx = await readFile(join(RACINE, "functions-a-deployer/index.js"), "utf8");
 dit("la chasse aux codes-barres est branchee cote serveur",
   /require\("\.\/chasse-codes"\)/.test(idx),
   "sans cela les documents chasseCodes s'accumulent et le code n'entre jamais au catalogue");
 
-const push = await readFile(join(process.cwd(), "functions-a-deployer/messages-push.js"), "utf8");
+const push = await readFile(join(RACINE, "functions-a-deployer/messages-push.js"), "utf8");
 dit("une demande d'ami reveille le telephone", /exports\.notifierDemandeAmi = onDocumentWritten/.test(push));
+/* LE TAG D'UNE NOTIFICATION EST EPROUVE AILLEURS, ET MIEUX. Ce controle-ci
+   cherchait « tag: String((data && (data.cid || data.pid)) || "magofeed") »,
+   la forme d'octobre. Le 28/11, le tag est devenu un argument positionnel de
+   message() et porte sa sorte (« conv-<id> » ou « ami-<id> », jamais de
+   repli) : le motif ne pouvait plus correspondre, et cet essai affichait un
+   ECHEC rouge sur du code CORRECT, pour toujours. Un essai rouge en
+   permanence, c'est un essai que personne ne lance plus.
+   outils/essai-poussee-forme.mjs:153-161 couvre exactement cette question, sur
+   le corps decoupe de pushToUser, et il est branche dans les DEUX workflows —
+   mesure : 52/52 sur l'arbre sain, 50/52 des qu'on remet la forme d'octobre.
+   On ne garde donc ici que ce qui n'est pas double ailleurs : le fait que le
+   tag existe et qu'il ne soit pas une constante. */
 dit("chaque notification d'ami a son identite propre",
-  /tag: String\(\(data && \(data\.cid \|\| data\.pid\)\) \|\| "magofeed"\)/.test(push),
-  "un tag commun fait que la deuxieme demande efface la premiere sur le telephone");
+  /tag/.test(push) && !/\|\| "magofeed"/.test(push),
+  "un tag commun fait que la deuxieme demande efface la premiere sur le telephone ; le detail est eprouve par essai-poussee-forme");
 dit("un refus de demande ne notifie personne", /} else \{\n      return;\n    \}/.test(push));
 
 dit("le jeton d'analyse IA se consomme sur tous les chemins",
@@ -162,12 +201,19 @@ dit("un don de points existe, trace et reserve a l'admin",
   /Reserve a l'administrateur/.test(pts.slice(pts.indexOf("exports.offrirPoints"))) &&
   /collection\("pointsDons"\)\.add/.test(pts),
   "le serveur ne credite que sur preuve ; quand l'app a perdu la preuve, le don doit rester visible");
+/* LA FORMULE A GAGNE DES TERMES, LE MOTIF NON. Il cherchait
+   « + (d.pointsOfferts || 0) - penalite ». Le code ecrit maintenant
+   « + (Number(d.pointsOfferts) || 0) + (Number(d.pointsChasse) || 0) ... -
+   penalite » : le comportement affirme est respecte, c'est le motif qui etait
+   perime, et il rougissait sur du code sain. On verifie donc les deux faits
+   qui comptent, sans epouser la forme exacte de la somme : les points offerts
+   sont dans le total, et la penalite en est retiree. */
 dit("les points offerts entrent dans le score officiel",
-  /\+ \(d\.pointsOfferts \|\| 0\) - penalite/.test(pts));
+  /pointsOfferts/.test(pts) && /-\s*penalite/.test(pts));
 dit("un don est plafonne", /const DON_MAX = 500;/.test(pts));
 
-const regles = await readFile(join(process.cwd(), "functions-a-deployer/firestore.rules"), "utf8");
-const banc = await readFile(join(process.cwd(), "functions-a-deployer/tests-regles/regles.test.mjs"), "utf8");
+const regles = await readFile(join(RACINE, "functions-a-deployer/firestore.rules"), "utf8");
+const banc = await readFile(join(RACINE, "functions-a-deployer/tests-regles/regles.test.mjs"), "utf8");
 dit("le banc d'essai couvre les points offerts et leur journal",
   /pointsOfferts:1000/.test(banc) && /pointsDons/.test(banc),
   "une regle sans epreuve est une regle qui se perd");
@@ -177,7 +223,7 @@ dit("les points offerts sont infalsifiables depuis le client",
 dit("le journal des dons est lisible par l'admin seul, ecrit par personne",
   /match \/pointsDons\/\{did\} \{[\s\S]{0,120}allow read: if isAdmin\(\);[\s\S]{0,60}allow write: if false;/.test(regles));
 
-const farm = await readFile(join(process.cwd(), "functions-a-deployer/anti-farm.js"), "utf8");
+const farm = await readFile(join(RACINE, "functions-a-deployer/anti-farm.js"), "utf8");
 dit("la sanction ne coute pas dix fois ce que le geste rapporte",
   /const POINTS_RETIRES = 3;/.test(farm),
   "signaler de memoire rapporte 1 : exposer a -10 rendait le geste le plus cher de l'app");
@@ -188,7 +234,7 @@ dit("l'acceptation apres un refus previent aussi le demandeur",
 dit("le rattrapage compte ce qu'il a vraiment lu",
   /lus \+= lot\.size;/.test(pts) && /examines: lus,/.test(pts));
 
-const deploi = await readFile(join(process.cwd(), "DEPLOIEMENT-SECURITE.md"), "utf8");
+const deploi = await readFile(join(RACINE, "DEPLOIEMENT-SECURITE.md"), "utf8");
 dit("la chasse aux codes-barres figure dans la commande de deploiement",
   /"chasse-codes\.js"/.test(deploi));
 /* Ce controle exigeait lui-meme « 280/280 conformes » dans le mode d'emploi :
@@ -209,7 +255,7 @@ dit("le fichier des notifications figure dans la commande de deploiement",
 const srv = createServer(async (q, r) => {
   try {
     const u = decodeURIComponent(q.url.split("?")[0]);
-    const f = join(process.cwd(), u === "/" ? "/index.html" : u);
+    const f = join(RACINE, u === "/" ? "/index.html" : u);
     const b = await readFile(f);
     r.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" });
     r.end(b);
@@ -218,7 +264,7 @@ const srv = createServer(async (q, r) => {
 await new Promise((ok) => srv.listen(8101, ok));
 
 let nav;
-try { nav = await chromium.launch({ executablePath: NAVIGATEUR }); }
+try { nav = await ouvrirNavigateur({}); }
 catch (e) {
   console.log("aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — partie navigateur sautee");
   srv.close();
@@ -231,12 +277,31 @@ catch (e) {
 const page = await nav.newPage();
 const plantages = [];
 page.on("pageerror", (e) => plantages.push(String(e).slice(0, 160)));
-await page.route("**://*.openfoodfacts.org/**", (r) => r.abort());
+/* ══ AUCUN RESEAU, POUR DE VRAI ═══════════════════════════════════════════
+   Seul OpenFoodFacts etait coupe ici. Sonde du 29/11 : la page chargeait le
+   SDK Firebase depuis gstatic, appelait identitytoolkit/accounts:signUp — un
+   compte anonyme CREE dans la vraie base a chaque passage — puis ecrivait
+   presence/{uid} et lisait la production. Onze passages de pages.yml ce
+   jour-la, et trois essais de ce genre par passage. C'est aussi ce qui a rendu
+   essai-navigateur rouge en CI : l'ecouteur des conversations, demarre apres
+   la connexion anonyme, effaçait l'etat pose par l'essai au milieu de la
+   mesure. On coupe tout sauf notre propre serveur, comme le fait deja
+   outils/essai-alerte-admin.mjs. Mesure apres coupure : les controles restent
+   tous verts — la coupure ne coute aucune mesure. */
+let refusees = 0;
+await page.route("**/*", (r) => {
+  if (r.request().url().startsWith("http://localhost:8101/")) return r.continue();
+  refusees++; return r.abort();
+});
 await page.goto("http://localhost:8101/index.html", { waitUntil: "load" });
 await page.waitForTimeout(2500);
 
 const vu = await page.evaluate(() => {
   const out = {};
+  /* Temoin le plus simple d'un essai qui a touche la production : cette
+     fonction n'existe que si le script de module a tourne, donc que si le SDK
+     Firebase a pu etre importe depuis le CDN. */
+  out.sdk = typeof window.fbMesConversations === "function";
 
   /* Un signalement, quelle que soit la distance : ce qui est ECRIT et ce qui est DIT. */
   const essai = (dist) => {
@@ -440,7 +505,13 @@ dit("dans le magasin : publie, et trois points annonces", publie(vu.dansLeMagasi
 dit("a neuf kilometres : publie quand meme", publie(vu.deLoin), vu.deLoin.dit);
 dit("sans position : publie quand meme", publie(vu.sansPosition), vu.sansPosition.dit);
 dit("a neuf kilometres, on ne promet pas les trois points", !/\+3 pts/.test(vu.deLoin.dit));
-dit("et on dit que ca sert a tout le monde", /visible par tout le monde/.test(vu.deLoin.dit), vu.deLoin.dit);
+/* CET ESSAI OUVRE L'APP DANS LA LANGUE DU NAVIGATEUR, PAS EN FRANCAIS. Le
+   motif cherchait « visible par tout le monde » ; l'ecran dit « visible to
+   everyone ». Comportement correct, motif perime, ECHEC rouge sur du code
+   sain. On accepte les deux langues plutot que d'imposer la locale, parce que
+   c'est justement bien que cette phrase soit traduite. */
+dit("et on dit que ca sert a tout le monde",
+  /visible par tout le monde|visible to everyone/i.test(vu.deLoin.dit), vu.deLoin.dit);
 dit("a neuf mille kilometres : refuse", !vu.aLautreBout.envoye && vu.aLautreBout.rayon === 0 && /Trop loin/.test(vu.aLautreBout.dit));
 dit("la portee ne refuse que l'absurde",
   vu.portee.dedans && vu.portee.memeVille && vu.portee.inconnue && !vu.portee.autreBout);
@@ -482,7 +553,7 @@ dit("elle ne fabrique pas une deuxieme marque dans le rail",
   /* Les six collisions historiques sont declarees dans le controle du
      catalogue, en attente d'une fusion depuis l'administration. Ce qu'on
      verrouille ici, c'est qu'il n'en apparaisse pas de NOUVELLE. */
-  const ctl = await readFile(join(process.cwd(), "outils/controle-catalogue.mjs"), "utf8");
+  const ctl = await readFile(join(RACINE, "outils/controle-catalogue.mjs"), "utf8");
   const bloc = (ctl.match(/COLLISIONS_CONNUES = new Set\(\[([\s\S]*?)\]\)/) || ["", ""])[1];
   const connues = new Set([...bloc.matchAll(/"(\d+)"/g)].map((m) => m[1].replace(/^0+/, "")));
   const neuves = vu.doublonsCode.filter((x) => !connues.has(x.code));
@@ -533,6 +604,13 @@ dit("aucun garde de presence ne lit s.drinks",
 dit("un magasin importe ne montre que ce qui est confirme", vu.gardeImport.garde && vu.gardeImport.jette);
 dit("un magasin cree par la communaute n'est jamais rogne", vu.gardeCommunautaire);
 dit("aucun plantage pendant l'essai", plantages.length === 0, plantages.join(" ; "));
+
+/* DEUX CONTROLES, PAS UN. « Le SDK n'est pas la » serait vert aussi le jour ou
+   le motif de route ne correspond plus a rien et ou le module echoue pour une
+   autre raison. On exige donc AUSSI que des requetes aient ete refusees. */
+dit("l'essai n'a pas touche la production (le SDK Firebase ne s'est pas charge)", vu.sdk === false);
+dit("et la coupure a bien refuse des requetes vers l'exterieur", refusees > 0,
+  refusees + " requetes refusees");
 
 let ko = 0;
 console.log("");

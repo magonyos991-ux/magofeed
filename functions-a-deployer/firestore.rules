@@ -273,10 +273,99 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ── Tokens push : chacun le sien. (Les Cloud Functions utilisent l'Admin
-    //    SDK et contournent ces règles pour lire les tokens.)
+    /* ══ TOKENS PUSH : CHACUN LE SIEN, ET PAS PLUS DE DOUZE APPAREILS ═════
+       (Les Cloud Functions utilisent l'Admin SDK et contournent ces regles
+       pour lire les jetons.)
+
+       CE QUE CETTE REGLE EMPECHE, MESURE LE 28/11/2026. Avant, la seule
+       condition etait « c'est bien ton document ». Aucun schema, aucun type,
+       aucun plafond. Or l'app cree un compte anonyme pour CHAQUE visiteur,
+       sans inscription : n'importe qui pouvait donc ouvrir la console de son
+       navigateur et poser dans SON document une carte « jetons » de 4648
+       entrees inventees — chiffre mesure contre l'emulateur, le seul plafond
+       etant la limite physique de 1 Mio d'un document Firestore.
+
+       Ce que ca coutait : envoyerPush fait un appel FCM par entree, l'un
+       apres l'autre. 4648 entrees, c'est 4648 appels pour UNE notification.
+       Et la diffusion de zone lit jusqu'a 3000 documents : un seul document
+       gonfle suffisait a faire exploser une chasse, sans que l'attaquant
+       depense quoi que ce soit. La facture tombait entierement sur Magofeed.
+
+       DOUZE. Trente-et-un appareils tenaient dans 4 ko : douze est largement
+       au-dela de ce qu'une personne reelle possede, et borne les appels FCM
+       par compte a douze. Le plafond est AUSSI applique cote serveur
+       (jetonsDuDoc, outils-admin.js) : une regle protege les ecritures
+       futures, pas les documents deja empoisonnes.
+
+       CE QUE CETTE REGLE N'EMPECHE PAS, et il faut le dire : le langage des
+       regles ne sait pas boucler sur les entrees d'une carte. On ne peut donc
+       pas verifier ici la taille de CHAQUE jeton. Quelqu'un peut encore
+       gonfler son propre document avec douze tres grosses valeurs ; ca coute
+       des lectures, plus des envois. Le filtre de vraisemblance de
+       jetonsDuDoc les ignore a la lecture.
+
+       AUCUN « hasOnly » SUR LES CLES DE PREMIER NIVEAU, volontairement. Des
+       documents de production ecrits par des versions anterieures peuvent
+       porter des champs dont ce depot n'a plus la trace ; comme
+       request.resource.data est le document RESULTANT, un hasOnly ferait
+       echouer toute ecriture de ces personnes et les priverait de
+       notifications sans aucun moyen de s'en sortir. On valide donc les champs
+       qu'on connait, et on laisse passer les inconnus. */
+    function pushFormeOk(d) {
+      return (!('token' in d) || d.token == null
+              || (d.token is string && d.token.size() <= 4096))
+        && (!('appareil' in d) || (d.appareil is string && d.appareil.size() <= 48))
+        && (!('natif' in d) || d.natif is bool)
+        && (!('secours' in d) || d.secours is bool)
+        && (!('rayon' in d) || (d.rayon is number && d.rayon >= 1 && d.rayon <= 50))
+        && (!('lat' in d) || (d.lat is number && d.lat >= -90 && d.lat <= 90))
+        && (!('lng' in d) || (d.lng is number && d.lng >= -180 && d.lng <= 180))
+        && (!('jetons' in d) || d.jetons is map);
+    }
+    function nbJetons(d) {
+      return ('jetons' in d) && d.jetons is map ? d.jetons.keys().size() : 0;
+    }
+    function pushValide(d) { return pushFormeOk(d) && nbJetons(d) <= 12; }
+    /* ══ LE PLAFOND NE DOIT JAMAIS ENFERMER PERSONNE ═══════════════════════
+       PREMIERE VERSION DE CETTE REGLE, ET CE QU'ELLE FAISAIT. Elle exigeait
+       simplement « au plus douze entrees » sur le document RESULTANT. Or le
+       client en ligne ecrivait la carte « jetons » depuis plusieurs jours sans
+       aucun plafond, et l'ancien identifiant d'appareil etait tire au hasard a
+       chaque chargement quand le navigateur refusait le stockage — quatre
+       ouvertures posaient quatre entrees. Une personne arrivee a treize
+       entrees avait donc un document parfaitement legal le jour d'avant, et
+       plus AUCUNE ecriture possible le jour d'apres : ni allumer, ni ETEINDRE
+       ses notifications, ni corriger sa position, ni changer son rayon de
+       zone. L'interrupteur affichait « Reessaie dans un instant », pour
+       toujours, et rien — aucun ecran, aucun journal, aucune trace — n'aurait
+       dit a qui que ce soit que cette personne existait.
+
+       LE REMEDE : une ecriture qui RETRECIT la carte passe toujours, meme en
+       restant au-dessus de douze. Un document trop gros peut donc toujours
+       redescendre.
+
+       UNE NUANCE, MESUREE LE 29/11, PARCE QUE « L'EXTINCTION NE PEUT JAMAIS
+       ETRE REFUSEE » ETAIT TROP ABSOLU : une extinction ecrit
+       « jetons.<monAppareil> = delete() », et delete() sur un champ ABSENT ne
+       retrecit rien. Sur un document au-dela de douze dont l'entree de cet
+       appareil n'est deja plus la, la regle refuse donc cette ecriture-la —
+       la carte resultante a la meme taille. C'est le client qui finit le
+       travail : _ecrirePush libere alors la place la plus ancienne et
+       reessaie, et l'extinction aboutit (acte A25 de
+       tests-regles/scenarios/plafond-enferme-personne.mjs). La regle seule ne
+       suffit donc pas ; les deux ensemble, oui.
+
+       Toutes les autres verifications de forme, elles, s'appliquent dans les
+       deux cas :
+       retrecir la carte ne donne pas le droit d'ecrire un jeton de dix mega-
+       octets. Le client, de son cote, libere les places les plus anciennes et
+       reessaie une fois (voir fbEnablePush dans index.html). */
     match /pushTokens/{uid} {
-      allow read, write: if isSelf(uid);
+      allow read, delete: if isSelf(uid);
+      allow create: if isSelf(uid) && pushValide(request.resource.data);
+      allow update: if isSelf(uid) && pushFormeOk(request.resource.data)
+        && (nbJetons(request.resource.data) <= 12
+            || nbJetons(request.resource.data) < nbJetons(resource.data));
     }
 
     // ── Notifications in-app : le destinataire lit les siennes et peut les
@@ -962,6 +1051,25 @@ service cloud.firestore {
             && !changed().hasAny(['addedBy','createdAt','community'])
             && sourceHonnete()
             && coordonneesMagasinValides()
+            /* LE RAYON D'UN MAGASIN NE SE VIDE PAS DEPUIS UN TELEPHONE.
+               Aucun geste d'utilisateur ne retire une boisson de drinks :
+               confirmer, scanner, importer ne font qu'AJOUTER (arrayUnion).
+               Seule la purge de l'administrateur retire — et elle n'etait
+               protegee que par l'interface : n'importe quel compte pouvait,
+               depuis la console du navigateur, appeler la fonction et vider
+               le rayon de tous les Lidl, Aldi et Match de la base. Un compte
+               ordinaire peut donc toujours ajouter, jamais retirer. Un ancien
+               document dont drinks n'est pas une liste n'est pas bloque.
+               Lu par get() et non par resource.data.drinks : un magasin cree
+               par l'import d'exploration n'a PAS de champ drinks (on n'ecrit
+               pas une liste vide), et lire un champ absent est une ERREUR en
+               regles Firestore — donc un refus. Le premier signalement sur
+               chacun de ces magasins etait rejete, avec « verifie ta
+               connexion » a l'ecran. */
+            && (!changed().hasAny(['drinks'])
+                || !(resource.data.get('drinks', null) is list)
+                || (request.resource.data.get('drinks', null) is list
+                    && request.resource.data.drinks.hasAll(resource.data.drinks)))
             && (!changed().hasAny(['phone','website','description']) || gereLeMagasin(id))
             /* Les horaires restent collaboratifs sur un magasin ordinaire ;
                sur un magasin CERTIFIE, ils sont la parole de son gerant, et

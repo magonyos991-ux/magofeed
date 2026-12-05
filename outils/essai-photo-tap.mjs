@@ -23,12 +23,13 @@
      5. le reste de la ligne ouvre toujours la boisson, pas la photo ;
      6. le clavier (Entree sur la vignette) fait pareil que le tap ;
      7. la feuille de style tient l'<img> hors du doigt (plus d'apercu natif). */
-const { chromium, devices } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
+import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
 
-const R="/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{
   let u=decodeURIComponent(q.url.split("?")[0]); if(u==="/")u="/index.html";
@@ -40,17 +41,51 @@ const port=srv.address().port;
 const PHOTO_CACHE=`http://127.0.0.1:${port}/icons/favicon-32.png`;
 const PHOTO_OFF=`http://127.0.0.1:${port}/icons/apple-touch-icon.png`;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+/* ══ CE QUE CET OUTIL FAISAIT AVANT, A CHAQUE PASSAGE ══════════════════════
+   COMPTEUR DE REQUETES DU 29/11 : servie sans coupure reseau, cette page
+   prenait le SDK Firebase sur www.gstatic.com, appelait POST
+   identitytoolkit.googleapis.com/v1/accounts:signUp — donc CREAIT un compte
+   anonyme dans la base de PRODUCTION du proprietaire — puis ecrivait
+   presence/{uid} et ouvrait des ecouteurs sur les vraies donnees. L'ancienne
+   route ne nommait que les tuiles, cartocdn et les images : tout le reste
+   sortait pour de vrai, et chaque lancement laissait une trace dans la vraie
+   base. La coupure posee plus bas ne laisse passer que notre serveur local.
+
+   Et le navigateur sort maintenant de navigateur.mjs : les chemins /opt/...
+   n'existent que dans le conteneur de dev, l'import echouait avant la
+   premiere ligne utile partout ailleurs. */
+let nav,devices;
+try{
+  /* devices sort du meme module que le navigateur : deux endroits qui
+     choisissent Playwright, c'est un de trop. */
+  devices=(await playwright()).devices;
+  nav=await ouvrirNavigateur({});
+}
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const ctx=await nav.newContext({...devices["iPhone 13"],locale:"fr-BE",
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"]});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
 
-/* Le reseau joue deux roles : Open Food Facts repond pour UNE boisson (celle
-   du scenario 3), et tombe en panne pour toutes les autres. */
+/* La coupure, posee avant le premier goto : une page servie en local n'a
+   aucune raison legitime d'aller dehors, donc ce qui sort est involontaire.
+   Ce qui est refuse est compte, et le compte s'affiche en bas du bilan. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
+
+/* Posee APRES la coupure, donc examinee AVANT elle : Playwright essaie les
+   routes dans l'ordre inverse de leur pose. Le reseau joue ici deux roles :
+   Open Food Facts repond pour UNE boisson (celle du scenario 3), et tombe en
+   panne pour toutes les autres. */
 let offRepondPour=null;
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|images\.openfoodfacts\.org/,r=>r.abort());
 await pg.route(/world\.openfoodfacts\.org/,r=>{
   const u=r.request().url();
   if(offRepondPour&&/search\.pl/.test(u)){
@@ -210,7 +245,8 @@ for(const [nom,ok,det] of etapes){
   if(!ok)ko++;
   console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(62)+" "+det);
 }
-console.log("\n  erreurs JavaScript : "+erreurs.length);
+console.log("\n  requetes refusees par la coupure : "+refusees);
+console.log("  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,4).forEach(e=>console.log("    "+e));
 console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
 await nav.close(); srv.close();

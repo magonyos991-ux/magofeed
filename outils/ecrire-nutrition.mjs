@@ -4,10 +4,11 @@
    ainsi en une centaine de kilo-octets, chargees une fois avec le catalogue —
    au lieu de cinq requetes reseau a chaque ouverture de fiche. */
 import { readFileSync, writeFileSync } from "node:fs";
+import { RACINE } from "./racine.mjs";
 const ETAT="/tmp/claude-0/-home-user-magofeed/a4554d7d-14ce-523f-8a9e-0a25d074053d/scratchpad/recolte/etat.json";
 const etat=JSON.parse(readFileSync(ETAT,"utf8"));
 globalThis.window={};
-const src=readFileSync("/home/user/magofeed/data/drinks.js","utf8");
+const src=readFileSync(RACINE + "/data/drinks.js","utf8");
 const DRINKS=(new Function(src+";return typeof DRINKS!=='undefined'?DRINKS:window.DRINKS;"))();
 const ids=new Set(DRINKS.map(d=>String(d.id)));
 
@@ -45,7 +46,7 @@ const entete=`/* VALEURS NUTRITIONNELLES — sucre et calories pour 100 ml.
    Les fiches sans aucun code-barres ne peuvent pas etre interrogees. */
 `;
 const sortie=entete+"var NUTRI={"+lignes.join(",")+"};\nwindow.NUTRI=NUTRI;\n";
-writeFileSync("/home/user/magofeed/data/nutrition.js",sortie);
+writeFileSync(RACINE + "/data/nutrition.js",sortie);
 console.log("  data/nutrition.js ecrit");
 console.log("    boissons renseignees : "+n+" / "+DRINKS.length+"   ("+Math.round(n/DRINKS.length*100)+" %)");
 console.log("    avec le sucre        : "+sucre);

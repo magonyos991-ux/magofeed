@@ -20,6 +20,19 @@ on:
     # entier se bousculent à :00 et GitHub les retarde alors de plusieurs
     # dizaines de minutes.
     - cron: "17 3 * * 1"
+    # MARDI 09h41 UTC — LE RATTRAPAGE, ET POURQUOI IL EXISTE.
+    # Le 30/11/2026, Overpass a répondu 502, 504 puis des délais dépassés sur
+    # ses trois miroirs, deux tours de suite. Le script s'est comporté
+    # correctement : rien de partiel publié, l'état exact annoncé, échec
+    # bruyant. Mais la tâche ne revenait que le lundi suivant, donc une panne
+    # de trente minutes chez OpenStreetMap coûtait UNE SEMAINE d'horaires
+    # périmés — pour des commerces dont les heures bougent.
+    # Ce second créneau ne double PAS les échecs : le pas « Le fichier publié
+    # est-il déjà frais » le fait sortir vert sans rien récolter quand lundi a
+    # réussi. On ne voit un rouge que quand il y en a vraiment un.
+    # 09h41 : pas à l'heure pile, et hors du créneau 14h-17h UTC où les
+    # exécutions de GitHub sont le plus retardées.
+    - cron: "41 9 * * 2"
   workflow_dispatch:
     inputs:
       gabarit:
@@ -51,7 +64,36 @@ jobs:
         with:
           node-version: 20
 
+      - name: Le fichier publié est-il déjà frais ?
+        id: fraicheur
+        # CE PAS N'EXISTE QUE POUR LE RATTRAPAGE DU MARDI, et il ne doit JAMAIS
+        # se mettre en travers du bouton manuel : « Run workflow » sert
+        # précisément à forcer une récolte, y compris sur un fichier d'hier.
+        # La dispense est donc conditionnée à github.event_name = schedule.
+        # Cinq jours comme seuil : lundi, le fichier a sept jours et la récolte
+        # part toujours ; mardi après un lundi réussi il en a un, et on sort
+        # vert ; mardi après un lundi en panne il en a huit, et on récolte.
+        # Un meta absent ou illisible rend 999 : on récolte, parce que « je ne
+        # sais pas quel âge a ce fichier » n'est pas « il est frais ».
+        run: |
+          set -e
+          AGE=$(node -e '
+            const fs = require("fs");
+            let d = null;
+            try { d = JSON.parse(fs.readFileSync("data/horaires-osm-be.meta.json", "utf8")).date; } catch (e) {}
+            const t = d ? Date.parse(d) : NaN;
+            console.log(isFinite(t) ? String(Math.floor((Date.now() - t) / 86400000)) : "999");
+          ')
+          echo "Le fichier publié a $AGE jour(s) (999 = date absente ou illisible)."
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$AGE" -lt 5 ]; then
+            echo "frais=oui" >> "$GITHUB_OUTPUT"
+            echo "Rien à récolter : ce passage est le rattrapage, et le fichier en place est bon."
+          else
+            echo "frais=non" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Récolter les horaires chez OpenStreetMap
+        if: steps.fraicheur.outputs.frais != 'oui'
         # Le script refuse d'écrire si la récolte est trop maigre ou si trop de
         # valeurs changent d'un coup. Dans ce cas il sort en code 1, le flux
         # s'arrête ici, et le fichier précédent reste en place.
@@ -133,10 +175,32 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             cat "$RUNNER_TEMP/recolte.log" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${{ steps.fraicheur.outputs.frais }}" = "oui" ]; then
+            # TROIS CAS, PAS DEUX. « Sauté exprès » et « n'a pas démarré » se
+            # ressemblaient dans ce résumé : sans cette branche, le rattrapage
+            # du mardi annonçait chaque semaine que la récolte n'avait pas
+            # démarré, ce qui est faux et finit par se lire comme une panne.
+            # On nomme le fichier EN PLACE, avec sa date, pour qu'on ne puisse
+            # pas lire ce passage comme une récolte.
+            echo "Rien à récolter : le fichier en place a moins de cinq jours." >> "$GITHUB_STEP_SUMMARY"
+            node -e '
+              const m = require("./data/horaires-osm-be.meta.json");
+              console.log("Fichier en place : " + m.nbCles + " horaires, récolté le " + m.date + ".");
+              console.log("Ce passage est le rattrapage du mardi : il ne récolte que si le lundi a échoué.");
+            ' >> "$GITHUB_STEP_SUMMARY"
           else
             echo "La récolte n'a même pas démarré." >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [ "${{ steps.commit.outcome }}" != "skipped" ] && [ -f data/horaires-osm-be.meta.json ]; then
+          # ET LE TABLEAU CHIFFRE N'EST ECRIT QUE SI UNE RECOLTE A EU LIEU.
+          # Le garde d'origine ne regardait que steps.commit : sur le
+          # rattrapage du mardi, commit tourne (il ne trouve rien a committer)
+          # et le tableau se serait affiche avec les chiffres de LUNDI — donc
+          # exactement le malentendu que ce garde existait pour empecher,
+          # « laisser croire que ce passage-ci est passé ». On ajoute donc la
+          # fraicheur a la condition.
+          if [ "${{ steps.fraicheur.outputs.frais }}" != "oui" ] \
+             && [ "${{ steps.commit.outcome }}" != "skipped" ] \
+             && [ -f data/horaires-osm-be.meta.json ]; then
             node -e '
               const m = require("./data/horaires-osm-be.meta.json");
               const l = [

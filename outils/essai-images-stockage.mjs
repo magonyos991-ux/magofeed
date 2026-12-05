@@ -34,12 +34,36 @@
 
    Lancer :  MAGO_RACINE=$PWD node outils/essai-images-stockage.mjs
    (sans MAGO_RACINE, le dépôt principal est testé). */
-const { chromium, devices } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ LE NAVIGATEUR VIENT DE outils/navigateur.mjs, ET LE RÉSEAU EST COUPÉ ══
+   CE QUE LA SONDE DU 29/11 A MESURÉ SUR CET ESSAI. Il ne coupait que
+   images.openfoodfacts.org. La page chargeait donc le SDK Firebase depuis
+   www.gstatic.com, appelait identitytoolkit/accounts:signUp — un compte
+   anonyme CRÉÉ dans la base de PRODUCTION à chaque passage —, puis écrivait
+   presence/{uid} et ouvrait des écouteurs sur les vraies données. Un contrôle
+   d'images et de stockage local n'a aucune raison de parler à la base de
+   169 personnes.
+
+   CE QUE LA COUPURE CHANGE. Seul http://127.0.0.1:<port> passe ; le reste est
+   refusé et compté (refusees, affiché en bas du bilan). La route des tuiles de
+   carte a disparu : nommer les hôtes un par un laisse toujours passer celui
+   qu'on n'a pas pensé à nommer.
+
+   POURQUOI LES DEUX DOUBLURES D'OPEN FOOD FACTS RESTENT POSÉES APRÈS ELLE.
+   Playwright empile les routes et essaie la plus récente d'abord
+   (_routes.unshift) : posées après la coupure, elles gagnent. Dans l'autre
+   ordre, reqOFF ne compterait plus rien et « moins de 30 requêtes d'images »
+   serait vert en mesurant zéro.
+
+   Et « /opt/node22/… » comme « /opt/pw-browsers/chromium » n'existent que
+   dans le conteneur de développement : navigateur.mjs cherche le vrai Chromium
+   là où il est et écarte le « headless shell ». */
+import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R=process.env.MAGO_RACINE||"/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{
   let u=decodeURIComponent(q.url.split("?")[0]); if(u==="/")u="/index.html";
@@ -56,7 +80,18 @@ const port=srv.address().port;
 const PNG=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==","base64");
 const OFF_IMG=(id,taille)=>"https://images.openfoodfacts.org/images/products/000/000/000/"+String(id).slice(-4).padStart(4,"0")+"/front_fr."+id+"."+(taille||400)+".jpg";
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+let nav,devices;
+try{
+  /* devices sort du même module que le navigateur : deux endroits qui
+     choisissent Playwright, c'est un de trop. */
+  devices=(await playwright()).devices;
+  nav=await ouvrirNavigateur({});
+}
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesuré");
+  srv.close(); process.exit(2);
+}
 /* serviceWorkers:"block" : une fois sw.js aux commandes, les requêtes d'images
    passent par lui et page.route ne les voit plus (on compterait 0 requête pour
    113 vignettes). Ici on mesure ce que la PAGE demande ; le service worker a
@@ -66,13 +101,19 @@ const ctx=await nav.newContext({...devices["iPhone 13"],locale:"fr-BE",serviceWo
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
+/* La coupure, posée avant le premier goto : une page servie en local n'a
+   aucune raison légitime d'aller dehors, donc ce qui sort est involontaire. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
 
 let reqOFF=[];
 await pg.route(/images\.openfoodfacts\.org/,r=>{
   reqOFF.push(r.request().url());
   r.fulfill({status:200,contentType:"image/png",headers:{"access-control-allow-origin":"*"},body:PNG});
 });
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com/,r=>r.abort());
 /* Open Food Facts répond pour les boissons annoncées (attendusOFF), avec une
    fiche qui passe le filtre strict (même nom, même marque, catégorie boisson),
    et tombe en panne pour tout le reste. */
@@ -323,7 +364,8 @@ for(const [nom,ok,det] of etapes){
   if(!ok)ko++;
   console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(72)+" "+det);
 }
-console.log("\n  erreurs JavaScript : "+erreurs.length);
+console.log("\n  requetes refusees par la coupure : "+refusees);
+console.log("  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,6).forEach(e=>console.log("    "+e));
 console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
 await nav.close(); srv.close();

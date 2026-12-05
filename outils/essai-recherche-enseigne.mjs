@@ -22,12 +22,38 @@
 
    node outils/essai-recherche-enseigne.mjs
    ────────────────────────────────────────────────────────────────────────── */
+/* ══ CE QU'IL FAISAIT A CHAQUE PASSAGE, ET CE QUE LA FERMETURE CHANGE ═══════
+   Sa coupure ne nommait que cinq motifs : les tuiles OpenStreetMap, cartocdn,
+   cdnjs, unpkg, nominatim. Tout hote absent de la liste sortait — et index.html
+   importe cinq modules du SDK Firebase depuis www.gstatic.com (lignes 1671 a
+   1675). Mesure du 29/11/2026 au compteur de requetes : une page de Magofeed
+   servie sans coupure complete charge ce SDK, appelle POST
+   identitytoolkit.googleapis.com/v1/accounts:signUp — donc CREE un compte
+   anonyme dans la base de PRODUCTION du proprietaire —, ecrit presence/{uid}
+   et ouvre des ecouteurs sur les vraies donnees. signUp et les POST Write ont
+   ete comptes : ce n'etait pas une hypothese, et cet essai-ci le faisait a
+   chaque passage.
+
+   Ce que la fermeture change pour la mesure : rien. Ce controle eprouve des
+   fonctions de DECISION — dedoublonnage, gardes de exploreCadrerEnseigne,
+   titre de la feuille, levee du filtre de distance — qui ne touchent ni au
+   reseau ni a la carte ; les reponses Nominatim sont deja en dur dans le
+   fichier. Ce qui change, c'est que plus rien ne quitte la machine, et que les
+   deux compteurs de la coupure pesent sur le code de sortie. Au passage de
+   verification du 30/11/2026 : 19 requetes refusees, 0 aboutie, 15 controles
+   verts, 0 erreur JavaScript.
+
+   Et « /opt/node22/… » comme « /opt/pw-browsers/chromium » n'existent que dans
+   le conteneur de developpement : ces deux chemins empechaient de brancher ce
+   controle ailleurs. outils/navigateur.mjs cherche le vrai Chromium la ou il
+   est et ecarte le « headless shell ». */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R = "/home/user/magofeed";
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+const R = RACINE;
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const srv = createServer(async (q, s) => {
   let u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") u = "/index.html";
@@ -37,12 +63,42 @@ const srv = createServer(async (q, s) => {
 await new Promise((r) => srv.listen(0, r));
 const port = srv.address().port;
 
-const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
-const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE" });
+let nav;
+try { nav = await ouvrirNavigateur({}); }
+catch (e) {
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
+/* serviceWorkers:"block" : page.route ne voit PAS les requetes qu'un service
+   worker emet, index.html enregistre sw.js (ligne 36848) et sw.js refait en
+   mode cors les requetes d'une autre origine (sw.js ligne 281). Sans ce
+   blocage la coupure garderait un angle mort et les deux compteurs du bilan
+   sous-compteraient sans le dire. */
+const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE", serviceWorkers: "block" });
 const pg = await ctx.newPage();
 const errs = [];
 pg.on("pageerror", (e) => errs.push(String(e && e.message).slice(0, 200)));
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|cdnjs\.cloudflare\.com|unpkg\.com|nominatim/, (r) => r.abort());
+/* LA COUPURE UNIVERSELLE, AVANT LE PREMIER GOTO. Les cinq motifs d'avant
+   laissaient passer tout hote qu'ils ne nommaient pas. Celle-ci part de notre
+   propre serveur et refuse le reste. Le prefixe est celui du goto ci-dessous,
+   au caractere pres : « 127.0.0.1 » et le port que le noyau a donne a
+   listen(0). « localhost » n'est pas le meme prefixe pour startsWith, et un
+   essai converti avec l'autre hote refuserait sa propre page. */
+let refusees = 0;
+await pg.route("**/*", (r) => {
+  if (r.request().url().startsWith(`http://127.0.0.1:${port}/`)) return r.continue();
+  refusees++; return r.abort();
+});
+/* La coupure ne se croit pas sur parole : ce qui ABOUTIT vers l'exterieur est
+   compte a part, et une seule sortie fait echouer l'essai. Au lot 1,
+   essai-service-worker affichait ce chiffre au bilan et sortait vert quand
+   meme : un compteur qui ne decide de rien ne mesure rien. */
+const sorties = [];
+pg.on("requestfinished", (r) => {
+  const u = r.url();
+  if (/^https?:\/\//.test(u) && !u.startsWith(`http://127.0.0.1:${port}/`)) sorties.push(u.slice(0, 120));
+});
 await pg.addInitScript(() => { try { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach((k) => localStorage.setItem(k, "1")); } catch (e) {} });
 await pg.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded", timeout: 60000 });
 await pg.waitForFunction(() => typeof window.normTxt === "function" && typeof window.trh === "function", { timeout: 40000 });
@@ -109,7 +165,11 @@ const etapes = await pg.evaluate(() => {
   window._explorePlace = "Paris";
   const t2 = window._titreFeuilleExplore(31);
   ok("apres une recherche : le lieu est nomme", /Paris/.test(t2) && /31/.test(t2) && !/autour de toi/.test(t2), t2);
-  ok("plus de « magasin » colle a la main", window.TEXTES ? !!window.TEXTES["{n} magasin(s) autour de toi"] : true, "la cle existe dans la table");
+  /* « window.TEXTES ? … : true » rendait VRAI sans rien mesurer des que la
+     table manquait : un controle qui ne pouvait pas echouer. data/textes.js la
+     pose en « var TEXTES » (ligne 38) et index.html la charge ligne 8177 ;
+     absente, c'est un echec, pas un succes. */
+  ok("plus de « magasin » colle a la main", !!(window.TEXTES && window.TEXTES["{n} magasin(s) autour de toi"]), "la cle existe dans la table");
   window._explorePlace = avantPlace; try { window.exploreFilter = avantFiltre; } catch (e) {}
 
   /* ── 4. LE FILTRE DE DISTANCE SE LEVE QUAND LA DESTINATION EST LOIN ── */
@@ -131,6 +191,21 @@ let ko = 0;
 for (const [n, o, d] of etapes) { if (!o) ko++; console.log("   " + (o ? "ok  " : "ECHEC") + "  " + n.padEnd(52) + " " + d); }
 console.log("\n  erreurs JavaScript : " + errs.length);
 errs.slice(0, 3).forEach((e) => console.log("    " + e));
-console.log("\n  " + (ko === 0 && errs.length === 0 ? "TOUT EST VERT" : ko + " CONTROLE(S) EN ECHEC"));
+console.log("  requetes externes fermees par la coupure : " + refusees);
+console.log("  requetes externes abouties : " + sorties.length);
+sorties.slice(0, 3).forEach((u) => console.log("    SORTIE " + u));
+/* LES DEUX COMPTEURS DECIDENT, ils ne s'impriment pas seulement.
+   - une sortie aboutie, c'est la base de production du proprietaire touchee :
+     echec, code 1 ;
+   - zero refus, c'est que la coupure n'etait pas en place (ou que la page ne
+     sort plus du tout) : rien n'atteste alors de la fermeture, donc code 2,
+     « je n'ai pas pu mesurer ». 1 l'emporte sur 2 quand les deux tombent. */
+const fuite = sorties.length > 0;
+if (fuite) console.log("  la coupure a fui : ces requetes sont vraiment sorties");
+const muette = refusees === 0;
+if (muette) console.log("  la coupure n'a rien refuse : rien n'atteste qu'elle est en place");
+const koTotal = ko + (fuite ? 1 : 0);
+console.log("\n  " + (koTotal === 0 && errs.length === 0 ? "TOUT EST VERT" : koTotal + " CONTROLE(S) EN ECHEC"));
 await nav.close(); srv.close();
-process.exit(ko === 0 && errs.length === 0 ? 0 : 1);
+if (koTotal > 0 || errs.length > 0) process.exit(1);
+process.exit(muette ? 2 : 0);

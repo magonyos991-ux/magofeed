@@ -34,17 +34,74 @@
 import { createServer } from "node:http";
 import { readFile, access } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R = "/home/user/magofeed";
+const R = RACINE;
 const LEAFLET = R + "/node_modules/leaflet/dist/leaflet.js";
 try {
   await access(LEAFLET);
 } catch {
-  console.log("\n  Leaflet n'est pas installe : npm install --no-save leaflet leaflet.markercluster");
+  /* CODE 2, PAS CODE 0. Mesure du 29/11 : sans Leaflet, cet outil s'arretait
+     en code 0 — un SUCCES — apres avoir execute zero controle. Dans ce
+     conteneur, node_modules/leaflet n'est pas installe : il n'a donc JAMAIS
+     rien mesure tout en annonçant que tout allait bien. C'est la classe de
+     defaut que le depot a retiree de cinq autres endroits. Code 2 veut dire
+     « je n'ai pas pu mesurer », et se distingue du code 1 « j'ai mesure et
+     c'est faux ». */
+  console.log("\n  ARRET : Leaflet n'est pas installe, cet essai n'a RIEN mesure");
+  console.log("  Remede : npm install --no-save leaflet@1.9.4 leaflet.markercluster@1.5.3");
   console.log("  (le CDN est injoignable depuis ce conteneur, d'ou la copie locale)\n");
-  process.exit(0);
+  process.exit(2);
 }
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ ET CES DEUX FICHIERS NE DOIVENT PAS ETRE DES MODULES ES ══════════════
+   CE QUI S'EST PASSE LE 30/11. Pour pouvoir verifier la conversion de cet
+   outil, j'ai installe Leaflet sans epingler de version — « npm install
+   --no-save leaflet leaflet.markercluster » — et npm a pris markercluster
+   2.0.0. Or en 2.x, dist/leaflet.markercluster.js est un module ES minifie
+   (« import*as e from"leaflet" », « export{...} »), alors que cet essai
+   l'injecte par addScriptTag, donc comme script CLASSIQUE. Resultat : une
+   erreur « Cannot use import statement outside a module », seize controles
+   verts, et un code 1 — l'outil accusait l'application pour une version de
+   bibliotheque que je venais d'installer de travers. Le reste du depot
+   epingle 1.9.4 et 1.5.3 ; la variante classique de la 2.x s'appelle
+   « -global.js », que ce chemin ne vise pas.
+   ON VERIFIE DONC LA PROPRIETE, PAS LE NUMERO. Un numero de version se
+   perime et ne dit pas pourquoi il compte ; ce qui compte ici est qu'un
+   script classique ne peut pas contenir import ni export. Code 2, parce que
+   la bonne bibliotheque manque : ce n'est pas l'application qui est en
+   defaut, c'est l'essai qui ne peut pas mesurer. */
+{
+  const CLUSTER = R + "/node_modules/leaflet.markercluster/dist/leaflet.markercluster.js";
+  const estModule = (t) => /\bimport\s*\*\s*as\b|\bexport\s*\{|^\s*export\s+(default|const|function|class)\b/m.test(t);
+  const fautifs = [];
+  for (const [nom, chemin] of [["leaflet", LEAFLET], ["leaflet.markercluster", CLUSTER]]) {
+    let t = "";
+    try { t = await readFile(chemin, "utf8"); } catch (e) { continue; }
+    if (estModule(t)) fautifs.push(nom);
+  }
+  if (fautifs.length) {
+    console.log("\n  ARRET : " + fautifs.join(" et ") + " est un module ES, et cet essai charge ces");
+    console.log("  fichiers comme des scripts classiques. Cet essai n'a RIEN mesure.");
+    console.log("  Remede : npm install --no-save leaflet@1.9.4 leaflet.markercluster@1.5.3");
+    console.log("  (les versions que le reste du depot epingle sur le CDN)\n");
+    process.exit(2);
+  }
+}
+/* ══ CET OUTIL ATTEIGNAIT LA BASE DE PRODUCTION A CHAQUE PASSAGE ══════════
+   Il ne coupait que les tuiles, cartocdn, cdnjs et unpkg. Mesure du 29/11 au
+   compteur de requetes : une page de Magofeed servie sans coupure charge le
+   SDK Firebase depuis gstatic, appelle identitytoolkit/accounts:signUp — un
+   compte anonyme CREE dans la vraie base — puis ecrit presence/{uid}.
+   Et les deux chemins « /opt/… » n'existent que dans le conteneur de
+   developpement, ce qui empechait de brancher cet outil ou que ce soit.
+   POURQUOI IL A ETE GARDE POUR LA FIN. Il a besoin de Leaflet depuis
+   node_modules, qui n'etait pas installe ici : sa conversion aurait ete
+   INVERIFIABLE — il serait sorti en code 2 sans rien mesurer, et j'aurais
+   rapporte une conversion que personne n'a vue tourner. Leaflet a donc ete
+   installe (npm install --no-save leaflet leaflet.markercluster, qui ne touche
+   ni package.json ni package-lock.json) AVANT de convertir, pour que le
+   passage de verification mesure quelque chose. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const LOC = {
@@ -60,14 +117,32 @@ const srv = createServer(async (q, s) => {
 await new Promise((r) => srv.listen(0, r));
 const port = srv.address().port;
 
-const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+let nav;
+try { nav = await ouvrirNavigateur({}); }
+catch (e) {
+  /* CODE 2 : « je n'ai pas pu mesurer », pas « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: "fr-BE" });
 const pg = await ctx.newPage();
 const errs = [];
 pg.on("pageerror", (e) => errs.push(String(e && e.message).slice(0, 200)));
 /* Les tuiles et le CDN sont injoignables : on les coupe net plutot que
    d'attendre leur delai, sinon la page ne finit jamais de charger. */
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|cdnjs\.cloudflare\.com|unpkg\.com/, (r) => r.abort());
+/* ══ L'EXTERIEUR EST FERME, ET LE COMPTEUR DECIDE ═════════════════════════
+   L'ancienne route nommait quatre hotes ; elle est REMPLACEE et non doublee,
+   pour que tout ce qui sortait entre dans le compteur. Les bibliotheques
+   Leaflet arrivent par des URL RELATIVES (« /x/leaflet.js »), donc par notre
+   propre serveur : elles passent.
+   Zero refus ne voudrait pas dire « rien n'a essaye de sortir » mais « la
+   route n'est pas posee la ou je crois » — index.html importe cinq modules
+   Firebase depuis gstatic. Ce compteur pese donc sur le code de sortie. */
+let refusees = 0;
+await pg.route("**/*", (r) => {
+  if (r.request().url().startsWith(`http://127.0.0.1:${port}/`)) return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(() => { try { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach((k) => localStorage.setItem(k, "1")); } catch (e) {} });
 await pg.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded", timeout: 60000 });
 await pg.waitForFunction(() => typeof window.initLeafletMap === "function", { timeout: 40000 });
@@ -171,4 +246,7 @@ console.log("\n  erreurs JavaScript : " + errs.length);
 errs.slice(0, 3).forEach((e) => console.log("    " + e));
 console.log("\n  " + (ko === 0 && errs.length === 0 ? "TOUT EST VERT" : ko + " CONTROLE(S) EN ECHEC"));
 await nav.close(); srv.close();
-process.exit(ko === 0 && errs.length === 0 ? 0 : 1);
+console.log("  requetes externes refusees : " + refusees);
+const coupureMuette = refusees === 0;
+if (coupureMuette) console.log("  COUPURE MUETTE : aucune requete refusee — la route n'est pas posee la ou cet essai croit");
+process.exit(ko === 0 && errs.length === 0 && !coupureMuette ? 0 : 1);

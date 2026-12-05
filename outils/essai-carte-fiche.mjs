@@ -10,12 +10,42 @@
    retrouve hors du cadre.
    Leaflet vient normalement d'un CDN : on le telecharge une fois et on le
    sert depuis la memoire, pour que le controle n'ait besoin de rien d'autre. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ IL CHOISISSAIT SON NAVIGATEUR, ET NE COUPAIT QUE LES TUILES ═══════════
+   CE QUE CET OUTIL FAISAIT A CHAQUE PASSAGE. Sa coupure ne nommait que trois
+   motifs : tile.openstreetmap.org, basemaps.cartocdn.com et
+   images.openfoodfacts.org. Tout le reste sortait pour de vrai. index.html
+   importe le SDK Firebase depuis www.gstatic.com (cinq modules, lignes 1671 a
+   1675) ; l'application ouvre alors une session anonyme — POST
+   identitytoolkit.googleapis.com/v1/accounts:signUp, mesure du 29/11 au
+   compteur de requetes —, donc CREE un compte dans la base de PRODUCTION du
+   proprietaire, ecrit presence/{uid} et ouvre des ecouteurs sur les vraies
+   donnees. A chaque passage de ce controle.
+   CE QUE LA FERMETURE CHANGE. Une route universelle refuse TOUT ce qui ne vient
+   pas de notre propre serveur, et COMPTE ce qu'elle refuse. Plus de compte
+   cree, plus d'ecriture dans la vraie base, et la geometrie que mesure ce
+   controle ne depend plus de la latence d'un reseau.
+   Enfin « /opt/node22/… » et « /opt/pw-browsers/chromium » n'existent que dans
+   le conteneur de developpement : ces deux chemins empechaient de brancher ce
+   controle ailleurs. outils/navigateur.mjs cherche le vrai Chromium la ou il
+   est et ecarte le « headless shell ».
+   CE QUE LE PASSAGE DU 30/11 A COMPTE, APRES CONVERSION : 175 requetes
+   externes refusees par la route universelle, et ZERO sortie aboutie — ni
+   www.gstatic.com, ni identitytoolkit, ni firestore. Ce controle n'ouvre donc
+   plus de compte dans la base de production. Ses 38 controles ressortent verts,
+   aux memes seuils et aux memes textes attendus, et le code de sortie vaut 2 :
+   non parce qu'un controle a echoue, mais parce que la scene 1 ne met jamais un
+   pin hors du cadre — ses 12 pins etaient tous dedans — et que son controle
+   conditionnel repondait donc vrai sans rien regarder (voir la liste des scenes
+   non jouees). Le code d'avant conversion n'est pas rapporte ici : il n'a pas
+   ete mesure, puisque lancer cet outil non converti aurait ouvert un compte
+   anonyme dans la base de production. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R="/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const CDN=[
   ["/x/leaflet.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js","text/javascript"],
@@ -25,8 +55,14 @@ const CDN=[
 ];
 const cache={};
 for(const [chemin,url] of CDN){
-  const r=await fetch(url);
-  if(!r.ok){console.error("  ECHEC : impossible de telecharger "+url+" ("+r.status+")");process.exit(1);}
+  /* CODE 2 ET NON 1. Ce telechargement se fait cote Node, avant le navigateur :
+     la coupure du navigateur ne le concerne pas. Mais un CDN injoignable ne dit
+     rien de l'application — il dit « je n'ai pas pu mesurer », et un 1 le
+     ferait passer pour un defaut mesure. Le rejet de fetch est attrape pour la
+     meme raison : non attrape, il sortait aussi en 1. */
+  let r=null;
+  try{ r=await fetch(url); }catch(e){ r=null; }
+  if(!r||!r.ok){console.error("  ECHEC : impossible de telecharger "+url+" ("+(r?r.status:"reseau injoignable")+") — ce passage n'a RIEN mesure");process.exit(2);}
   cache[chemin]=await r.text();
 }
 const srv=createServer(async(q,s)=>{
@@ -39,19 +75,54 @@ const srv=createServer(async(q,s)=>{
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
-const ctx=await nav.newContext({viewport:{width:390,height:844},
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
+/* serviceWorkers:"block" : page.route ne voit PAS les requetes qu'un service
+   worker emet, sw.js prend la page des son activation et porte une branche
+   cross-origin qui refait la requete en mode cors (sw.js ligne 281). Sans ce
+   blocage la coupure garderait un angle mort et les deux compteurs du bilan
+   sous-compteraient sans le dire. */
+const ctx=await nav.newContext({viewport:{width:390,height:844},serviceWorkers:"block",
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
-/* Les tuiles de carte sortent vers l'exterieur : on les coupe net. La
-   geometrie de Leaflet ne depend pas des images. */
-/* Les tuiles OpenStreetMap sortent aussi : on les coupe net plutot que
-   d'attendre un reseau qui n'existe pas ici. La geometrie de Leaflet ne
-   depend pas des images. */
-/* Vignettes OpenFoodFacts comprises : des <img> de l'accueil que l'evenement load attend, et qui peuvent trainer sans rien dire de ce qu'on mesure ici. */
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|images\.openfoodfacts\.org/,r=>r.abort());
+/* ══ LA COUPURE UNIVERSELLE, AVANT LE PREMIER GOTO ═══════════════════════
+   Elle remplace les trois motifs d'avant. Ceux-la tombent toujours — la
+   geometrie de Leaflet ne depend pas des images, et les vignettes Open Food
+   Facts de l'accueil faisaient trainer l'evenement load sans rien dire de ce
+   qu'on mesure ici — et avec eux tombe le SDK Firebase, qui ouvrait un compte
+   anonyme en production a chaque passage.
+   L'HOTE ET LE PORT COMPTENT. Le goto plus bas vise 127.0.0.1, pas localhost,
+   et le port est celui que le noyau a attribue a srv.listen(0) : startsWith sur
+   l'un ne reconnait pas l'autre, et un modele recopie sans regarder refuserait
+   notre propre page. Les quatre doublures de Leaflet sont servies par ce meme
+   serveur (addScriptTag/addStyleTag sur « /x/… ») : elles passent donc par
+   r.continue() et ne sortent pas.
+   POURQUOI UNE ROUTE ET PAS UN PROXY MORT. Des qu'un seul gestionnaire de route
+   existe, Playwright desactive le cache HTTP de toute la session. Ce controle
+   portait DEJA une route avant conversion (les trois motifs ci-dessus) : son
+   cache etait donc deja coupe, et rien ici ne se mesure a travers lui — ni
+   en-tete max-age, ni cache.addAll, ni rechargement servi depuis le cache. On
+   mesure des coordonnees de pins, un zoom, une largeur de cadre et du texte de
+   legende. La route ne peut donc rendre vert aucun de ces controles. */
+const estLocal=(u)=>u.startsWith(`http://127.0.0.1:${port}/`)||/^(data|blob|chrome-error):/.test(u);
+let refusees=0;
+const fuites=[];
+/* UNE SORTIE QUI ABOUTIT EST UNE FUITE, ET ELLE PESE SUR LE CODE DE SORTIE
+   (voir le bilan). Au lot 1, essai-service-worker calculait et imprimait ce
+   chiffre au bilan et sortait vert quand meme : un compteur qui n'entre dans
+   aucune decision ne mesure rien. */
+pg.on("requestfinished",(q)=>{const u=q.url();if(!estLocal(u))fuites.push(u.slice(0,90));});
+await pg.route("**/*",(r)=>{
+  if(estLocal(r.request().url()))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
@@ -67,7 +138,12 @@ await pg.addScriptTag({url:"/x/cluster.js"});
 await pg.addStyleTag({url:"/x/leaflet.css"});
 await pg.addStyleTag({url:"/x/cluster.css"});
 if(await pg.evaluate(()=>typeof window.L==="undefined"||!window.L.markerClusterGroup)){
-  console.error("  ECHEC : Leaflet ne s'est pas charge dans la page");process.exit(1);
+  /* CODE 2 : sans Leaflet aucune des neuf scenes ne peut jouer, et pas un seul
+     controle n'a ete evalue. Sortir en 1 ferait passer cette mesure absente
+     pour un defaut mesure de l'application, alors que ces octets viennent du
+     CDN et de notre propre serveur, pas d'index.html. */
+  console.error("  ECHEC : Leaflet ne s'est pas charge dans la page — ce passage n'a RIEN mesure");
+  await nav.close(); srv.close(); process.exit(2);
 }
 
 /* Magasins fabriques autour de la position : « combien referencent » et
@@ -116,6 +192,15 @@ async function lire(){
 }
 const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
+/* UNE SCENE QUI N'A PAS JOUE N'EST PAS UNE SCENE VERTE. Quatre controles de ce
+   fichier sont conditionnels : « ce qui depasse est annonce a part » et son
+   jumeau de la scene 8 repondent vrai sans rien regarder quand rien ne depasse
+   du cadre (visible.loin vaut 0), et les deux controles du point de la puce
+   n'examinent une couleur que dans un etat de la puce sur deux. Repondre vrai
+   faute de cas est l'une des quatre formes de faux-vert retirees de ce depot.
+   On n'y touche pas l'assertion : on inscrit la premisse manquante ici, et
+   cette liste pese sur le code de sortie au lieu de seulement s'imprimer. */
+const nonJouees=[];
 
 /* ─── Scene 1 : le cas de la capture — references, aucun confirme ───────── */
 await scene(30,0);
@@ -135,6 +220,8 @@ verifier("legende = ce qui est DANS le cadre",
 verifier("ce qui depasse est annonce a part",
   v.visible.loin===0||/plus loin/.test(v.legende),
   v.visible.loin+" hors cadre, « "+v.legende+" »");
+if(v.visible&&v.visible.loin===0)nonJouees.push(
+  "scene 1 : aucun pin hors du cadre, « ce qui depasse est annonce a part » n'a rien eu a verifier");
 verifier("legende chiffree",/\d/.test(v.legende),"« "+v.legende+" »");
 
 /* ─── Scene 2 : trois confirmes parmi vingt ─────────────────────────────
@@ -285,6 +372,8 @@ verifier("capture : le plus proche est dans le cadre",etale.procheCadre,"a "+eta
 verifier("capture : les absents sont comptes a part",
   etale.visible.loin===0||/plus loin/.test(etale.legende),
   JSON.stringify(etale.visible)+" « "+etale.legende+" »");
+if(etale.visible&&etale.visible.loin===0)nonJouees.push(
+  "scene 8 : aucun pin hors du cadre, « capture : les absents sont comptes a part » n'a rien eu a verifier");
 
 /* ─── Scene 9 : la puce « En rayon » ─────────────────────────────────────
    Elle ne doit pas etre proposee quand elle ne peut que vider la carte, et
@@ -314,6 +403,8 @@ verifier("puce affichee quand il y a du confirme",puceAvecSur.affichee,
 verifier("allumee : le point est plein",
   !puceAvecSur.allumee||puceAvecSur.fondDuPoint==="rgb(255, 255, 255)",
   "allumee="+puceAvecSur.allumee+", point="+puceAvecSur.fondDuPoint);
+if(!puceAvecSur.allumee)nonJouees.push(
+  "scene 9 : la puce n'etait pas allumee, « allumee : le point est plein » n'a regarde aucune couleur");
 await pg.evaluate(async()=>{window.toggleInStockOnly();await new Promise(r=>setTimeout(r,900));});
 const puceEteinte=await pg.evaluate(()=>{
   const b=document.getElementById("map-instock-btn");
@@ -323,6 +414,8 @@ const puceEteinte=await pg.evaluate(()=>{
 verifier("eteinte : le point n'est plus vert plein",
   puceEteinte.allumee||puceEteinte.fondDuPoint!=="rgb(22, 163, 74)",
   "allumee="+puceEteinte.allumee+", point="+puceEteinte.fondDuPoint);
+if(puceEteinte.allumee)nonJouees.push(
+  "scene 9 : la puce est restee allumee, « eteinte : le point n'est plus vert plein » n'a regarde aucune couleur");
 
 console.log("\n  LA CARTE D'UNE FICHE DIT-ELLE LA VERITE ?\n");
 let ko=0;
@@ -332,6 +425,29 @@ for(const [nom,ok,det] of etapes){
 }
 console.log("\n  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,4).forEach(e=>console.log("    "+e));
-console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+/* TOUT CE QUI EST MESURE DOIT DECIDER. Zero requete refusee ne veut pas dire
+   « rien ne cherchait a sortir » : cela veut dire que la coupure n'a rien eu a
+   couper, donc qu'elle n'a rien prouve, donc qu'on ne peut pas affirmer que ce
+   passage n'a pas ouvert de compte dans la base de production. */
+console.log("  requetes vers l'exterieur refusees par la coupure : "+refusees
+  +(refusees===0?"  — RIEN A COUPER : la coupure n'a rien prouve":""));
+if(fuites.length){
+  console.log("  FUITE : "+fuites.length+" requete(s) vers l'exterieur ont ABOUTI — l'isolement de cet essai n'est plus tenu");
+  fuites.slice(0,8).forEach(u=>console.log("    "+u));
+}
+for(const s of nonJouees)console.log("  SCENE NON JOUEE : "+s);
+/* 1 L'EMPORTE SUR 2 : un controle rouge, une erreur JavaScript non rattrapee
+   ou une sortie qui aboutit sont des defauts mesures ; une scene sautee ou une
+   coupure muette sont des mesures absentes, et une mesure absente ne doit pas
+   se faire passer pour un succes. */
+const code=(ko!==0||erreurs.length!==0||fuites.length!==0)?1
+  :(nonJouees.length!==0||refusees===0)?2:0;
+console.log("\n  "+(code===0?"TOUT EST VERT"
+  :code===2?"RIEN DE ROUGE, MAIS "
+      +(nonJouees.length?nonJouees.length+" SCENE(S) NON JOUEE(S)":"COUPURE MUETTE")
+      +" : CE PASSAGE N'A PAS MESURE"
+  :ko+" CONTROLE(S) EN ECHEC"
+      +(erreurs.length?" · "+erreurs.length+" ERREUR(S) JAVASCRIPT":"")
+      +(fuites.length?" · "+fuites.length+" FUITE(S) VERS L'EXTERIEUR":"")));
 await nav.close(); srv.close();
-process.exit(ko===0&&erreurs.length===0?0:1);
+process.exit(code);

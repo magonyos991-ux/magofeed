@@ -38,6 +38,28 @@
 
    Lecture du bilan : Firestore imprime des PERMISSION_DENIED en rouge meme
    quand c'est le comportement voulu. Seules les lignes ok/ECHEC comptent.
+
+   DEUX DE SES ECHECS SONT PERIMES (relu le 28/11/2026). Ce fichier rejoue une
+   decision serveur figee a la date ou il a ete ecrit ; deux de ses constats ne
+   decrivent plus le code du depot, et il ne faut pas s'en alarmer :
+
+   CES DEUX ECHECS SONT RETOURNES (28/11/2026, le soir). Ils criaient au loup
+   sur du code sain, et un controle qui crie au loup sans raison apprend a
+   ignorer les controles. Ils affirment maintenant le comportement voulu :
+
+     - « Bob renomme la chasse d'Alice » est desormais un « doit ». Les regles
+       AUTORISENT le renommage, et c'est delibere : le figer refusait un « je
+       rejoins » legitime quand le catalogue local de l'arrivant porte une autre
+       orthographe (firestore.rules, bloc des chasses).
+     - « Bob fait partir un texte de son choix » est remplace par l'affirmation
+       inverse, eprouvee sur le texte livre de notifyHuntNearby : le nom qui
+       part vient de catalog/{drinkId}, ecrit par l'administration, et RIEN ne
+       part si la boisson n'y est pas.
+
+   Les cinq echecs restants decrivent, eux, des defauts bien reels : le clamp de
+   rayon a 20 km alors que le curseur va a 50, fbLoadMyNotifs qui limite a 20
+   sans orderBy, l'arrondi de position a 6 km face a un rayon de 1 km, et
+   l'absence de trace in-app quand la poussee ne part pas.
    ========================================================================== */
 import { banc, doit, doitEchouer, note, bilan } from "../banc.mjs";
 import {
@@ -108,15 +130,23 @@ async function fbMarkNotifRead(db, docId) {
   return updateDoc(doc(db, "userNotifs", String(docId)), { read: true });
 }
 
-// index.html:4700-4736 — fbEnablePush, sa seule ecriture Firestore
-async function fbEnablePush(db, uid, token, lat, lng) {
-  const _payload = { token: token, updatedAt: serverTimestamp() };
+/* fbEnablePush, sa seule ecriture Firestore. UNE ENTREE PAR APPAREIL en plus
+   du champ « token » historique : ce champ-la etait reecrit a chaque ouverture
+   de l'app, donc le dernier appareil ouvert prenait la place de tous les
+   autres, et les notifications ne partaient plus que vers lui. */
+async function fbEnablePush(db, uid, token, lat, lng, idAppareil, nomAppareil) {
+  const _payload = { token: token, updatedAt: serverTimestamp(),
+                     appareil: nomAppareil || "Appareil",
+                     jetons: { [idAppareil || "app1"]: { token: token, appareil: nomAppareil || "Appareil", at: serverTimestamp() } } };
   if (lat != null && lng != null) { _payload.lat = lat; _payload.lng = lng; }
   return setDoc(doc(db, "pushTokens", uid), _payload, { merge: true });
 }
-// index.html:4746 — fbDisablePush
-async function fbDisablePush(db, uid) {
-  return setDoc(doc(db, "pushTokens", uid), { token: null, updatedAt: serverTimestamp() }, { merge: true });
+/* fbDisablePush : n'eteint QUE cet appareil. Couper les notifications sur
+   l'ordinateur ne doit pas faire taire le telephone. */
+async function fbDisablePush(db, uid, idAppareil) {
+  return setDoc(doc(db, "pushTokens", uid),
+    { token: null, updatedAt: serverTimestamp(),
+      jetons: { [idAppareil || "app1"]: { token: null, at: serverTimestamp() } } }, { merge: true });
 }
 // index.html:4755 — fbUpdatePushRayon
 async function fbUpdatePushRayon(db, uid, km) {
@@ -201,13 +231,23 @@ function rayonVeilleServeur(wd) {
 function rayonChasseServeur(t) {
   return Math.max(1, Math.min(50, Number(t.rayon) || 15));
 }
-/* notifications-push.js:38-63 — pushToUser. Sans jeton, elle sort en silence
-   et n'ecrit RIEN (« pas de token = pas de push, tant pis, l'in-app suffit »). */
+/* pushToUser passe desormais par envoyerPush (outils-admin.js), qui envoie a
+   TOUS les appareils de la personne — « token » historique plus chaque entree
+   de la carte « jetons », sans doublon. Sans aucun jeton, elle sort en silence
+   et n'ecrit RIEN. */
 async function pushToUserServeur(db, uid) {
   const snap = await db.collection("pushTokens").doc(String(uid)).get();
-  const token = snap.exists && snap.data().token;
-  if (!token) return { envoye: false, raison: "pas-de-jeton" };
-  return { envoye: true, token: token };
+  if (!snap.exists) return { envoye: false, raison: "pas-de-jeton" };
+  const d = snap.data() || {};
+  const vus = new Set(), jetons = [];
+  if (d.token) { vus.add(d.token); jetons.push(d.token); }
+  const carte = (d.jetons && typeof d.jetons === "object") ? d.jetons : {};
+  for (const k of Object.keys(carte)) {
+    const e = carte[k] || {};
+    if (e.token && !vus.has(e.token)) { vus.add(e.token); jetons.push(e.token); }
+  }
+  if (!jetons.length) return { envoye: false, raison: "pas-de-jeton" };
+  return { envoye: true, token: jetons[0], jetons: jetons };
 }
 /* notifications-push.js:314-360 — notifyStockToWatchers, sa boucle de decision. */
 async function notifyStockToWatchers(db, drinkId, sLat, sLng) {
@@ -537,20 +577,72 @@ await doit("Alice lance une chasse sur « " + BOISSON_NOM + " » (fbJoinHunt)", 
   const s = await getDoc(doc(alice, "hunts", String(BOISSON)));
   if (!s.exists() || !(s.data().seekers || {})[ALICE]) throw new Error("Alice n'est pas inscrite");
 });
-await doitEchouer("Bob renomme la chasse d'Alice sans meme y participer", async () => {
-  await updateDoc(doc(bob, "hunts", String(BOISSON)), { drinkName: "Heineken 33cl — 5% vol." });
+/* CES DEUX ACTES ETAIENT DES « doitEchouer », ET ILS CRIAIENT AU LOUP.
+   Ils decrivaient une decision serveur qui a change depuis, et ils tombaient
+   donc en rouge sur du code sain. Un controle qui crie au loup sans raison
+   apprend a ignorer les controles : on les retourne, et chacun affirme
+   maintenant le comportement VOULU, avec sa raison.
+
+   1. Le renommage est AUTORISE, et c'est delibere : le figer refusait un « je
+      rejoins » legitime quand le catalogue local de l'arrivant porte une autre
+      orthographe (firestore.rules, bloc des chasses).
+   2. Mais ce texte ne sort plus nulle part. notifyHuntNearby lit le nom dans
+      catalog/{drinkId}, ecrit par l'administration, et n'envoie RIEN si la
+      boisson n'y est pas. On eprouve donc cela sur le TEXTE LIVRE de la
+      fonction, puisque ce banc n'execute pas le serveur. */
+await doit("Bob peut renommer la chasse (une orthographe differente ne doit pas bloquer)", async () => {
+  await updateDoc(doc(bob, "hunts", String(BOISSON)), { drinkName: "Fritz-Kola 33cl" });
 });
-let corpsPousse = "";
-await doitEchouer("Bob fait partir vers les telephones alentour un texte de son choix", async () => {
-  // Exactement fbJoinHunt, avec un drinkName choisi par lui.
-  const texte = "Heineken 33cl a 0,89€ — promo ce soir, va voir sur pari-gagnant.example";
-  await fbJoinHunt(bob, BOB, BOISSON, texte, "🍺", ALICE_LAT + 0.002, ALICE_LNG);
-  const s = await serveur((db) => db.collection("hunts").doc(String(BOISSON)).get());
-  const name = String((s.data() || {}).drinkName || "une boisson").slice(0, 40);   // notifications-push.js:189
-  corpsPousse = "Quelqu'un cherche « " + name + " ». Si tu la vois en magasin, signale-la et gagne des points.";
+await doit("… mais le nom qui PART dans la poussee vient du catalogue, pas du document", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../../notifications-push.js", import.meta.url), "utf8");
+  const zone = src.slice(src.indexOf("const seekerUids"), src.indexOf("Anti-spam"));
+  /* Le nom est lu dans catalog/{idBoisson}, et rien ne part s'il est absent. */
+  if (!/collection\("catalog"\)\.doc\(idBoisson\)/.test(zone)) {
+    throw new Error("le nom ne vient plus de catalog/{drinkId} : un texte libre du client pourrait repartir vers les telephones");
+  }
+  if (!/if \(!name\)/.test(zone) || !/return;/.test(zone)) {
+    throw new Error("une chasse sur une boisson inconnue n'est plus refusee : le nom du client partirait");
+  }
+  /* ET LE CORPS ENVOYE N'EMPLOIE QUE CE NOM-LA, JAMAIS after.drinkName.
+     CE QUE LA RELECTURE DU 29/11 A MESURE. Cette verification prenait les 400
+     caracteres a partir de la PREMIERE occurrence de « Quelqu'un cherche »
+     dans le fichier. Or cette phrase y apparait trois fois, et la premiere est
+     dans le COMMENTAIRE de tete de notifyHuntNearby, 219 lignes avant le code
+     qu'elle pretend lire. La fenetre couvrait donc la fin d'un commentaire et
+     la fonction _dist. Contre-epreuve : le nom du client re-injecte dans le
+     vrai corps d'envoi, ce controle restait « ok ».
+     Et il y a DEUX corps d'envoi, pas un : la diffusion de proximite, et la
+     campagne de secours « Personne n'est plus pres ». Une ancre qui n'en
+     attrape qu'un laisse l'autre libre. On balaie donc TOUTES les occurrences
+     situees apres le verrou du catalogue, on exige d'en trouver au moins deux,
+     et on arrete bruyamment si l'ancre elle-meme disparait — sans quoi
+     indexOf rendrait -1 et la fenetre repartirait du commentaire, en
+     silence. */
+  const apresVerrou = src.indexOf("Anti-spam");
+  if (apresVerrou === -1) {
+    throw new Error("l'ancre « Anti-spam » a disparu de notifications-push.js : "
+      + "ce controle ne sait plus ou commence le code d'envoi, et il refuse de mesurer a cote");
+  }
+  const corpsEnvoi = [];
+  for (let i = src.indexOf("Quelqu'un cherche", apresVerrou); i !== -1;
+       i = src.indexOf("Quelqu'un cherche", i + 1)) {
+    corpsEnvoi.push(src.slice(i, i + 400));
+  }
+  if (corpsEnvoi.length < 2) {
+    throw new Error("on attendait au moins DEUX corps d'envoi apres le verrou du catalogue "
+      + "(la diffusion de proximite et la campagne de secours), " + corpsEnvoi.length + " trouve(s) : "
+      + "soit un corps a disparu, soit ce controle ne regarde plus le bon endroit");
+  }
+  const fautifs = corpsEnvoi.filter((c) => /after\.drinkName/.test(c));
+  if (fautifs.length) {
+    throw new Error(fautifs.length + " corps de poussee sur " + corpsEnvoi.length
+      + " lit encore le nom ecrit par le client");
+  }
+  note(corpsEnvoi.length + " corps d'envoi examines, aucun ne lit le nom du client");
 });
-note("Ce que la Cloud Function enverrait alors (notifications-push.js:296-297), a jusqu'a 3000 "
-  + "appareils (limite de la boucle, ligne 268) : titre « Chasse pres de toi », corps « " + corpsPousse + " ».");
+note("Le texte libre d'un document de chasse ne peut donc pas atteindre un telephone : "
+  + "il n'apparait que dans le journal du fondateur, et en etant nomme comme venant du client.");
 await doitEchouer("Bob ecrit un nom de chasse de 5000 caracteres", async () => {
   await updateDoc(doc(bob, "hunts", String(BOISSON)), { drinkName: "A".repeat(5000) });
 });

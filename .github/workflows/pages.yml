@@ -20,8 +20,8 @@ jobs:
   # ══════════════════════════════════════════════════════════════════════════
   # LES REGLES DE SECURITE, EPROUVEES AVANT CHAQUE MISE EN LIGNE
   # --------------------------------------------------------------------------
-  # Les 260 epreuves de functions-a-deployer/tests-regles attaquent la base sur
-  # un emulateur jetable : elles essaient de lire le fil de quelqu'un d'autre,
+  # Le banc d'essai de functions-a-deployer/tests-regles attaque la base sur
+  # un emulateur jetable : il essaie de lire le fil de quelqu'un d'autre,
   # de s'ecrire 999 999 points, d'accepter sa propre demande d'ami, d'antidater
   # un masquage... et echouent si l'attaque REUSSIT.
   #
@@ -31,10 +31,26 @@ jobs:
   # publication, comme ESLint.
   #
   # Si ce controle devenait un obstacle un jour d'urgence : retirer « needs:
-  # regles » sous « deploy », livrer, puis le remettre. Ne pas supprimer le job.
+  # regles » sous « publier », livrer, puis le remettre. Ne pas supprimer le job.
   # ══════════════════════════════════════════════════════════════════════════
   regles:
-    runs-on: ubuntu-latest
+    # ══════════════════════════════════════════════════════════════════════
+    # LA VERSION D'UBUNTU EST FIXEE, ET CE N'EST PAS UN CAPRICE.
+    # « ubuntu-latest » est passe a Ubuntu 26.04, que Playwright 1.55 ne
+    # connait pas : « ERROR: Playwright does not support chromium on
+    # ubuntu26.04-x64 ». Mesure du 28/11/2026, run 46192257599.
+    #
+    # ET CA DURAIT DEPUIS UN MOMENT SANS QUE PERSONNE NE LE SACHE. L'etape
+    # « Generate share pages » installait deja Playwright, mais elle porte
+    # « continue-on-error: true » : son echec etait donc invisible, et les
+    # pages d'apercu de lien (/f/*.html, « Ou trouver X ») n'etaient plus
+    # regenerees du tout — elles valaient ce qui etait commite. Trois
+    # secondes d'execution au lieu d'une minute : c'etait visible dans la
+    # duree, et personne ne regardait.
+    #
+    # Ne remets pas « ubuntu-latest » sans verifier que Playwright suit.
+    # ══════════════════════════════════════════════════════════════════════
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node
@@ -49,6 +65,71 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # ══ LA FORME DE LA CHAINE DE DEPLOIEMENT, LE PLUS TOT POSSIBLE ════════
+      # Il tourne ICI, dans « regles », et au DEBUT, pour une raison mesuree le
+      # 29/11 : quatre essais ont ete branches plus bas en portant encore un
+      # chemin de navigateur ecrit en dur, et le CI s'est arrete sur une pile
+      # Node — « Cannot find module '/opt/node22/...' » — au lieu d'une ligne
+      # qui nomme la cause. Ce controle la nomme, en 40 millisecondes, sans
+      # dependance, avant qu'aucun navigateur ne soit ouvert.
+      # Il verifie trois choses que rien d'autre ne regarde : la commande de
+      # secours du README telecharge bien les 29 fichiers et s'arrete au
+      # premier probleme ; l'envoi et le deploiement du site vivent dans DEUX
+      # jobs separes (sans quoi la course de l'artefact revient) ; et aucun
+      # outil lance par un workflow ne porte de chemin de machine en dur.
+      - name: La chaine de deploiement tient (README, jobs, chemins)
+        run: node outils/controle-deploiement.mjs
+      # ══ LES WORKFLOWS EUX-MEMES COMPILENT-ILS ? ═══════════════════════════
+      # CE QUE PERSONNE NE REGARDAIT, ET CE QUE CA A COUTE. Le 27/11 a 14:44,
+      # ios.yml a recu « if: ${{ secrets.APPSTORE_PRIVATE_KEY != '' }} » au
+      # niveau du JOB, pour sauter le build iPhone tant que les cles Apple ne
+      # sont pas posees. Mais le contexte « secrets » n'existe pas a cet
+      # endroit : GitHub ne saute alors pas le job, il refuse LE FICHIER ENTIER.
+      # « Invalid workflow file — (Line: 86, Col: 9): Unrecognized named-value:
+      # 'secrets'. » Mesure du 29/11 : 53 executions, 53 echecs, zero job, zero
+      # journal, zero check-run sur le commit — donc rien de rouge a voir — et
+      # meme les filtres « branches » et « paths » du fichier cessaient d'etre
+      # appliques. Signe visible par l'API : GitHub rapportait le CHEMIN du
+      # fichier au lieu de son « name: », parce qu'il ne lisait plus la ligne 49.
+      # Le seul outil qui touchait aux workflows, controle-deploiement, annonce
+      # « les workflows sont lisibles » apres un simple readdir.
+      # Il travaille par LISTE BLANCHE, pas en cherchant le mot « secrets » :
+      # « env.X », « secrets['X'] » et « steps.x » dans un « if: » de job cassent
+      # le fichier exactement de la meme facon. Eprouve sur neuf mutants : six
+      # formes cassees rouges, trois formes legales vertes.
+      - name: "Les workflows compilent : contextes, jobs, needs"
+        run: node outils/essai-workflows.mjs
+      # ══ LES TEXTES ET LEURS DIX LANGUES, AVEC UN CRAN ════════════════════
+      # CES DEUX OUTILS EXISTAIENT ET NE TOURNAIENT NULLE PART. Mesure du
+      # 05/12 : aucun des deux n'etait cite dans un seul workflow, donc un
+      # texte francais ajoute a l'app n'etait signale a personne et l'ecart
+      # grandissait en silence. Et verifier-textes surveillait NEUF langues en
+      # affirmant « dans les dix » a quatre endroits de ses propres
+      # commentaires : le chinois etait absent de sa liste. C'est pour ca que
+      # personne ne savait qu'il etait a 2 %.
+      #
+      # POURQUOI UN CRAN ET PAS ZERO. L'etat mesure est de 107 traductions
+      # manquantes et 126 chaines francaises hors table. Brancher ces outils
+      # a zero ferait rougir le deploiement tout de suite, et on les
+      # debrancherait le jour meme. Chaque compteur a donc un plafond egal a
+      # l'etat du jour : le 108e defaut echoue en se nommant, et un compteur
+      # qui DESCEND echoue aussi, pour qu'on abaisse le chiffre au lieu de le
+      # laisser trop large. Les plafonds sont dans les deux outils.
+      #
+      # ET ILS S'ARRETENT S'ILS NE PEUVENT PAS MESURER, au lieu de rassurer :
+      # moins de dix langues ou une table vide donnent le code 2 et le mot
+      # ARRET. Eprouve sur sept mutants le 05/12 : un defaut ajoute, un defaut
+      # corrige, un compteur sans plafond declare, neuf langues, une table
+      # videe — tous rouges ; l'etat reel vert.
+      #
+      # CELUI-CI EST ICI, TOT, PARCE QU'IL NE COUTE RIEN : aucune dependance,
+      # 1,3 s, avant que Java et l'emulateur ne soient installes. Son jumeau
+      # francais-restant a besoin d'acorn et attend donc plus bas, apres une
+      # etape qui installe deja l'arbre du depot — l'installer ici forcerait un
+      # « npm install » racine complet (capacitor, eslint, playwright) pour un
+      # seul module.
+      - name: Les textes et leurs dix langues (cran)
+        run: node outils/verifier-textes.mjs
       - name: Installer le banc d'essai
         working-directory: functions-a-deployer/tests-regles
         run: npm ci
@@ -65,13 +146,131 @@ jobs:
       - name: Epreuves du compte Magofeed (emulateur Auth)
         working-directory: functions-a-deployer/tests-regles
         run: npm run test:comptes
+      # LES DEUX SCENARIOS QUI GARDENT L'ARCHITECTURE DES POUSSEES. Ils
+      # existaient depuis le 28/11 et ne tournaient NULLE PART en automatique :
+      # ecrits precisement pour empecher le retour d'une panne qui a coute des
+      # semaines, ils ne bloquaient aucun deploiement. Un garde-fou qu'aucune
+      # machine ne lance est un garde-fou qu'on oublie de lancer.
+      #   jeton-par-appareil : le PC ne doit plus voler les alertes du telephone,
+      #                        et un jeton mort ne doit pas emporter la position.
+      #   plafond-appareils  : un visiteur anonyme ne doit pas pouvoir poser des
+      #                        milliers de faux appareils dans son document.
+      #   plafond-enferme-personne : et le plafond ne doit ENFERMER personne —
+      #                        un document deja au-dela de douze entrees doit
+      #                        pouvoir eteindre, retrecir et se remettre en
+      #                        regle. C'est le defaut que la premiere version du
+      #                        plafond a introduit.
+      - name: Scenarios des poussees (un jeton par appareil, plafond, et personne d'enferme)
+        working-directory: functions-a-deployer/tests-regles
+        run: |
+          node lancer-scenario.mjs scenarios/jeton-par-appareil.mjs
+          node lancer-scenario.mjs scenarios/plafond-appareils.mjs
+          node lancer-scenario.mjs scenarios/plafond-enferme-personne.mjs
+      # ══════════════════════════════════════════════════════════════════════
+      # LES DEUX ESSAIS QUI OUVRENT UN VRAI NAVIGATEUR
+      # ----------------------------------------------------------------------
+      # Ils ne tournaient NULLE PART, et pour une raison bete : ils importaient
+      # Playwright par un chemin ecrit en dur, valable dans un seul conteneur.
+      # On ne peut pas brancher au deploiement un controle qui ne demarre que
+      # sur une machine. outils/navigateur.mjs cherche maintenant Playwright la
+      # ou il est.
+      #   essai-alerte-admin : ce que le JOURNAL DES ALERTES affiche pour
+      #                        chaque etat du serveur. C'est l'ecran sur lequel
+      #                        Ilias juge si une alerte est partie ; une phrase
+      #                        fausse ici l'envoie chercher la panne ailleurs.
+      #   essai-affirmations : les phrases que l'app n'a pas le droit de dire.
+      #
+      # ILS SONT DANS CE JOB-CI, PAS DANS « publier », ET C'EST VOULU. Si une
+      # etape de « publier » tombe, le televersement a deja pu avoir lieu et
+      # chaque relance ajoute un artefact « github-pages » de plus, ce qui rend
+      # le deploiement definitivement irreparable. Ici, un echec arrete tout
+      # avant qu'aucun fichier ne bouge.
+      # ══════════════════════════════════════════════════════════════════════
+      - name: Installer Playwright pour les essais d'ecran
+        run: |
+          npm install playwright@1.55.0 --no-save
+          npx playwright install --with-deps chromium
+          # CE QUI A ETE INSTALLE, ECRIT NOIR SUR BLANC. « playwright install
+          # chromium » pose DEUX binaires : le Chromium complet
+          # (chromium-<rev>) et le « headless shell » (chromium_headless_shell
+          # -<rev>), qui est allege et n'implemente pas l'API des permissions.
+          # Playwright lance le second par defaut : c'est ce qui a fait
+          # tomber trois controles en CI et pas en local, en silence, avec un
+          # « Etat : denied » apres un grantPermissions reussi.
+          # outils/navigateur.mjs cherche donc le premier par son chemin. Si
+          # cette liste ne montre plus de « chromium-<rev> », c'est ici qu'on
+          # le verra.
+          ls -1 ~/.cache/ms-playwright/ || true
+      # ══ LE FRANCAIS QUI RESTE HORS DE LA TABLE, AVEC UN CRAN ════════════
+      # Il est ICI et pas plus haut pour une raison de cout : il importe acorn,
+      # et l'etape precedente vient de faire un « npm install » a la racine du
+      # depot, ou acorn est declare en devDependency. Le poser plus tot
+      # obligerait a un second install racine complet.
+      # La ligne « npm install acorn » reste malgre tout, et ce n'est pas une
+      # precaution decorative : si l'etape Playwright change un jour de forme —
+      # cache, « --omit=dev », install deporte — cet outil tomberait sur un
+      # « Cannot find package 'acorn' », c'est-a-dire un rouge qui ne parle pas
+      # des textes. Avec la ligne, le pire cas est quelques secondes de plus.
+      - name: Le francais qui reste hors de la table (cran)
+        run: |
+          npm install acorn@8.18.0 --no-save --no-audit --no-fund
+          node outils/francais-restant.mjs
+      - name: Honnetete du journal des alertes (vrai navigateur)
+        run: node outils/essai-alerte-admin.mjs
+      - name: Honnetete des affirmations a l'ecran (vrai navigateur)
+        run: node outils/essai-affirmations.mjs
+      # ET LE FICHIER REELLEMENT PUBLIE, pas la source. Tous les autres
+      # controles lisent le disque ; ce qui part en ligne passe d'abord par
+      # alleger-site.mjs, qui retire les commentaires et fait de 2344 Ko un
+      # fichier de 1546 Ko. Personne n'ouvrait ce fichier-la. Le depot avait
+      # trois nettoyeurs de commentaires differents, qui ne voyaient pas le
+      # meme texte : un garde-fou pouvait donc etre aveugle a une phrase que la
+      # production livrait. Celui-ci construit le site, l'allege, l'ouvre dans
+      # Chromium et refuse la moindre erreur JavaScript.
+      # LE NETTOYEUR DE COMMENTAIRES, EPROUVE DIRECTEMENT. C'est le seul code
+      # du depot qui REECRIT le fichier publie, et c'est aussi la lecture de la
+      # plupart des garde-fous : une erreur dedans casse le site ET aveugle les
+      # controles qui devraient le dire. Il n'etait mesure qu'indirectement, a
+      # travers les formes que les fichiers contiennent aujourd'hui. Cet essai
+      # ne demande aucun navigateur et dure quelques millisecondes.
+      - name: Le nettoyeur de commentaires, sur une table de cas
+        run: node outils/essai-nettoyeur.mjs
+      # ══ QUATRE ESSAIS QUI NE GARDAIENT RIEN, ET QUI GARDENT MAINTENANT ════
+      # LE CHIFFRE, MESURE LE 29/11 : sur les 50 essais du depot, ONZE
+      # tournaient dans un workflow. Les 39 autres ne gardaient rien — et trois
+      # d'entre eux etaient ROUGES en permanence sur du code correct, ce qui
+      # apprend a ne plus les lancer.
+      #
+      # Ces quatre-la ont ete rendus verts et DETERMINISTES le meme jour, et
+      # c'est la condition pour entrer ici : chacun a ete lance trois fois de
+      # suite avec le meme resultat. Un essai intermittent dans un portail de
+      # deploiement est pire qu'absent, parce qu'il apprend a passer outre.
+      #
+      # Ce qu'ils couvrent, et que rien d'autre ne couvre :
+      #   retour           le bouton Retour ne laisse personne coince sans issue
+      #   navigateur       repasser au francais ne perd pas de texte
+      #   signalement      la chaine d'un signalement, de la photo au point
+      #   recalcul-scores  la formule officielle est appelee, jamais recopiee
+      #
+      # Cout mesure : 1,8 s + 4,3 s + 7,4 s + 21 s, soit environ 35 secondes,
+      # dans un job qui installe deja Chromium. Les 35 autres essais restent
+      # dehors : la plupart ouvrent un navigateur pour des dizaines de secondes
+      # chacun, et aucun n'a encore ete mesure stable trois fois de suite.
+      - name: Quatre parcours de l'app, dans un vrai navigateur
+        run: |
+          node outils/essai-recalcul-scores.mjs
+          node outils/essai-signalement.mjs
+          node outils/essai-navigateur.mjs
+          node outils/essai-retour.mjs
+      - name: Le site REELLEMENT publie s'ouvre sans erreur
+        run: node outils/essai-site-allege.mjs
 
-  deploy:
+  publier:
+    name: Construire le site et le televerser
     needs: regles
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+    # Meme raison que pour le job « regles » : « Generate share pages » ouvre
+    # un navigateur, et Playwright ne connait pas Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Configure Pages
@@ -93,11 +292,49 @@ jobs:
         run: npm install eslint@9.15.0 eslint-plugin-html@8.1.2 --no-save
       - name: Lint (bloque le déploiement en cas d'erreur)
         run: npx eslint .
-      - name: Generate share pages
+      # L'HONNETETE DES ECRANS, VERIFIEE AVANT PUBLICATION. essai-poussee-forme
+      # eprouve le vrai gestionnaire push de sw.js, la porte de sortie unique
+      # des envois, et les phrases que l'app n'a pas le droit de dire — « le
+      # blocage est dans les reglages de l'appareil », « notification envoyee »,
+      # « un autre appareil l'a recue ». Il ne tournait pas en automatique : les
+      # trois phrases ont donc pu vivre des semaines en ligne.
+      - name: Honnetete des ecrans de notification
+        run: node outils/essai-poussee-forme.mjs
+      # envoyerLot EXECUTEE, pas relue. C'est la seule fonction du depot qui
+      # parle a Google : toute notification passe par elle. Une relecture
+      # adverse a remplace UNE de ses lignes — la lecture de la reponse de
+      # Google — et SIX garde-fous sont restes verts, parce que tous lisaient le
+      # texte du fichier et qu'aucun ne l'executait. Celui-ci l'execute, avec
+      # des doublures : ni cle, ni reseau, ni emulateur.
+      - name: Le chemin d'envoi execute (envoyerLot)
+        run: node outils/essai-envoyer-lot.mjs
+      # L'INSTALLATION EST UNE ETAPE A PART, ET ELLE BLOQUE. Elle etait dans
+      # l'etape « continue-on-error » ci-dessous : quand elle a cesse de
+      # fonctionner (Ubuntu 26.04), rien ne l'a dit, et les pages d'apercu ont
+      # silencieusement arrete d'etre regenerees. Un echec d'installation est
+      # maintenant un echec.
+      - name: Installer Playwright pour les pages de partage
         run: |
           npm install playwright@1.55.0 --no-save
           npx playwright install --with-deps chromium
-          node growth/build-share-pages.js
+      # La GENERATION, elle, reste non bloquante : si elle echoue, ce sont les
+      # pages deja presentes dans /f/ qui partent. Un apercu de lien perime vaut
+      # mieux qu'un site qui ne part pas.
+      #
+      # CE COMMENTAIRE A ETE FAUX PENDANT DES SEMAINES. Il promettait que « les
+      # pages deja commitees dans /f/ sont publiees » — mais le generateur
+      # EFFACAIT tous les *.html du dossier avant d'en ecrire un seul. Une panne
+      # en cours de route laissait donc /f/ vide, cet echec etait avale ici, et
+      # « cp -r ... f _site/ » reussissait quand meme parce que manifest.json
+      # maintient le dossier en vie : le site publiait ZERO page de partage, et
+      # les 4621 liens « Où trouver X » de l'app devenaient des 404. Le
+      # generateur ecrit maintenant d'abord et n'elague qu'a la fin (voir
+      # growth/build-share-pages.js), donc la promesse est enfin vraie — et
+      # l'etape « Les pages de partage sont bien la » ci-dessous la verifie
+      # plutot que de la promettre.
+      - name: Generate share pages
+        id: partage
+        run: node growth/build-share-pages.js
         continue-on-error: true
       # Version du cache = empreinte du commit. C'est ce qui remplace le bump
       # manuel de CACHE_NAME dans sw.js — oublié plusieurs fois, ce qui bloquait
@@ -190,18 +427,26 @@ jobs:
           # PROPRIETE-INTELLECTUELLE, non — ce sont des notes de depot de
           # marque et des preuves d'anteriorite, servies jusqu'ici a une
           # adresse devinable.
-          cp LICENSE _site/ 2>/dev/null || true
+          # PAS DE « || true » ICI, NI PLUS BAS. Six copies de cette etape
+          # portaient « 2>/dev/null || true » : la licence, les deux pages de
+          # destination de growth/, les cartes promo, le carrousel et les
+          # visuels de bouteilles pouvaient donc disparaitre du site publie
+          # sans que rien ne rougisse. Or ces six sources sont TOUTES suivies
+          # par git : le « || true » ne protegeait d'aucun cas reel et masquait
+          # tous les autres. Si l'une manque, c'est une vraie panne, et le
+          # deploiement doit s'arreter.
+          cp LICENSE _site/
           cp -r data icons screenshots f _site/
           mkdir -p _site/growth
-          cp growth/partenaire-marque.html growth/waitlist.html _site/growth/ 2>/dev/null || true
+          cp growth/partenaire-marque.html growth/waitlist.html _site/growth/
           mkdir -p _site/promo
-          cp -r promo/cards _site/promo/ 2>/dev/null || true
-          cp -r promo/carrousel _site/promo/ 2>/dev/null || true
+          cp -r promo/cards _site/promo/
+          cp -r promo/carrousel _site/promo/
           # Les notes de legende accompagnent les images, elles n'ont rien a
           # faire en ligne.
-          find _site/promo -name '*.md' -delete 2>/dev/null || true
+          find _site/promo -name '*.md' -delete
           mkdir -p _site/promo/cards-src
-          cp -r promo/cards-src/bottles _site/promo/cards-src/ 2>/dev/null || true
+          cp -r promo/cards-src/bottles _site/promo/cards-src/
           # ALLEGER CE QUI PART EN LIGNE. Les sources du depot gardent leurs
           # commentaires ; _site/ n'en a plus besoin. Et data/textes.js est
           # decoupe par langue : chacun n'en telecharge qu'une, un francophone
@@ -216,39 +461,154 @@ jobs:
           ! find _site -name '*.md' | grep . || (echo "ECHEC : un .md est publie" && exit 1)
           ! test -d _site/promo/n8n || (echo "ECHEC : promo/n8n est publie" && exit 1)
           ! test -d _site/functions-a-deployer || (echo "ECHEC : code serveur publie" && exit 1)
+
+      # ══ LES PAGES DE PARTAGE SONT-ELLES BIEN LA ? ════════════════════════
+      # CE QUE PERSONNE NE COMPTAIT. Chaque boisson native de l'app porte un
+      # bouton « Partager » qui fabrique un lien vers f/<id>.html (index.html,
+      # drinkShareURL). Il y a 4621 pages a produire, et AUCUNE etape de cette
+      # chaine n'en comptait une seule : ni ici, ni dans un garde-fou, ni dans
+      # un controle. L'etape de generation est non bloquante par choix — c'est
+      # le bon choix — mais « non bloquant » ne doit pas vouloir dire « non
+      # mesure ».
+      #
+      # Deux controles, et aucun ne peut rougir a tort :
+      #   1. LE PLANCHER. Le site doit publier AU MOINS autant de pages que le
+      #      depot en porte de commitees : c'est le repli garanti. Le
+      #      generateur ecrit d'abord et n'elague qu'a la fin, donc ce compte
+      #      ne peut pas descendre en dessous — et son propre garde-fou des
+      #      90 % l'arrete avant d'ecrire si le catalogue s'effondre.
+      #   2. L'EXACTITUDE, quand la generation a REUSSI. Le manifeste qu'elle
+      #      vient d'ecrire dit combien de pages elle a produites : le compte
+      #      publie doit etre exactement celui-la. Manifeste frais contre pages
+      #      fraiches, donc l'egalite est stricte.
+      # Et si la generation n'a pas tourne, le journal le DIT, au lieu de
+      # laisser croire que les apercus de liens sont a jour.
+      - name: Les pages de partage sont bien là
+        run: |
+          set -e
+          PUBLIEES=$(find _site/f -maxdepth 1 -name '*.html' | wc -l)
+          COMMITEES=$(git ls-files f/ | grep -c 'html$' || true)
+          echo "pages de partage publiees : $PUBLIEES   (commitees dans le depot : $COMMITEES)"
+          # SI LE PLANCHER LUI-MEME EST ILLISIBLE, ON S'ARRETE. « git ls-files »
+          # en echec rendrait un compte vide, donc zero, donc un plancher que
+          # tout franchit : le controle serait vert sans rien mesurer. Le depot
+          # porte des pages commitees ; ce compte ne peut pas valoir zero.
+          if [ -z "$COMMITEES" ] || [ "$COMMITEES" -eq 0 ]; then
+            echo "::error::Impossible de compter les pages de partage commitees (git ls-files). Ce controle ne mesurerait rien : on ne met rien en ligne."
+            exit 1
+          fi
+          if [ "$PUBLIEES" -lt "$COMMITEES" ]; then
+            echo "::error::Le site publierait $PUBLIEES pages de partage alors que le depot en porte $COMMITEES. Chaque page manquante est un lien « Où trouver X » en 404. Rien n'est mis en ligne."
+            exit 1
+          fi
+          if [ "${{ steps.partage.outcome }}" = "success" ]; then
+            ATTENDU=$(node -e 'const m=require("./_site/f/manifest.json");process.stdout.write(String((m.count||0)+(m.renvois||0)))')
+            echo "le manifeste de ce passage en annonce : $ATTENDU"
+            if [ "$PUBLIEES" -ne "$ATTENDU" ]; then
+              echo "::error::La generation a reussi en annoncant $ATTENDU pages, mais $PUBLIEES sont publiees. Rien n'est mis en ligne."
+              exit 1
+            fi
+            # ET UN ANCRAGE QUI NE PERIME PAS : LE CATALOGUE LUI-MEME.
+            # Les deux controles ci-dessus se comparent a des nombres ecrits par
+            # le passage PRECEDENT du generateur — f/manifest.json dit « 688 »,
+            # gele au 13 octobre parce que le CI ne recommit jamais ce fichier.
+            # Mesure de la relecture du 29/11 : un effondrement du catalogue de
+            # 4450 a 620 boissons passait le garde-fou des 90 % du generateur
+            # (seuil 619), produisait 791 pages, franchissait le plancher des
+            # 692 pages commitees, ET satisfaisait l'egalite avec son propre
+            # manifeste frais. 3 830 liens « Ou trouver X » devenaient des 404
+            # sans que rien ne rougisse.
+            # Le catalogue, lui, est dans le depot a cote des pages : une page
+            # par boisson native, plus les renvois. Le compte publie ne peut
+            # donc pas descendre sous le nombre de boissons.
+            BOISSONS=$(node outils/compter-boissons.mjs) || {
+              echo "::error::Impossible de compter les boissons du catalogue. Ce controle ne mesurerait rien : on ne met rien en ligne."
+              exit 1
+            }
+            echo "le catalogue porte : $BOISSONS boissons"
+            if [ "$PUBLIEES" -lt "$BOISSONS" ]; then
+              echo "::error::Le site publierait $PUBLIEES pages de partage pour $BOISSONS boissons. Il en faut au moins une par boisson : chaque manquante est un lien « Où trouver X » en 404. Rien n'est mis en ligne."
+              exit 1
+            fi
+          else
+            echo "::warning::Les pages de partage N'ONT PAS ete regenerees (etape « Generate share pages » : ${{ steps.partage.outcome }}). Le site part avec les $PUBLIEES pages deja presentes dans /f/, qui peuvent etre perimees. Les apercus de liens partages seront ceux d'avant."
+          fi
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      # ══════════════════════════════════════════════════════════════════════
-      # SI CETTE ETAPE ECHOUE : NE PAS APPUYER SUR « RE-RUN ». JAMAIS.
-      # ----------------------------------------------------------------------
-      # Observe le 26/11/2026, deux fois de suite, et compris seulement apres
-      # avoir aggrave le probleme :
-      #
-      #   Tentative 1 : « Upload site » reussit (6 713 514 octets, artefact
-      #   github-pages finalise a 05:55:06,077) puis deploy-pages interroge
-      #   l'API a 05:55:06,370 — 293 millisecondes plus tard — et repond
-      #   « Found 0 artifact(s) ». L'artefact existe ; l'API ne l'a pas encore
-      #   propage. Rien a corriger ici, c'est une course chez GitHub.
-      #
-      #   Relance des jobs en echec : le job « deploy » contient l'etape
-      #   d'envoi, donc la relance televerse un SECOND artefact du meme nom.
-      #   deploy-pages repond alors « Multiple artifacts named github-pages
-      #   were unexpectedly found. Artifact count is 2 » et echoue encore.
-      #   L'execution est desormais IRREPARABLE : chaque relance en ajoute un.
-      #
-      # LA SEULE ISSUE : lancer une execution NEUVE — onglet Actions, « Deploy
-      # to GitHub Pages », bouton « Run workflow » sur main (ou un nouveau
-      # commit). Une execution neuve a son propre espace d'artefacts.
-      #
-      # ET LE COUT DE L'IGNORER : le site reste sur sa version precedente sans
-      # que rien ne le dise. Le 25/11, un deploiement a echoue ainsi et tout le
-      # travail de la journee est reste dans main sans atteindre personne. Si
-      # un correctif « ne marche pas » chez les gens, verifier D'ABORD ici que
-      # la derniere execution est verte, et comparer l'empreinte « build » que
-      # sert le site a celle du dernier commit.
-      # ══════════════════════════════════════════════════════════════════════
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # LE DEPLOIEMENT EST UN JOB A PART, ET CE N'EST PAS DE L'ESTHETIQUE
+  # --------------------------------------------------------------------------
+  # CE QUI S'EST PASSE, DEUX FOIS, A TROIS JOURS D'ECART.
+  #
+  #   26/11/2026 : « Upload site » reussit (6 713 514 octets, artefact
+  #   github-pages finalise a 05:55:06,077) puis deploy-pages interroge l'API a
+  #   05:55:06,370 — 293 millisecondes plus tard — et repond « Found 0
+  #   artifact(s) ».
+  #
+  #   29/11/2026, run 46234324326 : artefact finalise a 06:41:55,639, ID
+  #   15299223272, 7 142 003 octets. deploy-pages interroge a 06:41:56,005 —
+  #   363 millisecondes plus tard — « Found 0 artifact(s) ». Le job « regles »
+  #   etait vert, tous les garde-fous passes, et le site est reste sur sa
+  #   version precedente.
+  #
+  # L'artefact EXISTE dans les deux cas. C'est l'API de GitHub qui ne l'a pas
+  # encore propage. Tant que l'envoi et le deploiement vivent dans le MEME job,
+  # il n'y a que quelques centaines de millisecondes entre les deux, et la
+  # course se rejoue a chaque fois qu'elle en a envie.
+  #
+  # UN JOB SEPARE DEMARRE UN RUNNER NEUF, ET VOICI LA MESURE — pas une
+  # estimation. Premier deploiement apres le decoupage, run du 29/11 sur
+  # 47bbe7d :
+  #   07:19:18,897  Artifact github-pages.zip successfully finalized.
+  #                 Artifact ID 15299883450, 7 142 053 octets
+  #   07:19:34,578  Fetching artifact metadata for "github-pages"
+  #   07:19:34,852  Found 1 artifact(s)
+  # 15,7 SECONDES entre la finalisation et la question, contre 363 ms le matin
+  # meme dans un seul job : un facteur 43. Et la reponse est « Found 1 » au lieu
+  # de « Found 0 ».
+  # (Le texte precedent annoncait « des dizaines de secondes » : c'etait
+  # l'estimation qui avait motive le changement, pas une mesure. Quinze
+  # secondes suffisent, et c'est le chiffre qui a ete observe.)
+  # C'est la forme documentee par GitHub pour un site construit (starter
+  # pages/jekyll.yml : build, puis deploy avec « needs: build »).
+  #
+  # ET LE PIEGE DU BOUTON « RE-RUN » EST A MOITIE DESARME, PAS ENTIEREMENT.
+  # Avant : le job qui deploie contenait aussi l'envoi, donc toute relance
+  # televersait un SECOND artefact du meme nom, deploy-pages repondait
+  # « Multiple artifacts named github-pages were unexpectedly found. Artifact
+  # count is 2 », et l'execution devenait IRREPARABLE — chaque relance en
+  # ajoutait un. Maintenant « Re-run failed jobs » ne relance que « deployer »,
+  # qui ne televerse rien : c'est sans danger, et c'est meme le bon geste si la
+  # course se rejoue.
+  # MAIS « Re-run all jobs » — l'autre entree du MEME menu — relance
+  # « publier », qui televerse. Le listage des artefacts traverse les
+  # tentatives (@actions/artifact, list-artifacts : la requete ne porte que
+  # workflowRunBackendId et workflowJobRunBackendId, aucun filtre de
+  # tentative), donc cela redonne « count is 2 » et la meme impasse.
+  # EN CLAIR, POUR UNE PROCHAINE FOIS : « Re-run failed jobs » OUI.
+  # « Re-run all jobs » NON — a la place, un nouveau commit, ou « Run
+  # workflow » sur main, qui part avec son propre espace d'artefacts.
+  #
+  # ET LE COUT DE L'IGNORER : le site reste sur sa version precedente sans que
+  # rien ne le dise. Le 25/11, un deploiement a echoue ainsi et tout le travail
+  # de la journee est reste dans main sans atteindre personne. Si un correctif
+  # « ne marche pas » chez les gens, verifier D'ABORD ici que la derniere
+  # execution est verte, et comparer l'empreinte « build » que sert le site a
+  # celle du dernier commit.
+  # ══════════════════════════════════════════════════════════════════════════
+  deployer:
+    name: Mettre le site en ligne
+    needs: publier
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # Aucun navigateur ici, mais on garde la meme image que les deux autres
+    # jobs : une seule version a suivre pour tout le fichier.
+    runs-on: ubuntu-24.04
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4

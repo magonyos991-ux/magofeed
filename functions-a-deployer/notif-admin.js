@@ -6,13 +6,19 @@
  * 2026 depuis la source deployee, avant que le nettoyage des dossiers ne le
  * fasse disparaitre pour de bon.
  *
- * Le declencheur est onDocumentWritten et non onDocumentCreated : lier son
- * compte Google ne cree pas le profil, ca le MET A JOUR. Avec
- * onDocumentCreated, la liaison Gmail n'aurait jamais ete signalee. En
- * contrepartie la fonction se declenche a chaque ecriture de profil, d'ou les
- * deux tests ci-dessous qui la font sortir tout de suite dans les autres cas :
- * le gel des soldes, par exemple, a ecrit dans 115 profils d'un coup sans
- * envoyer la moindre notification.
+ * Le declencheur est onDocumentWritten et non onDocumentCreated : l'alerte
+ * « un nouveau a choisi son nom » vient d'une MISE A JOUR du profil, pas de sa
+ * creation, et onDocumentCreated ne l'aurait jamais vue. En contrepartie la
+ * fonction se declenche a chaque ecriture de profil, d'ou les tests ci-dessous
+ * qui la font sortir tout de suite dans les autres cas : le gel des soldes,
+ * par exemple, a ecrit dans 115 profils d'un coup sans envoyer la moindre
+ * notification.
+ *
+ * CETTE JUSTIFICATION A ETE CORRIGEE LE 28/11/2026. Elle parlait de la liaison
+ * Gmail : « avec onDocumentCreated, la liaison Gmail n'aurait jamais ete
+ * signalee ». Or l'alerte de liaison Gmail dependait d'un champ que les regles
+ * Firestore INTERDISENT d'ecrire, et ne pouvait donc plus jamais partir. Elle
+ * a ete retiree ; le declencheur, lui, reste justifie par le renommage.
  */
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 /* BREVO_API_KEY : le secours par courriel de sendToAdmins. Un secret n'arrive
@@ -27,7 +33,7 @@ const { getFirestore } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
 if (!getApps().length) initializeApp();
 const db = getFirestore();
-const { sendToAdmins } = require("./outils-admin");
+const { sendToAdmins, jetonsDe } = require("./outils-admin");
 
 /* RECONNAITRE UN PSEUDO TIRE AU SORT. Le generateur de l'app compose
    « Animal Adjectif NNN » a partir de deux listes fermees de douze mots. On
@@ -64,10 +70,27 @@ exports.notifyAdminNewUser = onDocumentWritten(
         pseudo + " vient d'ouvrir l'app pour la premiere fois");
       return;
     }
-    if (!before.email && after.email) {
-      await sendToAdmins("Compte Google lie",
-        pseudo + " a connecte son Gmail (" + String(after.email).slice(0, 60) + ")");
-    }
+    /* ══ L'ALERTE « COMPTE GOOGLE LIE » A ETE RETIREE ════════════════════
+       Elle exigeait « !before.email && after.email » sur users/{uid}. Or
+       profilValide() porte « !('email' in d) » (firestore.rules:153) : AUCUN
+       client ne peut poser ce champ, ni a la creation, ni en modification, ni
+       en remplacant le document — verifie contre les vraies regles sur
+       l'emulateur, 5/5. index.html efface meme les restes des anciennes
+       versions au premier passage (deleteField, index.html:2304), et aucune
+       Cloud Function n'ecrit email sur users/.
+
+       Cette branche ne pouvait donc PLUS JAMAIS partir. Le fondateur croyait
+       etre prevenu quand quelqu'un relie son Gmail, et il ne l'etait jamais.
+       Mieux vaut une alerte en moins qu'une alerte qu'on croit avoir.
+
+       SI ELLE COMPTE VRAIMENT, le signal disponible est « emailOptIn », que le
+       client PEUT ecrire, ou un appel explicite au moment de la liaison.
+       L'adresse, elle, continue de vivre dans Firebase Auth — qui est faite
+       pour ca, et que seul le serveur lit.
+
+       ET LE DECLENCHEUR RESTE onDocumentWritten : l'en-tete de ce fichier le
+       justifiait par cette branche, mais la raison tient toujours pour le
+       renommage ci-dessous, qui est une MISE A JOUR du profil. */
 
     /* IL A CHOISI SON VRAI NOM. Un pseudo tire au hasard, c'est quelqu'un qui
        passe. Quelqu'un qui prend la peine de le remplacer par « Clement », il
@@ -116,13 +139,26 @@ exports.testerAlerteAdmin = onCall(
        « 0 administrateur » demandent deux reparations differentes. */
     let nbAdmins = 0, nbJetons = 0;
     let jaiUnJeton = false;
+    /* MES APPAREILS, NOMMES. C'est l'information qui manquait et qui a coute
+       des semaines : pushTokens/{uid} ne portait qu'un jeton, sans dire a quel
+       appareil il appartenait. Ouvrir Magofeed sur son ordinateur suffisait a
+       prendre la place du telephone, et l'ecran annoncait « poussee partie »
+       en toute bonne foi. Desormais chaque appareil a son entree, et on les
+       montre : « iPhone · Safari, vu le 28/11 » dit tout de suite si le
+       telephone qu'on tient dans la main est encore dans la liste. */
+    let mesAppareils = [];
+    let lectureAdmins = false;
     try {
       const admins = await db.collection("admins").get();
       nbAdmins = admins.size;
+      lectureAdmins = true;
       for (const a of admins.docs) {
-        const t = await db.collection("pushTokens").doc(a.id).get();
-        const tok = t.exists ? (t.data() || {}).token : null;
-        if (tok) { nbJetons++; if (a.id === uid) jaiUnJeton = true; }
+        const liste = await jetonsDe(a.id);
+        nbJetons += liste.length;
+        if (a.id === uid) {
+          jaiUnJeton = liste.length > 0;
+          mesAppareils = liste.map((j) => String(j.appareil || "appareil non nomme")).slice(0, 8);
+        }
       }
     } catch (e) { /* on envoie quand meme : le resultat reel vaut mieux qu'un compte */ }
 
@@ -135,15 +171,28 @@ exports.testerAlerteAdmin = onCall(
     catch (e) {}
 
     const r = await sendToAdmins("Test d'alerte Magofeed",
-      "Si tu lis ceci, la chaine d'alerte fonctionne de bout en bout.");
+      "Si tu lis ceci, la chaine d'alerte fonctionne de bout en bout.", uid);
 
+    /* CE QUE L'ECRAN A LE DROIT D'AFFIRMER, ET RIEN DE PLUS.
+       « poussees » comptait les envois acceptes par Google POUR TOUS LES
+       ADMINISTRATEURS CONFONDUS. Le 28 novembre il valait 1, l'ecran a conclu
+       « ta poussee est partie, va voir tes reglages iOS », et c'etait faux :
+       l'envoi concernait un autre appareil. On separe donc ce qui m'est arrive
+       (« mesPoussees ») de ce qui est arrive en tout, et on dit lequel. */
+    const m = (r && r.moi) || { appareils: 0, parties: 0, courriel: false };
     return {
       admins: nbAdmins,
+      lectureAdmins: lectureAdmins,
       jetons: nbJetons,
       jaiUnJeton: jaiUnJeton,
+      mesAppareils: mesAppareils,
+      mesPoussees: m.parties || 0,
+      mesJetons: m.appareils || 0,
+      monCourriel: !!m.courriel,
       adresseSecours: adresseSecours,
       poussees: (r && r.parties) || 0,
       courriel: !!(r && r.courriel),
+      courriels: (r && r.courriels) || 0,
       echecs: (r && r.echecs) || []
     };
   }

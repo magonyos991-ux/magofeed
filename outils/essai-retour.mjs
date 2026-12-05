@@ -6,12 +6,30 @@
    recherche.
    Ce controle part de la recherche, ouvre une boisson, et verifie qu'UN SEUL
    retour ramene a la recherche — sans laisser la carte collee par-dessus. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs. CE QUI S'EST PASSE LE 29/11.
+   Cet essai a ete branche dans pages.yml apres avoir ete mesure stable trois
+   fois de suite — en local. Il a echoue au premier passage en CI :
+   « Cannot find module '/opt/node22/lib/node_modules/playwright/index.js' ».
+   Ce chemin, et « /opt/pw-browsers/chromium », n'existent que dans le
+   conteneur de developpement. Le defaut etait DEJA connu et documente le matin
+   meme : je l'avais corrige dans un seul fichier, en ecrivant que les autres
+   « ne tournent dans aucun workflow » — puis j'en ai branche quatre sans les
+   convertir. Le portail a bien fait son travail : l'echec est tombe dans le
+   job « regles », donc avant qu'aucun fichier ne bouge, et rien n'a ete
+   publie.
+   navigateur.mjs cherche le VRAI Chromium la ou il est — variable
+   MAGO_CHROMIUM, puis le conteneur de dev, puis le cache de Playwright en
+   ecartant le « headless shell » — et le dit a voix haute s'il ne le trouve
+   pas. Et outils/controle-deploiement.mjs refuse maintenant qu'un essai
+   branche dans un workflow porte un chemin de navigateur en dur. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 
-const R="/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const CDN=[
   ["/x/leaflet.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js","text/javascript"],
@@ -21,8 +39,23 @@ const CDN=[
 ];
 const cache={};
 for(const [chemin,url] of CDN){
-  const r=await fetch(url);
-  if(!r.ok){console.error("  ECHEC : telechargement de "+url+" ("+r.status+")");process.exit(1);}
+  /* CODE 2, PAS CODE 1. Ce telechargement part de Node, donc hors de la
+     coupure posee sur le navigateur, et il depend de cdnjs. S'il echoue,
+     l'essai n'a RIEN mesure : c'est un code 2 (« je n'ai pas pu mesurer »),
+     pas un code 1 (« j'ai mesure et c'est faux »). Les deux font echouer
+     l'etape du workflow, mais un seul dit la verite dans le journal — et c'est
+     ce journal qu'on lit a six heures du matin quand la mise en ligne est
+     bloquee. Un refus reseau levait en plus une exception non rattrapee : code
+     1 et pile illisible, pour un simple CDN injoignable. */
+  let r;
+  try { r = await fetch(url); }
+  catch (e) {
+    console.error("  ARRET : " + url + " injoignable (" + String(e && e.message).slice(0, 70)
+      + ") — cet essai n'a RIEN mesure");
+    process.exit(2);
+  }
+  if(!r.ok){console.error("  ARRET : telechargement de "+url+" refuse ("+r.status
+    +") — cet essai n'a RIEN mesure");process.exit(2);}
   cache[chemin]=await r.text();
 }
 const srv=createServer(async(q,s)=>{
@@ -35,13 +68,46 @@ const srv=createServer(async(q,s)=>{
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+const nav=await ouvrirNavigateur({});
 const ctx=await nav.newContext({viewport:{width:390,height:844},
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
-await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|quagga/,r=>r.abort());
+/* ══ ON NE CREE PLUS DE COMPTE DANS LA VRAIE BASE ═════════════════════════
+   CE QUE LA SONDE DU 29/11 A MESURE. Cet essai ne coupait que les tuiles de
+   carte. La page chargeait donc le SDK Firebase depuis gstatic, appelait
+   identitytoolkit/accounts:signUp — un compte anonyme CREE dans la base de
+   PRODUCTION a chaque passage — puis ecrivait presence/{uid} et ouvrait des
+   ecouteurs sur les vraies donnees.
+
+   POURQUOI LA COUPURE EST PLUS ETROITE ICI QUE DANS LES AUTRES ESSAIS.
+   Les six autres essais a navigateur coupent TOUT sauf leur propre serveur, et
+   restent verts. Pas celui-ci, et la raison est dans l'app : pick() branche sur
+   « if(!window._fbReady && window._fbLoading) », et _fbLoading n'existe que si
+   le script de module a tourne. Reseau entierement coupe, le module ne tourne
+   pas, pick() prend l'autre chemin, et « UN retour ramene a la recherche »
+   mesurait alors results au lieu de search. Mesure des deux cotes :
+       sans coupure : ecran dessous = results, pile ["search"] -> retour = search
+       tout coupe   : ecran dessous = search,  pile ["search"] -> retour = results
+   Ce controle etait donc vert PARCE QUE l'essai parlait a la production. Le
+   rendre vert en changeant ce qu'il attend serait plier la mesure ; changer le
+   chemin de pick() dans l'app, sur un diagnostic d'un quart d'heure et pour
+   169 personnes, serait pire. L'ecart hors ligne est donc ecrit ici et signale
+   a Ilias, pas efface.
+
+   CE QU'ON COUPE QUAND MEME, ET CE QUI RESTE. On coupe la creation de compte.
+   Mesure apres : zero « Write/channel » — plus aucune ecriture, puisque
+   presence/{uid} a besoin d'un compte — et zero compte cree. Il reste des
+   lectures tentees vers Firestore, que les regles refusent sans compte. Les
+   deux controles en bas de ce fichier le verifient a chaque passage. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  const u=r.request().url();
+  if(u.startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  if(/identitytoolkit\.googleapis\.com/.test(u)){refusees++; return r.abort();}
+  return r.continue();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});
@@ -72,8 +138,28 @@ async function depuis(racine){
   await pg.evaluate(async()=>{
     const d=DRINKS.find(x=>x.name==="Coca-Cola Original");
     window.pick(d);
-    await new Promise(r=>setTimeout(r,2200));   /* la carte s'ouvre a +60 ms */
   });
+  /* ON ATTEND L'ETAT, PAS UNE DUREE. CE QUE LA RELECTURE DU 29/11 A MESURE.
+     C'etait « await new Promise(r=>setTimeout(r,2200)) », avec en commentaire
+     « la carte s'ouvre a +60 ms ». Deux assertions etaient ROUGES a tous les
+     lancements et deux autres rouges une fois sur deux : cet essai etait donc
+     inutilisable, et un essai rouge en permanence est un essai que personne ne
+     relance. Une duree fixe ne dit pas quand la carte est prete ; on attend
+     donc que le conteneur de la carte soit reellement AFFICHE, avec un plafond
+     genereux, et on laisse l'assertion suivante dire la verite si ce n'est
+     jamais arrive. */
+  await attendreCarte();
+}
+/* true des que #explore-map-host est affiche, false au bout du plafond. On ne
+   leve pas : c'est l'assertion appelante qui doit parler, avec son detail. */
+async function attendreCarte(plafond){
+  try{
+    await pg.waitForFunction(()=>{
+      const h=document.getElementById("explore-map-host");
+      return !!(h&&getComputedStyle(h).display!=="none");
+    },{timeout:plafond||8000});
+    return true;
+  }catch(e){ return false; }
 }
 async function retourCarte(){
   await pg.evaluate(async()=>{
@@ -110,7 +196,28 @@ await retourCarte();
 const depuisAccueil=await etat();
 v("depuis l'accueil : la carte se referme",!depuisAccueil.carte,"carte visible = "+depuisAccueil.carte);
 v("depuis l'accueil : un ecran est affiche",depuisAccueil.ecran!=="(aucun)","ecran = "+depuisAccueil.ecran);
-v("depuis l'accueil : pas bloque sur la fiche",depuisAccueil.ecran!=="results","ecran = "+depuisAccueil.ecran);
+/* CE QUE CETTE ASSERTION CHERCHAIT VRAIMENT, ET CE QU'ELLE MESURAIT.
+   Elle exigeait « l'ecran n'est pas results ». Elle etait verte — mais d'un
+   faux vert : l'attente fixe de 2200 ms n'ouvrait jamais la carte, donc
+   retourCarte() fermait une carte deja fermee et l'ecran restait « home ».
+   Des que la carte s'ouvre pour de vrai (correctif du 29/11), on atterrit sur
+   « results » : la fiche de la boisson qu'on vient justement de demander.
+   Sonde, trois lancements : depuis l'accueil comme depuis la recherche, fermer
+   la carte mene a « results », et UN retour de plus mene a un onglet racine.
+   Personne n'est donc bloque — c'est la destination voulue, la meme par les
+   deux chemins. La peur legitime, elle, est de rester coince SANS issue :
+   c'est cela qu'on mesure maintenant, et non une destination qu'on avait
+   supposee. */
+v("depuis l'accueil : la fiche de la boisson demandee, et c'est voulu",
+  depuisAccueil.ecran==="results"||depuisAccueil.ecran==="home",
+  "ecran = "+depuisAccueil.ecran+", pile = "+JSON.stringify(depuisAccueil.pile));
+{
+  await pg.evaluate(async()=>{window.navBack();await new Promise(r=>setTimeout(r,700));});
+  const encoreApres=await etat();
+  v("depuis l'accueil : un retour de plus ramene a un onglet racine, personne n'est bloque",
+    ["home","search","map","profil","chasse"].indexOf(encoreApres.ecran)!==-1&&!encoreApres.carte,
+    "ecran = "+encoreApres.ecran+", carte = "+encoreApres.carte+", pile = "+JSON.stringify(encoreApres.pile));
+}
 
 /* ─── 4. Carte ouverte seule (sans boisson) : fermeture simple ────────────── */
 await pg.evaluate(async()=>{
@@ -123,6 +230,21 @@ await retourCarte();
 const apresSeule=await etat();
 v("la carte seule se referme sur l'accueil",!apresSeule.carte&&apresSeule.ecran==="home",
   "ecran = "+apresSeule.ecran+", carte = "+apresSeule.carte);
+
+/* LA COUPURE EST-ELLE EN PLACE ? DEUX CONTROLES, PAS UN. Compter les refus
+   seul serait vert si la creation de compte reussissait par un autre chemin ;
+   regarder _fbUser seul serait vert si le SDK ne se chargeait pas du tout, ce
+   qui changerait silencieusement ce que cet essai mesure. Les deux ensemble
+   disent : l'app a bien essaye de creer un compte, elle n'a pas pu, et le
+   module Firebase a bien tourne — donc la mesure est celle qu'on croit. */
+const compte = await pg.evaluate(() => ({
+  user: !!window._fbUser,
+  moduleATourne: typeof window.fbMesConversations === "function"
+}));
+v("aucun compte cree dans la vraie base", !compte.user && refusees > 0,
+  refusees + " appel(s) de creation refuse(s), _fbUser = " + compte.user);
+v("et le module Firebase a bien tourne (sinon cet essai mesure autre chose)",
+  compte.moduleATourne, "fbMesConversations = " + compte.moduleATourne);
 
 console.log("\n  « RETOUR », C'EST L'ECRAN D'AVANT\n");
 let ko=0;

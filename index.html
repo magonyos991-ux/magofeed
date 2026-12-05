@@ -753,13 +753,23 @@ try{
           <button id="btn-propose" onclick="openProposeForm()" style="flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:14px;border:none;background:#e67e22;color:#1a1714;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:0 5px 14px rgba(230,126,34,.3)"><span style="font-size:14px">＋</span> <span data-i18n="proposeShort">Proposer</span></button>
         </div>
       </div>
+      <!-- CE GROUPE SE DECLARAIT « tablist » SANS RIEN RELIER. role=tablist et
+           role=tab annoncent a un lecteur d'ecran « onglet 1 sur 4 », mais
+           aucun bouton ne disait QUEL panneau il commande (aria-controls) et
+           aucun panneau ne se declarait panneau (role=tabpanel). La personne
+           entendait donc le nom de l'onglet puis ne trouvait jamais le contenu
+           associe. Mesure du 29/11 par
+           scenarios/interface-chasse-navigateur.mjs : deux controles rouges.
+           aria-selected etait, lui, deja tenu a jour par setChasseSeg.
+           Ces attributs ne changent pas un pixel : rien a redessiner, rien a
+           reloger dans un ecran ou la place manque. -->
       <div id="chasse-seg" class="chasse-seg" role="tablist" style="margin:0 20px 14px">
-        <button type="button" role="tab" data-chasse-tab="trouver" class="on" onclick="chasseSegTap('trouver')"><span data-i18n="segFind">À trouver</span></button>
-        <button type="button" role="tab" data-chasse-tab="valider" onclick="chasseSegTap('valider')"><span data-i18n="segValidate">À valider</span><span id="chasse-seg-valider-n"></span></button>
-        <button type="button" role="tab" data-chasse-tab="tendances" onclick="chasseSegTap('tendances')"><span data-i18n="segTrends">Tendances</span></button>
-        <button type="button" role="tab" data-chasse-tab="recommandees" onclick="chasseSegTap('recommandees')"><span data-i18n="segReco">Recommandées</span></button>
+        <button type="button" role="tab" id="chasse-tab-trouver" aria-controls="chasse-trouver" data-chasse-tab="trouver" class="on" onclick="chasseSegTap('trouver')"><span data-i18n="segFind">À trouver</span></button>
+        <button type="button" role="tab" id="chasse-tab-valider" aria-controls="chasse-valider" data-chasse-tab="valider" onclick="chasseSegTap('valider')"><span data-i18n="segValidate">À valider</span><span id="chasse-seg-valider-n"></span></button>
+        <button type="button" role="tab" id="chasse-tab-tendances" aria-controls="chasse-tendances" data-chasse-tab="tendances" onclick="chasseSegTap('tendances')"><span data-i18n="segTrends">Tendances</span></button>
+        <button type="button" role="tab" id="chasse-tab-recommandees" aria-controls="chasse-recommandees" data-chasse-tab="recommandees" onclick="chasseSegTap('recommandees')"><span data-i18n="segReco">Recommandées</span></button>
       </div>
-      <div id="chasse-trouver">
+      <div id="chasse-trouver" role="tabpanel" aria-labelledby="chasse-tab-trouver">
         <!-- LES COUPS DE MAIN RECUS. Quelqu'un a repondu a ta chasse : on le
              dit, et on te laisse le remercier. C'est la seule chose que
              l'entraide de l'app ne disait pas encore. -->
@@ -779,14 +789,14 @@ try{
         <div id="chasse-list" style="padding:0 20px 18px"></div>
         <div id="chasse-found" style="padding:0 20px 20px"></div>
       </div>
-      <div id="chasse-valider" style="display:none">
+      <div id="chasse-valider" role="tabpanel" aria-labelledby="chasse-tab-valider" style="display:none">
         <div style="padding:0 20px 8px;display:flex;align-items:center;gap:7px"><span class="t-section" data-i18n="suggestionsT" style="padding:0;font-size:15px">En attente de tes votes</span></div>
         <div id="disc-list"></div>
       </div>
-      <div id="chasse-recommandees" style="display:none">
+      <div id="chasse-recommandees" role="tabpanel" aria-labelledby="chasse-tab-recommandees" style="display:none">
         <div id="reco-body" style="padding:0 20px 20px"></div>
       </div>
-      <div id="chasse-tendances" style="display:none">
+      <div id="chasse-tendances" role="tabpanel" aria-labelledby="chasse-tab-tendances" style="display:none">
         <div id="chasse-recent" style="padding:0 20px 18px"></div>
         <div style="padding:0 20px 8px;display:flex;align-items:center;gap:7px"><span class="t-section" data-i18n="mostViewedSince" style="padding:0;font-size:15px">Les plus consultées · depuis le lancement</span></div>
         <div id="top-scanned" style="padding:0 20px 20px"></div>
@@ -1230,6 +1240,8 @@ try{
       <div id="admin-offrir" style="margin-bottom:18px"></div>
       <!-- Journal des plantages (erreursClient) : ce que l'app a envoye. -->
       <div id="admin-erreurs" style="margin-bottom:18px"></div>
+      <!-- Actions qui touchent TOUTE la base : sorties de la fiche boisson. -->
+      <div id="admin-maintenance" style="margin-bottom:18px"></div>
       <div id="admin-list"></div>
     </div>
     </div>
@@ -2276,6 +2288,13 @@ onAuthStateChanged(auth, async function(user) {
       });
     }
   } catch (e) {}
+  /* UNE EXTINCTION QUI N'EST JAMAIS PARTIE EST REJOUEE ICI. togglePush posait
+     l'ecriture sans l'attendre et avalait son erreur : hors reseau, l'ecran
+     disait OFF et le serveur continuait d'envoyer, pour toujours. Il n'y avait
+     aucun rattrapage : fbDisablePush n'avait qu'un seul appelant, le cache
+     Firestore n'est pas persistant, et le garde-fou de consentement empechait
+     meme fbEnablePush de repasser par la. */
+  try { if (window.magoRejouerExtinction) window.magoRejouerExtinction(); } catch (e) {}
   window.fbCheckAdmin();
   window.fbLoadCatalog();
   window.fbLoadDrinkMerges();
@@ -3204,8 +3223,9 @@ window.fbSaveDrinkImage = async function(drinkId, url) {
       var data = { map: {}, v: 3 };
       data.map[drinkId] = url;
       await setDoc(doc(db, "meta", "drinkImages"), data, { merge: true });
-    } catch (e2) { console.warn("drinkImages save error:", e2); }
+    } catch (e2) { console.warn("drinkImages save error:", e2); return false; }
   }
+  return true;
 };
 
 window.fbLoadCatalog = async function() {
@@ -4788,7 +4808,7 @@ window.fbImportStores = async function(list, onProgress) {
         lat: Number(s.lat),
         lng: Number(s.lng),
         geohash: geohashForLocation(Number(s.lat), Number(s.lng)),
-        hours: s.hours ? String(s.hours).slice(0, 120) : null,
+        hours: s.hours ? String(s.hours).slice(0, 255) : null,
         osmImport: true,
         createdAt: serverTimestamp()
       };
@@ -5810,6 +5830,217 @@ window.fbApproveFormat = async function(sug) {
    (Parametres du projet > Cloud Messaging). Vide = push desactive, veille
    locale inchangee. */
 window.MAGO_VAPID_KEY = "BAD8RGLIfKqzp0E1VDki9TGwoCPDT_wzVzaUrfP86WW4CbtF7WWO2269SekrDkhMxR9Y8WY7yD7ntGRA8sEYZ8A";
+/* ══ UN JETON PAR APPAREIL, ET CHACUN SE NOMME ═════════════════════════════
+   LA PANNE QUE CE BLOC REPARE. pushTokens/{uid} ne portait QU'UN champ
+   « token ». Cette fonction est rappelee a chaque ouverture ou la permission
+   est deja accordee (restauration silencieuse du jeton, plus haut dans ce
+   fichier) : le DERNIER appareil ouvert ecrasait donc le jeton de tous les
+   autres, sans que rien ne l'indique nulle part. Ouvrir Magofeed sur son
+   ordinateur pour regarder le journal des alertes suffisait a faire taire son
+   telephone pour de bon. Le serveur acceptait, l'ecran annoncait « poussee
+   partie », et le telephone ne sonnait plus jamais.
+
+   Deux consequences a ce correctif, et les deux comptent :
+     - chaque appareil ecrit SA propre entree dans la carte « jetons », et le
+       serveur envoie a tous (voir functions-a-deployer/outils-admin.js) ;
+     - chaque entree porte un nom lisible, pour qu'on puisse VOIR si le
+       telephone qu'on tient dans la main est encore dans la liste.
+
+   LE NOM NE DIT RIEN DE PERSONNEL : la sorte d'appareil et le navigateur,
+   rien d'autre. Pas de modele precis, pas de version, pas d'adresse. Et il ne
+   sort jamais du document de la personne elle-meme. */
+window.magoNomAppareil = function() {
+  try {
+    var ua = String(navigator.userAgent || "");
+    var sys = "Appareil";
+    if (/iPhone/i.test(ua)) sys = "iPhone";
+    else if (/iPad/i.test(ua)) sys = "iPad";
+    else if (/Android/i.test(ua)) sys = "Android";
+    else if (/Macintosh|Mac OS X/i.test(ua)) sys = "Mac";
+    else if (/Windows/i.test(ua)) sys = "Windows";
+    else if (/Linux/i.test(ua)) sys = "Linux";
+    /* L'ORDRE COMPTE : Edge et Opera annoncent aussi « Chrome », et Chrome sur
+       iOS annonce aussi « Safari ». Le plus specifique d'abord, sinon tout le
+       monde s'appelle Chrome. */
+    var nav = "Navigateur";
+    if (/Edg\//i.test(ua)) nav = "Edge";
+    else if (/OPR\/|Opera/i.test(ua)) nav = "Opera";
+    else if (/SamsungBrowser/i.test(ua)) nav = "Samsung Internet";
+    else if (/CriOS/i.test(ua)) nav = "Chrome";
+    else if (/FxiOS|Firefox/i.test(ua)) nav = "Firefox";
+    else if (/Chrome/i.test(ua)) nav = "Chrome";
+    else if (/Safari/i.test(ua)) nav = "Safari";
+    var nom = sys + " \u00B7 " + nav;
+    try {
+      if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) nom = sys + " \u00B7 app installee";
+      else if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) nom += " \u00B7 ecran d'accueil";
+      else if (navigator.standalone) nom += " \u00B7 ecran d'accueil";
+    } catch (e) {}
+    return nom.slice(0, 48);
+  } catch (e) { return "Appareil"; }
+};
+/* L'identifiant de l'appareil vit en local et ne vaut que pour ce navigateur :
+   c'est exactement ce qu'on veut, puisqu'un jeton push ne vaut que pour lui.
+   Donnees effacees = nouvel identifiant, et l'ancienne entree finira effacee
+   par le serveur au premier refus de Google. */
+window.magoIdAppareil = function() {
+  try {
+    var id = localStorage.getItem("magoAppareilId");
+    if (!id || !/^[a-z0-9]{6,24}$/.test(id)) {
+      id = (Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 8));
+      localStorage.setItem("magoAppareilId", id);
+    }
+    return id;
+  } catch (e) {
+    /* NAVIGATION PRIVEE, STOCKAGE REFUSE : UNE SEULE PLACE, TOUJOURS LA MEME.
+       Le commentaire d'avant disait « on n'empile pas d'entrees pour autant,
+       Firestore ecrase la meme cle » — et c'etait faux. L'identifiant etait
+       tire au hasard et ne vivait que le temps d'un chargement de page : mesure
+       faite, quatre ouvertures posaient QUATRE entrees. Rien ne les elaguait
+       (aucun envoi ne partait vers un jeton deja connu, donc aucun refus de
+       Google, donc aucun elagage), et le document grossissait d'environ 240
+       octets par ouverture jusqu'au mur de 1 Mio — apres quoi la personne ne
+       pouvait plus jamais reactiver ses notifications. Depuis que les regles
+       plafonnent la carte a douze appareils, ce mur arriverait a la treizieme
+       ouverture.
+       Une place fixe, donc. Deux appareils qui refusent tous deux le stockage
+       sur le MEME compte se la partagent : le second prend la place du premier,
+       comme avant le correctif. C'est le defaut d'origine, limite a un cas rare,
+       et c'est infiniment moins grave qu'un document qu'on ne peut plus ecrire. */
+    return "sansstockage";
+  }
+};
+/* La charge ecrite dans pushTokens/{uid} pour CET appareil, en plus du champ
+   « token » historique que le serveur lit toujours. */
+function _chargeAppareil(jeton) {
+  var m = {};
+  m[window.magoIdAppareil()] = { token: jeton, appareil: window.magoNomAppareil(), at: serverTimestamp() };
+  return m;
+}
+/* ══ LE PLAFOND NE DOIT ENFERMER PERSONNE ══════════════════════════════════
+   Le serveur plafonne la carte « jetons » a douze appareils, cote regles et
+   cote lecture. Mais le client en ligne l'a ecrite plusieurs jours SANS aucun
+   plafond, et l'ancien identifiant d'appareil etait tire au hasard a chaque
+   chargement quand le navigateur refusait le stockage : quatre ouvertures
+   posaient quatre entrees. Une personne arrivee a treize entrees voyait donc,
+   du jour au lendemain, TOUTES ses ecritures refusees — allumer, eteindre,
+   corriger sa position, changer son rayon de zone — et l'interrupteur
+   repondait « Reessaie dans un instant », pour toujours.
+
+   Les regles acceptent maintenant une ecriture qui RETRECIT la carte. Ici, on
+   s'en sert : au premier refus, on libere les places les plus anciennes et on
+   reessaie UNE fois. Pas de boucle.
+
+   LES PLUS ANCIENNES, ET PAS AU HASARD. Le champ « at » est ecrit sur chaque
+   entree depuis le debut et personne ne le lisait. Sans lui, l'appareil
+   sacrifie serait celui dont l'identifiant tombe en premier dans l'ordre
+   alphabetique — c'est-a-dire le hasard. Un appareil dont on retire l'entree
+   n'est pas perdu : il se re-enregistre a sa prochaine ouverture de l'app. */
+var MAGO_MAX_APPAREILS = 12;
+async function _libererDesPlaces(uid, placeEnPlus) {
+  try {
+    var snap = await getDoc(doc(db, "pushTokens", String(uid)));
+    var d = (snap && snap.exists()) ? (snap.data() || {}) : {};
+    var carte = (d.jetons && typeof d.jetons === "object") ? d.jetons : {};
+    var moi = window.magoIdAppareil();
+    var cles = Object.keys(carte).filter(function(k) { return k !== moi; });
+    /* UNE PLACE POUR CET APPAREIL-CI, ET SEULEMENT S'IL EN FAUT UNE.
+       CE QUE LA RELECTURE DU 29/11 A MESURE. Le « +1 » etait inconditionnel.
+       Quand l'entree de cet appareil est ABSENTE de la carte et que l'ecriture
+       n'en ajoute aucune — corriger sa position, changer son rayon de zone,
+       eteindre un appareil deja elague — on liberait DEUX places la ou UNE
+       suffisait. Un appareil vivant, le plus ancien, etait rendu muet pour
+       rien, et aucun ecran ne le disait. Mesure : document de treize entrees
+       sans la mienne, charge de position -> 2 retraits ; avec « besoin », 1.
+       Les deux termes du OU comptent : si mon entree est deja la, elle occupe
+       une place qui ne doit pas etre liberee sous moi ; si la charge l'ajoute,
+       il faut lui en faire une. Si ni l'un ni l'autre, je ne prends rien. */
+    var besoin = (carte[moi] || placeEnPlus) ? 1 : 0;
+    if (cles.length + besoin <= MAGO_MAX_APPAREILS) return 0;
+    var age = function(k) {
+      var a = carte[k] && carte[k].at;
+      if (a && typeof a.toMillis === "function") { try { return a.toMillis(); } catch (e) {} }
+      if (a && typeof a.seconds === "number") return a.seconds * 1000;
+      return 0;   // sans date : traitee comme la plus ancienne
+    };
+    cles.sort(function(a, b) { return (age(a) - age(b)) || (a < b ? -1 : 1); });
+    var aRetirer = cles.slice(0, cles.length + besoin - MAGO_MAX_APPAREILS);
+    /* PAR TRANCHES, PAS D'UN SEUL COUP. Une personne a pu accumuler des
+       milliers d'entrees — la console du navigateur suffisait, avant le
+       plafond. Une ecriture qui porterait quatre mille suppressions de champs
+       risque d'etre refusee par Firestore pour sa taille, et la personne
+       resterait enfermee. Les tranches intermediaires laissent le document
+       AU-DESSUS de douze : c'est precisement ce que la regle autorise
+       maintenant, parce qu'elles retrecissent. */
+    var faits = 0;
+    for (var d0 = 0; d0 < aRetirer.length; d0 += 400) {
+      var vide = {};
+      var tranche = aRetirer.slice(d0, d0 + 400);
+      for (var i = 0; i < tranche.length; i++) vide[tranche[i]] = deleteField();
+      await setDoc(doc(db, "pushTokens", String(uid)),
+        { jetons: vide, updatedAt: serverTimestamp() }, { merge: true });
+      faits += tranche.length;
+    }
+    return faits;
+  } catch (e) {
+    /* « JE N'AI PAS PU REGARDER » N'EST PAS « IL N'Y AVAIT RIEN A LIBERER ».
+       CE QUE LA RELECTURE DU 29/11 A MESURE, et que j'avais laisse de cote.
+       Ce catch rendait 0 quelle que soit la cause. Avec le vrai SDK, les vraies
+       regles et le socket coupe a l'instant du refus, getDoc rejette en 9 ms
+       avec code « unavailable » — « Failed to get document because the client
+       is offline » — et _ecrirePush rendait alors « refus ». L'ecran disait
+       donc « reessayer n'y changera rien » pour une COUPURE RESEAU, ou
+       reessayer marche tres bien ; et l'extinction ne posait pas son ardoise,
+       donc rien ne la rejouait au demarrage suivant.
+       Un refus de droits ne se repare pas en attendant ; une coupure reseau,
+       si. Les deux ne doivent pas sortir par la meme porte. On rend donc -1
+       pour « je n'ai pas pu », que _ecrirePush traduit en « reseau ». */
+    var _c = String((e && e.code) || "");
+    var _reseau = _c === "unavailable" || _c === "deadline-exceeded"
+      || /offline|network/i.test(String((e && e.message) || ""));
+    console.warn("liberer une place:", e);
+    return _reseau ? -1 : 0;
+  }
+}
+/* La SEULE ecriture de pushTokens cote client. Un refus de permission n'est
+   pas un probleme de reseau : il ne se repare pas en reessayant plus tard, et
+   l'ecran ne doit donc jamais promettre un rattrapage pour celui-la. */
+async function _ecrirePush(uid, charge) {
+  try {
+    await setDoc(doc(db, "pushTokens", String(uid)), charge, { merge: true });
+    return { ok: true };
+  } catch (e) {
+    if (String((e && e.code) || "") !== "permission-denied") throw e;
+    /* CETTE ECRITURE AJOUTE-T-ELLE UNE ENTREE POUR CET APPAREIL-CI ?
+       Une entree d'appareil porte un « token » qui est une chaine. Une
+       EXTINCTION, elle, passe deleteField() a la meme cle : c'est un objet
+       sentinelle sans token, et il RETIRE l'entree au lieu d'en demander la
+       place. Les ecritures de position, de rayon et de secours ne touchent pas
+       du tout a la carte. Le test porte donc sur la forme de la valeur, pas
+       sur la presence de la cle. */
+    var _j = charge && charge.jetons;
+    var _mien = (_j && typeof _j === "object") ? _j[window.magoIdAppareil()] : null;
+    var _ajoute = !!(_mien && typeof _mien === "object" && typeof _mien.token === "string");
+    var libres = await _libererDesPlaces(uid, _ajoute);
+    /* -1 : la liberation n'a pas pu LIRE le document, faute de reseau. Ce
+       n'est pas un refus de droits, et l'ecran ne doit pas dire que reessayer
+       est inutile — ni l'extinction renoncer a son ardoise. */
+    if (libres === -1) return { ok: false, reason: "reseau" };
+    if (!libres) return { ok: false, reason: "refus" };
+    try {
+      await setDoc(doc(db, "pushTokens", String(uid)), charge, { merge: true });
+      return { ok: true, places: libres };
+    } catch (e2) {
+      /* Meme distinction au deuxieme essai. Hors ligne, setDoc ne rejette pas
+         — il reste pendant — donc ce chemin-ci est presque toujours un vrai
+         refus ; « presque » n'est pas « toujours », et le cout de le dire est
+         nul. */
+      var _c2 = String((e2 && e2.code) || "");
+      if (_c2 === "unavailable" || _c2 === "deadline-exceeded") return { ok: false, reason: "reseau" };
+      return { ok: false, reason: "refus" };
+    }
+  }
+}
 window.fbEnablePush = async function(lat, lng, silencieux) {
   try {
     // GARDE-FOU DE CONSENTEMENT. Plusieurs endroits de l'app rallument le push
@@ -5857,9 +6088,11 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
       } catch (eF) { console.warn("Push natif : conversion FCM iOS", eF); }
       if (!jeton) return { ok: false, reason: "notoken" };
       var userN = await ensureAuthed();
-      var chargeN = { token: jeton, updatedAt: serverTimestamp(), natif: true };
+      var chargeN = { token: jeton, updatedAt: serverTimestamp(), natif: true,
+                      appareil: window.magoNomAppareil(), jetons: _chargeAppareil(jeton) };
       if (lat != null && lng != null) { chargeN.lat = lat; chargeN.lng = lng; }
-      await setDoc(doc(db, "pushTokens", userN.uid), chargeN, { merge: true });
+      var ecrN = await _ecrirePush(userN.uid, chargeN);
+      if (!ecrN.ok) return { ok: false, reason: ecrN.reason };
       window._pushToken = jeton;
       return { ok: true };
     }
@@ -5881,9 +6114,11 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
     // On n'ecrit la position QUE si on l'a. Ecrire null en fusion effacait la
     // position deja connue du serveur : un simple OFF/ON avant que le GPS ait
     // repondu suffisait a rendre les notifications de zone muettes.
-    var _payload = { token: token, updatedAt: serverTimestamp() };
+    var _payload = { token: token, updatedAt: serverTimestamp(),
+                     appareil: window.magoNomAppareil(), jetons: _chargeAppareil(token) };
     if (lat != null && lng != null) { _payload.lat = lat; _payload.lng = lng; }
-    await setDoc(doc(db, "pushTokens", user.uid), _payload, { merge: true });
+    var _ecr = await _ecrirePush(user.uid, _payload);
+    if (!_ecr.ok) return { ok: false, reason: _ecr.reason };
     onMessage(messaging, function(payload) {
       var n = payload.notification || {};
       try { new Notification(n.title || "Magofeed", { body: n.body || "", icon: "icons/icon-192.png" }); } catch (e) {}
@@ -5896,14 +6131,138 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
    côté serveur. Sans ça, le serveur ne sait pas où tu es et ne peut pas te
    notifier "près de toi" (alors que le test direct, lui, marchait). Appelé dès
    que le GPS répond, si les notifs sont activées. */
-/* Extinction des notifications : on vide le jeton cote serveur. La fonction
-   d'envoi teste `snap.data().token` -> jeton vide = plus aucun envoi. On ne
-   supprime pas le document : sa position reste utile si la personne rallume. */
+/* Extinction des notifications : on vide le jeton cote serveur. On ne supprime
+   pas le document : sa position et son rayon de zone restent utiles si la
+   personne rallume.
+
+   ON N'ETEINT QUE CET APPAREIL-CI. Chaque appareil a son entree dans la carte
+   « jetons » : couper les notifications sur l'ordinateur ne doit pas faire
+   taire le telephone. Le champ « token » historique, lui, est partage par tous
+   les appareils — on le vide, et le telephone continue d'etre servi par son
+   entree propre. */
 window.fbDisablePush = async function() {
   try {
-    var user = auth.currentUser; if (!user) return;
-    await setDoc(doc(db, "pushTokens", user.uid), { token: null, updatedAt: serverTimestamp() }, { merge: true });
-  } catch (e) { console.warn("Push off:", e); }
+    var user = auth.currentUser; if (!user) return { ok: false, reason: "no-user" };
+    /* ON RETIRE L'ENTREE, ON NE LA VIDE PLUS. Avant, l'extinction ecrivait
+       « jetons.<id> = { token: null } ». jetonsDuDoc ignore une entree sans
+       jeton : aucun envoi ne partait donc vers elle, donc Google ne la
+       refusait jamais, donc rien ne l'elaguait — elle etait IMMORTELLE. Depuis
+       que les regles plafonnent la carte a douze appareils, ces entrees vides
+       prenaient des places pour de bon : quelqu'un qui change souvent de
+       navigateur finissait par ne plus pouvoir reactiver ses notifications du
+       tout. deleteField() libere la place. Verifie contre l'emulateur :
+       Firestore accepte deleteField() imbrique dans une carte avec merge,
+       l'autre appareil et la position restent intacts. */
+    var _vide = {};
+    _vide[window.magoIdAppareil()] = deleteField();
+    var _ecr = await _ecrirePush(user.uid,
+      { token: null, updatedAt: serverTimestamp(), jetons: _vide });
+    if (!_ecr.ok) {
+      /* UN REFUS N'EST PAS UNE PANNE DE RESEAU. On ne pose PAS l'ardoise pour
+         un refus : rejouer la meme ecriture au prochain demarrage echouerait
+         de la meme facon, a chaque demarrage, pour toujours — et l'ecran
+         promettrait un rattrapage qui n'arriverait jamais.
+         MAIS CETTE BRANCHE PRENAIT TOUT POUR UN REFUS. Elle ecrivait
+         « reason: "refus" » en dur, quelle que soit la cause rendue par
+         _ecrirePush — donc une coupure reseau pendant la liberation des places
+         sortait d'ici comme un refus de droits : l'ardoise etait RETIREE, et
+         l'ecran disait que reessayer ne servait a rien. Mesure de la relecture
+         du 29/11 : avec le vrai SDK et le socket coupe a l'instant du refus,
+         getDoc rejette en 9 ms avec « unavailable ». Une coupure reseau, elle,
+         se repare en reessayant : on pose donc l'ardoise et on le dit. */
+      if (_ecr.reason === "reseau") {
+        try {
+          localStorage.setItem("magoPushOffAFaire",
+            JSON.stringify({ uid: String(user.uid), cle: window.magoIdAppareil() }));
+        } catch (e2) {}
+        return { ok: false, reason: "reseau" };
+      }
+      try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+      return { ok: false, reason: "refus" };
+    }
+    try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+    return { ok: true };
+  } catch (e) {
+    /* L'ERREUR N'EST PLUS AVALEE, ET L'EXTINCTION EST RETENUE.
+       Avant : catch + console.warn, aucune valeur rendue, et togglePush
+       n'attendait meme pas. Dans un magasin sans reseau, la personne mettait
+       l'interrupteur sur OFF, l'ecran annoncait « Notifications desactivees »,
+       et l'ecriture restait en attente EN MEMOIRE — db est cree sans
+       persistentLocalCache. L'app fermee ou tuee en arriere-plan, ce qui est
+       la norme sur telephone, l'ecriture etait perdue. Le serveur gardait
+       alors le jeton et continuait d'envoyer, l'interrupteur restait sur OFF
+       (lui avait ete persiste), et RIEN ne rattrapait jamais : fbDisablePush
+       n'avait qu'un seul appelant et aucun demarrage ne reconciliait. La
+       personne recevait indefiniment des notifications qu'elle avait coupees,
+       et l'ecran affirmait le contraire. On pose donc une ardoise locale, que
+       le prochain demarrage rejoue. */
+    /* L'ARDOISE DIT MAINTENANT POUR QUI ET POUR QUOI.
+       Avant, elle valait « 1 » : elle ne disait ni le compte, ni l'appareil.
+       Le rejeu partait donc avec l'identite du MOMENT. Une personne qui
+       eteignait hors reseau, puis se connectait a son vrai compte depuis la
+       session anonyme (ou pretait son telephone), voyait le rejeu ecrire
+       token:null et retirer une entree dans le document d'un compte qui
+       n'avait rien demande — en CREANT au besoin ce document — rendre ok:true,
+       et effacer l'ardoise. Le compte quitte, lui, gardait le jeton vivant de
+       ce navigateur : la personne continuait de recevoir ce qu'elle avait
+       coupe, et plus aucun geste de son interrupteur n'atteignait ce
+       document-la. */
+    try {
+      localStorage.setItem("magoPushOffAFaire",
+        JSON.stringify({ uid: String(user.uid), cle: window.magoIdAppareil() }));
+    } catch (e2) {}
+    console.warn("Push off:", e);
+    return { ok: false, reason: String((e && e.message) || e) };
+  }
+};
+
+/* ══ REJOUER UNE EXTINCTION QUI N'EST JAMAIS PARTIE ═══════════════════════
+   Appelee au demarrage, une fois la session connue. Si l'ardoise est posee,
+   c'est qu'une extinction n'a pas atteint le serveur : on la refait. Tant
+   qu'elle echoue, l'ardoise reste et on reessaiera au demarrage suivant. */
+window.magoRejouerExtinction = async function() {
+  var brut = null;
+  try { brut = localStorage.getItem("magoPushOffAFaire"); } catch (e) { return { ok: true, rien: true }; }
+  if (!brut) return { ok: true, rien: true };
+  /* On ne rejoue PAS si la personne a rallume les notifications entre-temps :
+     son dernier geste gagne. */
+  if (window.pushWanted && window.pushWanted()) {
+    try { localStorage.removeItem("magoPushOffAFaire"); } catch (e) {}
+    return { ok: true, rien: true };
+  }
+  var user = auth.currentUser;
+  if (!user) return { ok: false, reason: "no-user" };   // l'ardoise reste
+  var ard = null;
+  try { ard = JSON.parse(brut); } catch (e) {}
+  if (!ard || typeof ard !== "object" || !ard.uid) {
+    /* ARDOISE D'UNE VERSION PRECEDENTE (« 1 ») : elle ne dit pas pour quel
+       compte. On ne devine pas, et surtout on n'ecrit pas token:null — ce
+       champ est partage par tous les appareils du compte. On retire
+       UNIQUEMENT l'entree de cet appareil-ci : cette entree appartient a ce
+       navigateur quel que soit le compte, donc le geste reste juste dans les
+       deux cas. Et on ne cree aucun document qui n'existait pas. */
+    try {
+      var snapA = await getDoc(doc(db, "pushTokens", user.uid));
+      if (!snapA || !snapA.exists()) {
+        try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+        return { ok: true, rien: true };
+      }
+      var videA = {};
+      videA[window.magoIdAppareil()] = deleteField();
+      var ecrA = await _ecrirePush(user.uid, { jetons: videA, updatedAt: serverTimestamp() });
+      if (!ecrA.ok) return { ok: false, reason: ecrA.reason };
+      try { localStorage.removeItem("magoPushOffAFaire"); } catch (e2) {}
+      return { ok: true, ancienneArdoise: true };
+    } catch (e) { return { ok: false, reason: String((e && e.message) || e) }; }
+  }
+  if (String(ard.uid) !== String(user.uid)) {
+    /* CE N'EST PAS LE COMPTE QUI A DEMANDE L'EXTINCTION. On ne touche a rien,
+       et on GARDE l'ardoise : le jour ou cette personne revient sur ce
+       compte-la, le rejeu part. Ecrire ici reviendrait a eteindre les
+       notifications de quelqu'un d'autre. */
+    return { ok: false, reason: "autre-compte" };
+  }
+  return window.fbDisablePush();
 };
 /* App installee (Capacitor) : la permission se lit en asynchrone, on la met
    en cache pour l'interrupteur des reglages, et si elle est deja accordee
@@ -5936,7 +6295,12 @@ window.fbUpdatePushRayon = async function(km) {
   try {
     var user = auth.currentUser; if (!user) return;
     var r = Math.max(1, Math.min(50, Math.round(Number(km) || 10)));
-    await setDoc(doc(db, "pushTokens", user.uid), { rayon: r, updatedAt: serverTimestamp() }, { merge: true });
+    /* PAR _ecrirePush, COMME TOUT LE RESTE. Ces trois ecritures-ci partaient a
+       nu : sur un document deja au-dela du plafond, elles etaient refusees en
+       silence (le catch ne dit rien) et la personne ne pouvait plus changer ni
+       son rayon, ni sa position, ni son choix de secours — sans jamais savoir
+       pourquoi. */
+    await _ecrirePush(user.uid, { rayon: r, updatedAt: serverTimestamp() });
   } catch (e) { /* silencieux */ }
 };
 /* LE SECOURS : accepter d'etre prevenu plus loin, quand personne n'est plus
@@ -5946,7 +6310,7 @@ window.fbUpdatePushRayon = async function(km) {
 window.fbUpdatePushSecours = async function(oui) {
   try {
     var user = auth.currentUser; if (!user) return;
-    await setDoc(doc(db, "pushTokens", user.uid), { secours: !!oui, updatedAt: serverTimestamp() }, { merge: true });
+    await _ecrirePush(user.uid, { secours: !!oui, updatedAt: serverTimestamp() });
   } catch (e) { /* silencieux */ }
 };
 window.fbUpdatePushPosition = async function(lat, lng) {
@@ -5959,7 +6323,7 @@ window.fbUpdatePushPosition = async function(lat, lng) {
        reglage n'aurait jamais de « rayon » dans son document, et le serveur
        retomberait sur sa valeur par defaut sans que personne ne le sache. */
     var _r = Math.max(1, Math.min(50, Math.round(Number(window.magoHuntRadius) || 10)));
-    await setDoc(doc(db, "pushTokens", user.uid), { lat: lat, lng: lng, rayon: _r, updatedAt: serverTimestamp() }, { merge: true });
+    await _ecrirePush(user.uid, { lat: lat, lng: lng, rayon: _r, updatedAt: serverTimestamp() });
   } catch (e) { /* silencieux */ }
 };
 /* Réécrit la position de TES chasses actives dès que le GPS répond. Sans ça,
@@ -6011,6 +6375,30 @@ window.fbLireAlertesAdmin = async function(n) {
         poussees: Number(x.pousseesEnvoyees) || 0,
         jetons: Number(x.jetonsTrouves) || 0,
         courriel: x.courrielEnvoye === true,
+        /* « fini » SEPARE DEUX PANNES QUI S'AFFICHAIENT PAREIL : une alerte qui
+           n'a trouve aucun appareil, et une fonction tuee avant d'avoir pu
+           mettre sa trace a jour. La trace naissant a 0/0/false, les deux
+           donnaient « aucun appareil enregistre ». Les lignes anterieures a ce
+           correctif n'ont pas le champ : on ne pretend rien pour elles. */
+        fini: x.fini === true,
+        /* L'ETAT D'ENVOI, DIT PAR LE SERVEUR LUI-MEME. Le journal le devinait
+           a partir de deux compteurs et se trompait sur la sortie LA PLUS
+           FREQUENTE d'une chasse : quand personne n'est dans sa zone, aucun
+           appel n'est fait a Google, et l'ecran affichait pourtant « envoi
+           refuse par Google » — parce que « jetons » valait 169, le nombre de
+           comptes de toute la base. Ilias serait alle chercher une cle VAPID
+           qui n'a jamais eu de probleme. Le serveur dit maintenant lequel des
+           trois cas s'est produit ; les lignes ecrites avant ce correctif
+           n'ont pas le champ, et on ne pretend rien pour elles. */
+        envoi: String(x.envoi || ""),
+        /* POURQUOI LE SECOURS PAR COURRIEL N'EST PAS PARTI. Deux pannes
+           differentes donnaient la MEME ligne a l'ecran : pas de cle Brevo
+           dans l'environnement de la fonction, ou pas d'adresse dans Firebase
+           Auth. L'une se repare avec « firebase functions:secrets:set »,
+           l'autre en ajoutant une adresse au compte : ce n'est pas la meme
+           journee de travail. Aucune adresse n'est jamais rendue — seulement
+           laquelle des deux pannes c'est. */
+        secours: String(x.secours || ""),
         echecs: Array.isArray(x.echecs) ? x.echecs.map(String).slice(0, 3) : []
       };
     });
@@ -6058,7 +6446,21 @@ window.fbGetMyPushDoc = async function() {
     var s = await getDoc(doc(db, "pushTokens", user.uid));
     if (!s.exists()) return { exists: false, uid: user.uid };
     var d = s.data() || {};
-    return { exists: true, uid: user.uid, hasToken: !!d.token, lat: (d.lat != null ? d.lat : null), lng: (d.lng != null ? d.lng : null), updatedAt: (d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : null) };
+    /* LA LISTE DES APPAREILS, et non un simple « oui / non ». « hasToken »
+       repondait oui alors que le jeton etait celui d'un autre appareil : c'est
+       cette reponse-la qui a fait chercher la panne dans les reglages iOS
+       pendant des semaines. */
+    var _m = (d.jetons && typeof d.jetons === "object") ? d.jetons : {};
+    var _app = [], _vus = {};
+    if (d.token) { _vus[d.token] = 1; _app.push({ nom: String(d.appareil || "appareil non nomme"), actuel: d.token === window._pushToken }); }
+    Object.keys(_m).forEach(function(k) {
+      var e = _m[k] || {};
+      if (!e.token || _vus[e.token]) return;
+      _vus[e.token] = 1;
+      _app.push({ nom: String(e.appareil || "appareil non nomme"), actuel: e.token === window._pushToken });
+    });
+    return { exists: true, uid: user.uid, hasToken: !!d.token, appareils: _app,
+             lat: (d.lat != null ? d.lat : null), lng: (d.lng != null ? d.lng : null), updatedAt: (d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : null) };
   } catch (e) { return { exists: false, error: String(e && (e.code || e.message) || e) }; }
 };
 /* Diagnostic : combien de MES chasses ont une position enregistrée (sinon elles
@@ -6483,6 +6885,28 @@ window.fbSyncWatch = async function(add, drinkId, drinkName, lat, lng) {
     }
   } catch (e) { console.warn("Watch sync:", e); }
 };
+/* Horaires retrouves pour une zone : ecrits par lots, une fois pour tout le
+   monde. set+merge sur un magasin existant = la regle « update », qui laisse
+   les horaires collaboratifs sur un magasin non certifie. Un lot refuse (un
+   seul magasin protege suffit) retombe magasin par magasin. */
+window.fbSaveHoursBatch = async function(paires) {
+  var ecrits = 0;
+  for (var i = 0; i < (paires || []).length; i += 100) {
+    var lot = paires.slice(i, i + 100);
+    try {
+      var b = writeBatch(db);
+      lot.forEach(function(p) { b.set(doc(db, "stores", String(p[0])), { hours: String(p[1]).slice(0, 255) }, { merge: true }); });
+      await b.commit();
+      ecrits += lot.length;
+    } catch (e) {
+      for (var j = 0; j < lot.length; j++) {
+        try { await setDoc(doc(db, "stores", String(lot[j][0])), { hours: String(lot[j][1]).slice(0, 255) }, { merge: true }); ecrits++; }
+        catch (e2) {}
+      }
+    }
+  }
+  return ecrits;
+};
 window.fbSaveStore = async function(id, data) {
   /* Si la sauvegarde deplace le magasin, le geohash doit suivre : un geohash
      perime rendrait la fiche introuvable dans sa nouvelle zone. */
@@ -6677,66 +7101,11 @@ window.fbRemplirEnseignesServeur = async function(sets) {
   var r = await call({ sets: sets });
   return r.data;
 };
-window.fbFillEnseignes = async function(sets) {
-  const counts = {};
-  const norm = s => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  let lastDoc = null, processed = 0;
-  while (true) {
-    let q1 = lastDoc
-      ? query(collection(db, "stores"), orderBy(documentId()), startAfter(lastDoc), limit(400))
-      : query(collection(db, "stores"), orderBy(documentId()), limit(400));
-    const snap = await getDocs(q1);
-    if (snap.empty) break;
-    let batch = writeBatch(db), n = 0;
-    for (const d of snap.docs) {
-      const b = norm((d.data().brand || "") + " " + (d.data().name || ""));
-      let ids = null, key = null;
-      if (b.includes("carrefour")) { ids = sets.carrefour; key = "Carrefour"; }
-      else if (b.includes("delhaize")) { ids = sets.delhaize; key = "Delhaize"; }
-      else if (b.includes("colruyt")) { ids = sets.colruyt; key = "Colruyt"; }
-      else if (b.includes("auchan")) { ids = sets.auchan; key = "Auchan"; }
-      else if (b.includes("leclerc")) { ids = sets.leclerc; key = "Leclerc"; }
-      else if (b.includes("intermarch")) { ids = sets.intermarche; key = "Intermarch\u00e9"; }
-      else if (b.includes("monoprix") || b.includes("monop")) { ids = sets.monoprix; key = "Monoprix"; }
-      else if (b.includes("super u") || b.includes("hyper u") || b.includes("u express")) { ids = sets.coursesu; key = "U"; }
-      else if (b.includes("cora") || b.includes("houra")) { ids = sets.cora; key = "Cora"; }
-      else if (b.includes("franprix")) { ids = sets.franprix; key = "Franprix"; }
-      else if (b.includes("albert heijn") || b.includes("ah ") || b === "ah") { ids = sets.albertheijn; key = "Albert Heijn"; }
-      else if (b.includes("okay")) { ids = sets.okay; key = "OKay"; }
-      else if (b.includes("jumbo")) { ids = sets.jumbo; key = "Jumbo"; }
-      if (!ids || !ids.length) continue;
-      var nums = ids.map(Number);
-      /* ══ UN CATALOGUE D'ENSEIGNE NE CONSTATE RIEN ═══════════════════════
-         Ce repli ecrivait AUSSI drinksVerified et une provenance inventee,
-         « missions 1-5 (07/2026) ». drinksVerified est lu par
-         storeVerifiedFor, donc par magasinConfirmePour : chaque magasin
-         touche recevait la pastille VERTE et la phrase « quelqu'un l'y a
-         vue », sur tous les magasins de treize enseignes, alors que personne
-         n'etait entre dans aucun. Et ce n'etait pas un bouton a part : le
-         repli part tout seul des que l'erreur du serveur CONTIENT le mot
-         « internal » — c'est-a-dire a la moindre panne, au moindre delai
-         depasse, au moindre demarrage a froid rate de la Cloud Function.
-         La fonction serveur (functions-a-deployer/remplir-enseignes.js) a
-         deja ete corrigee pour exactement ca, et son commentaire affirme que
-         « tous les chemins d'import cote app avaient deja ete corriges ».
-         Celui-ci ne l'etait pas : le commentaire se trompait.
-         Un catalogue d'enseigne dit ce qu'on trouve D'HABITUDE ; il ne
-         constate rien. Il entre donc dans drinks — la voie « possible » — et
-         nulle part ailleurs, exactement comme cote serveur. */
-      batch.update(d.ref, {
-        drinks: arrayUnion.apply(null, nums)
-      });
-      counts[key] = (counts[key] || 0) + 1;
-      if (++n >= 150) { await batch.commit(); batch = writeBatch(db); n = 0; }
-    }
-    if (n) await batch.commit();
-    lastDoc = snap.docs[snap.docs.length - 1];
-    processed += snap.size;
-    if (typeof window.onFillProgress === "function") { try { window.onFillProgress(processed); } catch (e) {} }
-    if (snap.size < 400) break;
-  }
-  return counts;
-};
+/* window.fbFillEnseignes (remplissage des enseignes DEPUIS LE TELEPHONE)
+   est retiree : son seul appelant passe desormais par la fonction serveur
+   remplirEnseignes, et la laisser exposee permettait a n'importe quel compte
+   de verser des centaines de boissons dans tous les magasins de treize
+   enseignes depuis la console. */
 /* Purge des enseignes JAMAIS verifiees (Lidl/Aldi/Match : pas de boutique en
    ligne, aucune source catalogue) : on retire toute boisson sans confirmation
    communautaire positive. Les confirmations > 0 sont conservees. */
@@ -18293,6 +18662,34 @@ function packDrinkIds(){
   return DRINKS.filter(function(d){return !d.imp&&PACK_BRANDS.indexOf(normTxt(d.brand))!==-1;})
     .map(function(d){return d.id;});
 }
+/* Le PACK grande surface sur toute une enseigne : action GLOBALE, lancee
+   depuis l'ecran Administration (plus depuis la fiche d'une boisson). */
+function adminAssignPack(){
+  if(!isAdmin)return;
+  var brands={};
+  (STORES||[]).forEach(function(s){if(s.brand)brands[s.brand]=(brands[s.brand]||0)+1;});
+  var names=Object.keys(brands).sort();
+  if(!names.length){toast("Aucune enseigne connue par ici");return;}
+  var listing=names.map(function(b,i){return (i+1)+". "+b;}).join("\n");
+  var pick=prompt("Pack grande surface \u2192 toute une enseigne.\n\n"+listing+"\n\nTape le NUM\u00C9RO de l'enseigne (v\u00E9rifie d'abord son site !) :");
+  if(pick===null)return;
+  var idx=parseInt(pick.trim(),10)-1;
+  if(isNaN(idx)||idx<0||idx>=names.length){toast("Num\u00E9ro invalide");playSound("err");return;}
+  var brand=names[idx];
+  var packIds=packDrinkIds();
+
+    if(!confirm("Assigner les "+packIds.length+" boissons du pack \u00E0 TOUS les magasins "+brand+" ?"))return;
+    toast("Pack "+brand+" en cours\u2026");
+    window.fbAssignPackToBrand(packIds,brand).then(function(total){
+      (STORES||[]).forEach(function(s){
+        if(s.brand===brand){s.drinks=s.drinks||[];packIds.forEach(function(id){if(s.drinks.indexOf(id)===-1)s.drinks.push(id);});}
+        if(window.fbTouchCache)window.fbTouchCache();
+      });
+      try{renderStoreList();}catch(e){}
+      playSound("win");
+      toast("\u2713 "+packIds.length+" boissons assign\u00E9es \u00E0 "+total+" magasins "+brand);
+    }).catch(function(e){playSound("err");toast("\u00C9chec ("+(e&&e.message||"erreur")+")");});
+}
 function adminAssignBrand(){
   if(!isAdmin||!curSel)return;
   var d=curSel;
@@ -18306,25 +18703,6 @@ function adminAssignBrand(){
   var idx=parseInt(pick.trim(),10)-1;
   if(isNaN(idx)||idx<0||idx>=names.length){toast("Num\u00E9ro invalide");playSound("err");return;}
   var brand=names[idx];
-  var packIds=packDrinkIds();
-  var mode=prompt("Assigner \u00E0 "+brand+" :\n\n1. Seulement \u00AB "+d.name+" \u00BB\n2. LE PACK v\u00E9rifi\u00E9 grande surface ("+packIds.length+" boissons : Coca, Fanta, Monster, Red Bull, Lipton, Mogu Mogu...)\n\nTape 1 ou 2 :");
-  if(mode===null)return;
-  mode=mode.trim();
-  if(mode==="2"){
-    if(!confirm("Assigner les "+packIds.length+" boissons du pack \u00E0 TOUS les magasins "+brand+" ?"))return;
-    toast("Pack "+brand+" en cours\u2026");
-    window.fbAssignPackToBrand(packIds,brand).then(function(total){
-      (STORES||[]).forEach(function(s){
-        if(s.brand===brand){s.drinks=s.drinks||[];packIds.forEach(function(id){if(s.drinks.indexOf(id)===-1)s.drinks.push(id);});}
-        if(window.fbTouchCache)window.fbTouchCache();
-      });
-      try{renderStoreList();}catch(e){}
-      playSound("win");
-      toast("\u2713 "+packIds.length+" boissons assign\u00E9es \u00E0 "+total+" magasins "+brand);
-    }).catch(function(e){playSound("err");toast("\u00C9chec ("+(e&&e.message||"erreur")+")");});
-    return;
-  }
-  if(mode!=="1"){toast("Tape 1 ou 2");playSound("err");return;}
   if(!confirm("Assigner \u00AB "+d.name+" \u00BB \u00E0 TOUS les magasins "+brand+" de la base ?"))return;
   toast("Assignation "+brand+" en cours\u2026");
   window.fbAssignDrinkToBrand(d.id,brand).then(function(total){
@@ -18364,54 +18742,6 @@ var M4_CATS={
 /* Fusion admin : la fiche OUVERTE (curSel) est le doublon a absorber. On cherche
    la fiche a GARDER, on ecrit oldId->newId dans meta/drinkMerges, et le remap
    s'applique partout (magasins, confirmations, catalogue) sans migration. */
-function adminBatchAssign(){
-  if(!isAdmin)return;
-  var q=prompt("Rayon par photos \u2014 tape le NOM du magasin :");
-  if(q===null||!q.trim())return;
-  var qn=normTxt(q.trim());
-  var hits=(STORES||[]).filter(function(s){return normTxt(s.name||"").indexOf(qn)!==-1;}).slice(0,6);
-  if(!hits.length){toast("Magasin introuvable (charge sa zone d'abord)");playSound("err");return;}
-  var target=hits[0];
-  if(hits.length>1){
-    var listing=hits.map(function(s,i){return (i+1)+". "+s.name;}).join("\n");
-    var p2=prompt("Quel magasin ? (1 \u00e0 "+hits.length+")\n\n"+listing);
-    if(p2===null)return;
-    var n=parseInt(String(p2).replace(/[^0-9]/g,""),10);
-    if(isNaN(n)||n<1||n>hits.length){toast("Num\u00e9ro invalide");playSound("err");return;}
-    target=hits[n-1];
-  }
-  var raw=prompt("Colle la liste d'ids (s\u00e9par\u00e9s par des virgules) :");
-  if(raw===null)return;
-  var ids=raw.split(/[\s,;]+/).map(Number).filter(function(x){return !isNaN(x)&&x>0;});
-  if(!ids.length){toast("Aucun id valide");playSound("err");return;}
-  /* Meme remarque qu'au-dessus : cette action pose aussi la pastille bleue.
-     Et ici le magasin a ete choisi par une recherche floue qui prend le
-     premier resultat sans rien demander quand il n'y en a qu'un — raison de
-     plus pour afficher son nom une derniere fois avant d'ecrire. */
-  actionSensible({
-    titre:"Marquer ce rayon comme vu sur place",
-    quoi:"Les "+ids.length+" boissons passent en rayon v\u00e9rifi\u00e9 (pins verts) chez "
-        +"\u00ab "+target.name+" \u00bb, ET ce magasin re\u00e7oit la PASTILLE BLEUE de "
-        +"certification \u2014 celle que les visiteurs croient, et qui donne acc\u00e8s au "
-        +"tableau de bord commer\u00e7ant. V\u00e9rifie bien que c'est le bon magasin.",
-    compte:ids.length, unite:"boisson", niveau:"destructif", mot:"VERIFIE", reversible:true
-  }).then(function(ok){ if(ok)_lancerAssignationSur(target,ids); });
-}
-function _lancerAssignationSur(target,ids){
-  toast("Assignation\u2026");
-  window.fbAssignListToStore(target.fbId||target.id,ids).then(function(n){
-    journaliserAction("Rayon verifie + certification",{etat:"terminee",compte:ids.length});
-    target.drinks=target.drinks||[];target.drinksVerified=target.drinksVerified||[];
-    ids.forEach(function(id){
-      if(target.drinks.indexOf(id)===-1)target.drinks.push(id);
-      if(target.drinksVerified.indexOf(id)===-1)target.drinksVerified.push(id);
-    });
-    if(window.fbTouchCache)window.fbTouchCache();
-    try{renderStoreList();}catch(e){}
-    playSound("win");
-    toast("\u2713 "+n+" boissons v\u00e9rifi\u00e9es chez "+sanitize(target.name));
-  }).catch(function(e){playSound("err");toast("\u00c9chec ("+(e&&e.message||"erreur")+")");});
-}
 function adminMergeDrink(){
   if(!isAdmin||!curSel)return;
   var old=curSel;
@@ -19029,25 +19359,20 @@ function adminFillEnseignes(){
       toast("\u2713 "+r.modifies+" magasins remplis ("+r.parcourus+" parcourus) \u2014 "+det);
     }).catch(function(e){
       var code=String((e&&(e.code||e.message))||e);
-      if(code.indexOf("not-found")!==-1||code.indexOf("internal")!==-1){
-        toast("Fonction serveur absente \u2014 parcours local\u2026 garde l'\u00e9cran allum\u00e9");
-        window.onFillProgress=function(p){toast("Remplissage\u2026 "+p+" magasins parcourus");};
-        window.fbFillEnseignes(sets).then(function(counts){
-          window.onFillProgress=null;
-          var msg=Object.keys(counts).map(function(k){return counts[k]+" "+k;}).join(", ");
-          playSound("win");toast("\u2713 Rempli : "+(msg||"aucun magasin trouv\u00e9"));
-        }).catch(function(e2){playSound("err");toast("\u00c9chec : "+((e2&&e2.message)||e2));});
-      } else { playSound("err"); toast("\u00c9chec : "+code); }
+      /* Plus de repli « parcours local » : il reecrivait toute la collection
+         depuis le telephone, sous l'identite du client — exactement le chemin
+         qu'un compte ordinaire pouvait emprunter depuis la console. La
+         fonction serveur verifie que l'appelant est admin ; si elle manque,
+         on le dit et on n'improvise rien. */
+      playSound("err");
+      toast(code.indexOf("not-found")!==-1
+        ?"Fonction serveur absente \u2014 relance le bouton \u00ab D\u00e9ployer le serveur \u00bb"
+        :"\u00c9chec : "+code);
     });
     return;
   }
-  window.onFillProgress=function(p){toast("Remplissage\u2026 "+p+" magasins parcourus");};
-  window.fbFillEnseignes(sets).then(function(counts){
-    window.onFillProgress=null;
-    var msg=Object.keys(counts).map(function(k){return counts[k]+" "+k;}).join(", ");
-    playSound("win");
-    toast("\u2713 Rempli : "+(msg||"aucun magasin trouv\u00E9"));
-  }).catch(function(e){playSound("err");toast("\u00C9chec ("+(e&&e.message||"erreur")+")");});
+  playSound("err");
+  toast("Fonction serveur indisponible \u2014 r\u00e9essaie dans un instant");
 }
 function openAdminSheet(){
   if(!isAdmin||!curSel)return;
@@ -19058,19 +19383,17 @@ function openAdminSheet(){
   wrap.id="admin-sheet";
   wrap.style.cssText="position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center";
   var canRemove=Number(d.id)>100000000000;
-  wrap.innerHTML='<div style="width:100%;max-width:480px;background:var(--bg2);border-radius:22px 22px 0 0;padding:16px 16px 26px">'+
+  /* max-height + defilement : a douze lignes, le panneau depassait l'ecran
+     d'un petit telephone et son haut devenait inatteignable. */
+  wrap.innerHTML='<div style="width:100%;max-width:480px;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg2);border-radius:22px 22px 0 0;padding:16px 16px calc(26px + env(safe-area-inset-bottom,0px))">'+
     '<div style="width:38px;height:4px;border-radius:2px;background:var(--border);margin:0 auto 12px"></div>'+
     '<div style="font-size:13px;font-weight:700;color:var(--s2);margin-bottom:10px;text-align:center">Admin \u00B7 '+sanitize(d.name)+'</div>'+
     '<div id="ash-photo" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Corriger la photo</div>'+
-    '<div id="ash-zone" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Importer magasins de la zone (monde entier)</div>'+
-    '<div id="ash-fill" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Remplissage enseignes (auto)</div>'+
-    '<div id="ash-clean" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Purger Lidl / Aldi / Match</div>'+
-    '<div id="ash-dedup" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Nettoyer doublons classement</div>'+
     '<div id="ash-rename" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Renommer / corriger le nom</div>'+
     '<div id="ash-merge" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Fusionner cette fiche avec\u2026</div>'+
-    '<div id="ash-batch" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Rayon par photos (lot \u2192 magasin)</div>'+
     '<div id="ash-brand" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">Assigner \u00E0 une enseigne</div>'+
     '<div id="ash-codes" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:var(--s1)">G\u00E9rer les codes-barres</div>'+
+    '<div id="ash-outils" role="button" tabindex="0" style="text-align:center;padding:10px;margin:2px 0 6px;font-size:12px;font-weight:700;color:var(--s2);cursor:pointer;text-decoration:underline">Actions sur toute la base : \u00e9cran Administration</div>'+
     (canRemove?'<div id="ash-remove" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;background:var(--bg3);cursor:pointer;margin-bottom:8px;font-size:14px;font-weight:600;color:#b91c1c">Retirer du catalogue</div>':'')+
     '<div id="ash-cancel" role="button" tabindex="0" style="text-align:center;padding:12px;font-size:13px;font-weight:700;color:var(--s3);cursor:pointer">Annuler</div></div>';
   document.body.appendChild(wrap);
@@ -19078,8 +19401,13 @@ function openAdminSheet(){
   wrap.onclick=function(e){if(e.target===wrap)close();};
   function bind(id,fn){var el=document.getElementById(id);if(!el)return;el.onclick=function(){close();fn();};el.onkeydown=function(ev){if(ev.key==="Enter"){close();fn();}};}
   bind("ash-photo",adminFixPhoto);
-  bind("ash-zone",function(){var sheet=document.getElementById("admin-sheet");if(sheet)sheet.remove();openOsmImport();});
-  bind("ash-fill",adminFillEnseignes);
+  /* LES ACTIONS GLOBALES ONT QUITTE LA FICHE (import de zone, remplissage
+     des enseignes, purge Lidl/Aldi/Match, doublons du classement, pack par
+     enseigne). Elles touchent TOUTE la base, sans rapport avec la boisson
+     ouverte, et un doigt qui glisse sur une fiche ne doit pas pouvoir les
+     lancer. Elles vivent dans l'ecran Administration (renderMaintenance).
+     « Rayon par photos » existe deja sur la fiche du magasin. */
+  bind("ash-outils",function(){try{showAdmin();}catch(e){}});
   /* Le bouton « Importer les horaires (OSM) » a ete RETIRE, pas desactive.
      Il promettait d'ecrire « sur tous les magasins qui n'en ont pas » alors
      que la fonction serveur ecrivait des que la valeur differait : un clic
@@ -19087,11 +19415,8 @@ function openAdminSheet(){
      Il ne servait a rien par ailleurs, parce que l'application lit deja le
      fichier d'horaires A L'AFFICHAGE (chargerHorairesOSM / horairesReels).
      Tout est raconte en tete de functions-a-deployer/importer-horaires.js. */
-  bind("ash-clean",adminCleanUnverified);
-  bind("ash-dedup",adminCleanDuplicateUsers);
   bind("ash-rename",adminRenameDrink);
   bind("ash-merge",adminMergeDrink);
-  bind("ash-batch",adminBatchAssign);
   bind("ash-brand",adminAssignBrand);
   bind("ash-codes",adminManageBarcodes);
   if(canRemove)bind("ash-remove",adminRemoveDrink);
@@ -19137,8 +19462,10 @@ function adminFixPhoto(){
     sauverImgCache();
     refreshDrinkVisual(d);
     renderTrends();
-    if(window.fbSaveDrinkImage)window.fbSaveDrinkImage(key,url);
-    playSound("win");toast("\u2713 Photo corrig\u00E9e et partag\u00E9e");
+    playSound("win");toast("\u2713 Photo corrig\u00E9e");
+    if(window.fbSaveDrinkImage)Promise.resolve(window.fbSaveDrinkImage(key,url)).then(function(ok){
+      if(ok===false)toast("Photo gard\u00e9e sur cet appareil \u2014 le partage a \u00e9chou\u00e9");
+    });
   }
   // URL d'image directe
   if(input.indexOf("https://images.openfoodfacts.org/")===0){applyUrl(input.split("?")[0]);return;}
@@ -20436,6 +20763,59 @@ function lancerChasse(d){
        dit d'abord ce qui est sur — l'alerte est posee sur CE telephone — puis la
        verite sur la chasse des qu'on la connait. */
     toast(trh("Alerte activ\u00e9e \u00b7 zone de {n} km",{n:(Number(window.magoHuntRadius)||10)}));
+    /* ══ LE JOURNAL AFFIRMAIT QUE LES GENS AVAIENT ETE PREVENUS ════════════
+       Les messages a l'ecran ont ete corriges juste au-dessus : ils attendent
+       la reponse du serveur et disent « La chasse n'est pas partie » quand elle
+       n'est pas partie. Mais pushActivity etait appele tout en bas de cette
+       fonction, HORS de la promesse et sans aucune condition, avec le corps
+       « On previent les gens autour de toi ». Hors ligne, l'ecran disait donc
+       la verite pendant deux secondes, et le journal gardait le mensonge — or
+       le toast disparait et la ligne du journal reste. C'est elle qu'on relit
+       le lendemain en ouvrant la cloche.
+       MESURE DU 29/11, par scenarios/interface-chasse-navigateur.mjs : quatre
+       controles rouges, dont « hors ligne, le journal ne pretend pas que les
+       gens ont ete prevenus ». Cet essai n'etait branche dans aucun workflow :
+       ces rouges existaient depuis son ecriture et personne ne les lisait.
+       On ecrit donc la ligne QUAND on sait, et on ecrit CE QU'ON sait. La cle
+       reste « hunt:<id> » : pushActivity remplace l'entree de meme cle, donc
+       une relance reussie efface d'elle-meme la ligne d'echec, sans rien
+       empiler. Les trois chemins sont couverts : reponse ok, reponse en echec,
+       promesse rejetee — et l'absence totale de fbJoinHunt, qui est l'etat
+       d'une app ouverte hors ligne, ou le module Firebase n'a pas demarre. */
+    var _journalChasse=function(partie,position){
+      /* ET LA PASTILLE QUI PULSE. « mago-live-dot » veut dire « en cours ».
+         Une chasse jamais partie la portait quand meme : la personne voyait sa
+         chasse courir alors que rien n'avait quitte le telephone. On marque
+         donc la veille, et renderMesChasses lit ce marqueur.
+         « undefined » vaut « partie », volontairement : les veilles deja
+         enregistrees sur les telephones n'ont pas ce champ, et il ne faut pas
+         repeindre en gris des chasses qui tournent vraiment. On ne descend le
+         marqueur que quand on APPREND l'echec. */
+      try{
+        var _wj=(drinkWatches||[]).find(function(x){return Number(x.id)===Number(d.id);});
+        if(_wj){ _wj.partie=!!partie; saveWatches(); }
+      }catch(e){}
+      try{ renderChasse(); }catch(e){}
+      if(partie){
+        pushActivity({
+          type:"hunt",
+          title:"Chasse lanc\u00e9e \u00b7 "+d.name,
+          body:position
+            ?"On pr\u00e9vient les gens autour de toi. Tu seras alert\u00e9 ici d\u00e8s qu'elle est rep\u00e9r\u00e9e en magasin pr\u00e8s de toi."
+            :"Ta position n'est pas encore connue : on pr\u00e9vient les gens d\u00e8s que le GPS r\u00e9pond. Tu seras alert\u00e9 ici.",
+          action:{kind:"drink",drinkId:d.id},
+          key:"hunt:"+d.id
+        });
+        return;
+      }
+      pushActivity({
+        type:"hunt",
+        title:"Chasse pas partie \u00b7 "+d.name,
+        body:"Personne n'a \u00e9t\u00e9 pr\u00e9venu : la demande n'est pas arriv\u00e9e. L'alerte reste pos\u00e9e sur ce t\u00e9l\u00e9phone. Relance la chasse quand tu auras du r\u00e9seau.",
+        action:{kind:"drink",drinkId:d.id},
+        key:"hunt:"+d.id
+      });
+    };
     if(window.fbJoinHunt){
       window.fbJoinHunt(d.id,d.name,d.emoji,userLat,userLng).then(function(r){
         if(!r||!r.ok){
@@ -20445,6 +20825,7 @@ function lancerChasse(d){
           try{playSound("err");}catch(e){}
           toast(tr("La chasse n'est pas partie \u2014 v\u00e9rifie ta connexion, puis relance-la"));
           window._chasseEchec={id:d.id,reason:(r&&r.reason)||"?",detail:(r&&r.detail)||"",at:Date.now()};
+          try{_journalChasse(false,false);}catch(eJ){}
           return;
         }
         window._chasseEchec=null;
@@ -20452,8 +20833,9 @@ function lancerChasse(d){
         toast(n>1?trh("Chasse lanc\u00e9e \u00b7 vous \u00eates {n} \u00e0 la chercher",{n:n})
                  :tr("Chasse lanc\u00e9e \u00b7 tu es le premier \u00e0 la chercher"));
         if(!r.position)toast(tr("Position pas encore connue \u2014 on pr\u00e9viendra les gens d\u00e8s que le GPS r\u00e9pond"));
+        try{_journalChasse(true,!!r.position);}catch(eJ){}
         try{renderChasse();}catch(e){}
-      }).catch(function(){});
+      }).catch(function(){ try{_journalChasse(false,false);}catch(eJ){} });
     }
     /* Le bouton flottant etait masque ? Lancer une chasse le reaffiche : c'est
        lui qui porte le compteur des chasses actives, le laisser cache rendrait
@@ -20464,13 +20846,25 @@ function lancerChasse(d){
        protection passe au badge de l'onglet Decouvrir, qui lui ne peut pas
        etre masque du tout : il n'y a plus rien a remettre. */
     try{ renderChasse(); }catch(e){}
-    pushActivity({
-      type:"hunt",
-      title:"Chasse lanc\u00e9e \u00b7 "+d.name,
-      body:"On pr\u00e9vient les gens autour de toi. Tu seras alert\u00e9 ici d\u00e8s qu'elle est rep\u00e9r\u00e9e en magasin pr\u00e8s de toi.",
-      action:{kind:"drink",drinkId:d.id},
-      key:"hunt:"+d.id
-    });
+    /* ══ PAS DE fbJoinHunt DU TOUT : L'ECRAN DOIT LE DIRE AUSSI ═══════════
+       Le module Firebase n'a pas demarre — c'est l'etat d'une app ouverte hors
+       ligne, le service worker sert la page mais les imports du CDN echouent.
+       Rien n'est parti, personne ne sera prevenu. Le seul message affiche
+       etait alors « Alerte activee · zone de 10 km », qui est vrai mais
+       incomplet : la personne repart en croyant que sa chasse court.
+       Sur ce chemin, la branche d'echec de la promesse n'existe pas, puisqu'il
+       n'y a pas de promesse. On dit donc ici les deux memes choses qu'elle :
+       le message a l'ecran, et la ligne du journal. La phrase est celle de la
+       branche d'echec, deja traduite, pour ne pas inventer un deuxieme mot
+       pour la meme situation.
+       L'alerte sur CE telephone reste posee, et c'est ce que dit le corps de
+       la ligne : rien n'est perdu, la chasse est juste a relancer. */
+    if(!window.fbJoinHunt){
+      try{playSound("err");}catch(e){}
+      toast(tr("La chasse n'est pas partie \u2014 v\u00e9rifie ta connexion, puis relance-la"));
+      window._chasseEchec={id:d.id,reason:"hors-ligne",detail:"le module Firebase n'a pas demarre",at:Date.now()};
+      try{_journalChasse(false,false);}catch(eJ){}
+    }
     if(window.fbEnablePush&&!window._pushToken){
       window.fbEnablePush(userLat,userLng).then(function(r){
         if(r&&r.ok)toast("Notifications activ\u00e9es \u2014 m\u00eame app ferm\u00e9e !");
@@ -21951,6 +22345,31 @@ function exploreClusterIcon(cluster){
   });
 }
 
+/* ── LA CARTE NE TOMBE PLUS EN « TAS DE PINS » ─────────────────────────────
+   Vu sur iPhone, Paris au zoom ville : 1200 pins individuels empiles. Cause
+   reproduite au banc : quand le greffon de regroupement ne se charge pas a
+   temps (6 s, reseau qui hoquette), la carte se construit avec une couche
+   SANS regroupement — et la gardait toute la session. Desormais, avant
+   chaque rendu : si le greffon est arrive depuis, on remplace la couche ;
+   sinon on retente son chargement (au plus une fois toutes les 20 s) ; et
+   en attendant, le rendu regroupe lui-meme par grille (voir exploreLoadStores). */
+function _assurerRegroupement(){
+  if(!exploreMap||!exploreLayer)return;
+  if(exploreLayer.getVisibleParent)return; // deja une couche regroupee
+  if(window.L&&L.markerClusterGroup&&window._creerCoucheExplore){
+    try{exploreMap.removeLayer(exploreLayer);}catch(e){}
+    exploreLayer=window._creerCoucheExplore();
+    exploreLayer.addTo(exploreMap);
+    return;
+  }
+  if(window._clusterState!=="loading"&&Date.now()-(window._clusterRetenteT||0)>20000){
+    window._clusterRetenteT=Date.now();
+    window._clusterState=null;
+    try{ensureCluster(function(){
+      if(window.L&&L.markerClusterGroup&&exploreMap){try{exploreLoadStores(true);}catch(e){}}
+    });}catch(e){}
+  }
+}
 /* Nouvel essai apres un echec : on repart de zero. */
 function retryLeaflet(){
   window._leafletState=null;
@@ -22694,10 +23113,34 @@ function openStoreDetail(storeId){
    Sans cette traduction, le gerant enregistrait un texte que l'app ne savait
    pas relire : la fiche affichait ses horaires, mais le filtre « Ouvert » les
    ignorait completement et le magasin restait invisible. */
+/* UNE CHAINE DEJA EN SYNTAXE OPENSTREETMAP NE SE RETRADUIT PAS.
+   La traduction ci-dessous passe tout en minuscules puis remet les jours en
+   forme ; or « tu », « we », « th » et « su » n'y sont pas (ce sont des mots
+   ordinaires dans d'autres langues), et elle change chaque virgule en « ; ».
+   Relire « Mo-Sa 08:00-21:00; Su 09:00-20:00 » rendait donc « su » muet
+   (le magasin « Ferme » tout le dimanche, comme un fait), et
+   « Mo-Fr 09:00-13:00,13:30-17:00 » creait une plage SANS jour, valable les
+   sept jours (« Ouvert » le dimanche a 15 h). Mesure sur le fichier belge :
+   20 048 horaires sur 40 696 lus autrement par ce detour. Ca touchait les
+   horaires importes d'OpenStreetMap, ceux que la carte va rechercher, et meme
+   ceux qu'un gerant avait saisis — puisqu'on les enregistre deja traduits.
+   Est en syntaxe OSM une chaine dont CHAQUE morceau (hors jours feries PH)
+   se lit tel quel. « Lun-Sam 8h-20h » ne se lit pas : traduite comme avant.
+   « Mo-Sa 9:00-18:00; So 10:00-12:00 » (un gerant germanophone) non plus,
+   a cause de « So » : traduite aussi, et « So » devient bien dimanche. */
+function _formeOSM(txt){
+  var x=String(txt||"").trim(); if(!x)return false;
+  if(/^24\s*\/\s*7$/.test(x))return true;
+  if(!/\d{1,2}:\d{2}/.test(x))return false;
+  var morceaux=_reparerSeparateur(x).split(";").map(function(m){return m.trim();})
+    .filter(function(m){return m&&!/^PH\b/i.test(m);});
+  return morceaux.length>0&&morceaux.every(function(m){return !!parseOSMHours(m);});
+}
 function normaliserHoraires(txt){
+  if(_formeOSM(txt))return _reparerSeparateur(String(txt).trim());
   var t=" "+String(txt||"").toLowerCase()
     .normalize("NFD").replace(/[\u0300-\u036f]/g,"")+" ";
-  if(/24\s*[\/h]\s*(24|7)|non.?stop/.test(t))return "24/7";
+  if(/24\s*[\/h]\s*(24|7)|24\s*h\s*\/\s*24|non.?stop/.test(t))return "24/7";
   /* Les jours dans les langues des gerants de Bruxelles — pas seulement en
      francais. Une epiciere qui ecrit « Pzt-Cmt 8-20 » ou « ma-za 8-20 » se
      faisait refuser ses horaires avec un modele... en francais. Les noms
@@ -22824,7 +23267,7 @@ function enrichStoreHours(s){
         });
         if(!hit&&els.length===1&&els[0].tags)hit=els[0].tags.opening_hours||null;
         if(!hit)return;
-        hit=String(hit).slice(0,120);
+        hit=String(hit).slice(0,255);
         s.hours=hit;
         if(window.fbSaveStore)window.fbSaveStore(sid,{hours:hit}).catch(function(){});
         try{if(window.fbTouchCache)window.fbTouchCache();}catch(e){}
@@ -25458,7 +25901,15 @@ function _stripAutoDrinks(s){
 }
 function sanitizeAutoStores(){try{(window.STORES||[]).forEach(_stripAutoDrinks);}catch(e){}}
 function autoImportZone(cLat,cLng){
-  if(_autoImportBusy||typeof cLat!=="number"||!cLat)return;
+  /* LE GARDE ETAIT COMPOSITE, ET SES DEUX MOITIES N'ONT PAS LE MEME SENS.
+     Une coordonnee invalide : il n'y a rien a dire, on sort en silence.
+     Une recherche deja en cours : il y a quelque chose a dire, et c'est
+     justement ce silence-la qui faisait mentir la banniere. */
+  if(typeof cLat!=="number"||!cLat)return;
+  if(_autoImportBusy){
+    window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
+    return;
+  }
   // Le suffixe de version force un nouvel import des zones déjà visitées quand on
   // élargit la liste des commerces (ex : ajout d'Action / bazars = variety_store).
   var cell="v2_"+Math.round(cLat*20)+"_"+Math.round(cLng*20);
@@ -25475,6 +25926,12 @@ function autoImportZone(cLat,cLng){
   try{echecs=JSON.parse(localStorage.getItem("magoAutoEchecs")||"{}");}catch(e){}
   if(echecs[cell]&&Date.now()-echecs[cell]<10*60000)return;
   _autoImportBusy=true;
+  /* ON LE DIT DES LE DEPART, PAS A L'ARRIVEE. La premiere ecriture de
+     _exploreDerniereRecherche se faisait dans le .then d'Overpass, dont le
+     delai va jusqu'a 40 s. Pendant tout ce temps l'objet restait null, et la
+     banniere affichait « Aucun magasin dans cette zone » — le message du cas
+     « on n'a rien cherche » — alors que la recherche tournait. */
+  window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
   var _marquerFaite=function(){
     zones[cell]=Date.now();
     try{localStorage.setItem("magoAutoZones",JSON.stringify(zones));}catch(e){}
@@ -27248,6 +27705,8 @@ function exploreApplyChips(list){
   if(c.open){
     var _tri=trierParOuverture(arr);
     window._exploreInconnus=_tri.inconnus.length;
+    // garde la liste : exploreLoadStores recompte sur le CADRE VISIBLE
+    window._exploreInconnusListe=_tri.inconnus;
     arr=_tri.ouverts;
     try{window._exploreHorsBoisson=trierParOuverture(window._exploreHorsBoisson).ouverts;}catch(eHB){}
   }
@@ -27724,7 +28183,10 @@ function openExploreMap(opts){
       exploreFond=fondMago();exploreFond.addTo(exploreMap);
       /* Regroupement si le greffon est la, sinon simple couche : la carte
          s'affiche dans les deux cas. */
-      exploreLayer=(window.L&&L.markerClusterGroup)
+      /* Fabrique de la couche : appelee a la construction, ET plus tard si
+         le greffon de regroupement arrive en retard (voir
+         _assurerRegroupement). */
+      window._creerCoucheExplore=function(){ return (window.L&&L.markerClusterGroup)
         ? L.markerClusterGroup({
             chunkedLoading:true,          // ajout par paquets : l'interface ne gele pas
             // Voir rayonRegroupement() : large de loin, etroit dans la rue.
@@ -27759,7 +28221,8 @@ function openExploreMap(opts){
             showCoverageOnHover:false,
             iconCreateFunction:exploreClusterIcon
           })
-        : L.layerGroup();
+        : L.layerGroup(); };
+      exploreLayer=window._creerCoucheExplore();
       exploreLayer.addTo(exploreMap);
       /* Si la carte bouge, le geste n'a plus de sens : la carte va se
          redessiner et detruire le marqueur sous le doigt. On referme avant. */
@@ -28253,11 +28716,17 @@ function armerMenuPin(mk,s){
     el.addEventListener("mousedown",function(e){demarrer(e,false);});
   });
 }
+function _exploreChargeEnVol(){
+  return !!window._exploreReseauEnVol&&Date.now()-(window._exploreReseauDepuis||0)<8000;
+}
 function exploreLoadStores(useCache){
   /* La reconstruction detruit les marqueurs. Si un menu est ouvert, le pin
      qu'il designe n'existera plus dans un instant : le laisser serait montrer
      un menu sans objet. */
-  try{ if(document.getElementById("pin-menu"))fermerMenuPin(); }catch(e){}
+  /* Si le menu est ferme ICI, au milieu du geste, la fin du geste (g.fin) ne
+     s'executera jamais : c'est elle qui remet _pinMenuVientDeSOuvrir a faux.
+     Le drapeau restait leve et le tap suivant sur un pin etait avale. */
+  try{ if(document.getElementById("pin-menu")){ var _enGeste=!!_geste; fermerMenuPin(); if(_enGeste)window._pinMenuVientDeSOuvrir=false; } }catch(e){}
   if(!exploreMap)return;
   var status=document.getElementById("explore-status");
   var b=exploreMap.getBounds();
@@ -28286,6 +28755,13 @@ function exploreLoadStores(useCache){
   /* Un panoramique en trois coups de pouce mettait trois requetes en vol, et
      les trois repeignaient la carte. Le motif du jeton existe deja pour les
      requetes Firestore (window._fbQuerySeq) : on l'applique au rendu. */
+  /* Un chargement reseau de CETTE question est en route : il peindra la
+     carte avec l'etat courant (filtres, horaires, regroupement). Repeindre
+     maintenant depuis le cache montrerait l'ANCIENNE zone decoupee au
+     nouveau cadre — « Aucun magasin » pendant une seconde ou deux.
+     Borne a 8 s : un chargement qui pend (reseau mort, aucune minuterie
+     dans la requete) ne doit pas figer la carte pour la session. */
+  if(useCache&&_exploreChargeEnVol()&&window._exploreQuestionEnVol===String((exploreFilter&&exploreFilter.drinkId)||""))return;
   var _seq = (window._exploreSeq = (window._exploreSeq || 0) + 1);
   // Memo de la vue peinte : le moveend s'en sert pour ignorer les
   // micro-deplacements (voir le garde dans l'ecouteur moveend/zoomend).
@@ -28299,7 +28775,18 @@ function exploreLoadStores(useCache){
   if(useCache&&exploreFilter&&window._exploreRawList&&window._exploreRawList.some(function(s){
     return s&&s._pins&&!(s._boissonSue&&s._boissonSue[Number(exploreFilter.drinkId)]);
   }))useCache=false;
-  if(useCache&&window._exploreRawList){q=Promise.resolve(window._exploreRawList);}
+  /* UN REPEINT EN CACHE NE JETTE PAS UN CHARGEMENT RESEAU EN VOL.
+     Repeindre depuis le cache (un filtre, des horaires arrives, le greffon de
+     regroupement) prenait un nouveau jeton : la reponse de la NOUVELLE zone,
+     encore en route, arrivait avec un jeton perime et partait a la poubelle,
+     avant meme d'etre gardee dans _exploreRawList. L'ecran gardait l'ancienne
+     zone decoupee au nouveau cadre — « Aucun magasin » au-dessus de 171.
+     Un chargement reseau ne cede donc plus qu'a un chargement reseau plus
+     recent, ou a un changement de la question posee (la boisson ciblee). */
+  var _reseau=!(useCache&&window._exploreRawList);
+  var _question=String((exploreFilter&&exploreFilter.drinkId)||"");
+  if(_reseau){window._exploreDernierReseau=_seq;window._exploreReseauEnVol=_seq;window._exploreQuestionEnVol=_question;window._exploreReseauDepuis=Date.now();}
+  if(!_reseau){q=Promise.resolve(window._exploreRawList);}
   else{
     if(status)status.innerHTML=ondeHTML(3)+'<span style="margin-left:8px">'+tr("Chargement\u2026")+'</span>';
     /* On ne demande JAMAIS les assortiments complets : 39 Mo sur Paris, contre
@@ -28310,7 +28797,11 @@ function exploreLoadStores(useCache){
     q=window.fbQueryZone?magoAttendre(window.fbQueryZone(cLat,cLng,Math.min(radiusKm,12),_boissonCiblee)):Promise.resolve(STORES||[]);
   }
   q.then(function(list){
-    if(_seq!==window._exploreSeq)return;      // un mouvement plus recent a pris la main
+    if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
+    if(_seq!==window._exploreSeq){
+      // un mouvement plus recent a pris la main — sauf un simple repeint en cache
+      if(!_reseau||window._exploreDernierReseau!==_seq||_question!==String((exploreFilter&&exploreFilter.drinkId)||""))return;
+    }
     list=list||[];
     list.forEach(_stripAutoDrinks);           // retire les inventaires inventés
     /* Distance recalculee depuis MA position pour chaque magasin. Sans ca,
@@ -28330,7 +28821,16 @@ function exploreLoadStores(useCache){
     // Zone du monde encore vierge (Dakar, Tokyo...) : au lieu d'afficher le
     // vide, on declenche la decouverte OpenStreetMap automatique — avant, ce
     // reflexe n'existait qu'a la position de l'utilisateur, pas en balade.
-    if(!useCache&&list.length<8&&radiusKm<=25&&typeof autoImportZone==="function"){
+    /* LE TROU ENTRE 25 ET 30 KM. Ce test disait radiusKm<=25, alors que la
+       vue trop large est refusee plus haut a radiusKm>30. Entre les deux, la
+       carte se dessinait SANS jamais lancer la decouverte : ni recherche, ni
+       message disant qu'il n'y en avait pas. Mesure : a Cancun (lat 21), sur
+       un ecran de 390x600 au zoom 11, la demi-diagonale calculee plus haut
+       vaut ~25,5 km — pile dans le trou. C'est pour ca que le Mexique disait
+       « a echoue » (recherche lancee) et Cancun « aucun magasin dans cette
+       zone » (jamais lancee) : deux villes, deux cadrages, deux cotes du trou.
+       Le seuil devient le complement exact de celui d'en haut. */
+    if(!useCache&&list.length<8&&radiusKm<=30&&typeof autoImportZone==="function"){
       try{autoImportZone(cLat,cLng);}catch(eAI){}
     }
     var hiddenClosed=0,withDrink=0;
@@ -28422,10 +28922,29 @@ function exploreLoadStores(useCache){
        glissement. */
     try{
       var _cadre=exploreMap.getBounds().pad(0.25);
-      list=list.filter(function(s){
-        return typeof s.lat==="number" && typeof s.lng==="number" && _cadre.contains([s.lat,s.lng]);
-      });
+      var _dansCadre=function(s){return typeof s.lat==="number" && typeof s.lng==="number" && _cadre.contains([s.lat,s.lng]);};
+      list=list.filter(_dansCadre);
+      /* Mode boisson : l'en-tete et le bandeau comptaient encore le cercle
+         charge (115) pendant que la feuille et la carte montraient le cadre
+         (99). Meme zone, deux chiffres. On recompte sur le cadre. */
+      if(exploreFilter){
+        withDrink=list.filter(function(s){
+          return _placable(s)&&(s._hasDrink||(s.drinks||[]).some(function(id){return Number(id)===Number(_did2);}));
+        }).length;
+        _sureCount=list.filter(function(s){
+          return _placable(s)&&(storeVerifiedFor(s,_did2)||((s.confirmations||{})[_did2]||0)>0);
+        }).length;
+      }
+      /* « N ouverts · M inconnus » : les ouverts etaient comptes sur l'ecran,
+         les inconnus sur tout le cercle charge (jusqu'a 12 km). Deux zones
+         pour une meme phrase. On recompte les inconnus sur le meme cadre. */
+      if(window._exploreChips&&window._exploreChips.open&&window._exploreInconnusListe)
+        window._exploreInconnus=window._exploreInconnusListe.filter(_dansCadre).length;
+      /* Les magasins de la zone affichee qui n'ont pas d'horaires : on va les
+         chercher (y compris ceux que la puce « Ouvert » vient d'ecarter). */
+      comblerHorairesBientot((window._exploreRawList||list).filter(_dansCadre));
     }catch(eB){}
+    _assurerRegroupement();
     exploreLayer.clearLayers();
     var shown=0;
     /* Le plafond de 400 etait un pansement : il evitait le blocage en JETANT
@@ -28474,6 +28993,33 @@ function exploreLoadStores(useCache){
        sont visuellement identiques (les bulles absorbent), et quand le
        plafond mord, le bandeau du bas le DIT au lieu de faire semblant
        (jamais de coupe silencieuse). */
+    /* Sans greffon (pas encore arrive, ou injoignable), on ne pose JAMAIS
+       des centaines de pins les uns sur les autres : on regroupe par grille
+       au meme rayon que le greffon (rayonRegroupement). Une case qui
+       contient plusieurs magasins devient une bulle avec le VRAI nombre ;
+       la toucher zoome dessus. Au zoom de detail, comme le greffon, on
+       montre chaque magasin. */
+    var _bullesGrille=[];
+    if(!exploreLayer.getVisibleParent){
+      try{
+        var _zg=exploreMap.getZoom();
+        if(_zg<ZOOM_DETAIL){
+          /* x1,5 : le greffon regroupe dans un RAYON autour d'un centre, une
+             case de grille de la meme taille serait deux fois plus dense. */
+          var _cellule=Math.round(1.5*(rayonRegroupement(_zg)||40)),_grille={},_ordreG=[];
+          _pourCarte.forEach(function(s){
+            if(typeof s.lat!=="number"||typeof s.lng!=="number")return;
+            var _p=exploreMap.project([s.lat,s.lng],_zg);
+            var _k=Math.floor(_p.x/_cellule)+":"+Math.floor(_p.y/_cellule);
+            if(!_grille[_k]){_grille[_k]=[];_ordreG.push(_k);}
+            _grille[_k].push(s);
+          });
+          var _seuls=[];
+          _ordreG.forEach(function(k){var g=_grille[k];if(g.length===1)_seuls.push(g[0]);else _bullesGrille.push(g);});
+          _pourCarte=_seuls;
+        }
+      }catch(eG){_bullesGrille=[];}
+    }
     var _tronque=_pourCarte.length>1200;
     _pourCarte.slice(0,1200).forEach(function(s){
       if(typeof s.lat!=="number"||typeof s.lng!=="number")return;
@@ -28559,13 +29105,24 @@ function exploreLoadStores(useCache){
     /* addLayers (au pluriel) : le greffon calcule les groupes UNE fois pour
        tout le lot. Ajouter les marqueurs un par un le forcerait a tout
        recalculer a chaque ajout — c'est le piege classique. */
+    _bullesGrille.forEach(function(g){
+      var la=0,ln=0;g.forEach(function(s){la+=s.lat;ln+=s.lng;});
+      var mkB=L.marker([la/g.length,ln/g.length],{icon:exploreClusterIcon({getChildCount:function(){return g.length;}}),zIndexOffset:700});
+      mkB.on("click",function(){
+        try{exploreMap.fitBounds(L.latLngBounds(g.map(function(s){return [s.lat,s.lng];})).pad(0.2),{maxZoom:ZOOM_DETAIL});}catch(eF){}
+      });
+      _lot.push(mkB);
+    });
     if(exploreLayer.addLayers)exploreLayer.addLayers(_lot);
     else _lot.forEach(function(m){exploreLayer.addLayer(m);});
     // Les marqueurs viennent de changer : on refait la rosace tout de suite,
     // sinon deux magasins superposes resteraient l'un sur l'autre jusqu'au
     // prochain geste de l'utilisateur.
     try{etalerMarqueurs(exploreMap,exploreLayer);}catch(eE){}
-    try{renderExploreChips();exploreSetHeader(exploreFilter?withDrink:shown,_sureCount);}catch(eHdr){}
+    /* L'en-tete annoncait le nombre DESSINE (« 1200 magasins dans cette
+       zone ») pendant que la feuille du bas comptait le vrai total (1760) :
+       deux chiffres pour la meme zone. On annonce le vrai total partout. */
+    try{renderExploreChips();exploreSetHeader(exploreFilter?withDrink:list.length,_sureCount);}catch(eHdr){}
     try{renderExploreSheet(exploreFilter?list.filter(function(s){return s._hasDrink;}):list);}catch(eSheet){console.warn("exploreSheet:",eSheet);}
     try{renderInStockArrows();}catch(eArr){}
     if(status){
@@ -28597,13 +29154,17 @@ function exploreLoadStores(useCache){
           status.textContent=trh("Personne ne vend {b} par ici",{b:exploreFilter.name})+" \u00B7 "+_suite;
         }
       }else{
-        status.textContent=shown
-          ?(_tronque?trh("Les {n} magasins les plus proches · zoome pour les autres",{n:shown})
-                    :(shown+" magasin"+(shown>1?"s":"")+" ici"))
+        /* Le vrai total de la zone, toujours (les bulles portent le reste).
+           Quand le plafond de dessin mord, on le dit sans changer le chiffre. */
+        var _nZone=list.length;
+        status.textContent=_nZone
+          ?(_tronque?trh("{n} magasins ici · zoome pour tous les voir",{n:_nZone})
+                    :(_nZone+" magasin"+(_nZone>1?"s":"")+" ici"))
           :exploreStatutHonnete(true);
       }
     }
   }).catch(function(e){
+    if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
     console.warn("explore:",e);
     if(status)status.textContent=tr("Chargement impossible, r\u00E9essaie");
   });
@@ -28856,7 +29417,22 @@ function exploreGoCity(auto){
       var deja={};_mags.forEach(function(x){deja[String(x.fbId||x.id)]=1;});
       var neufs=loin.filter(function(x){return !deja[String(x.fbId||x.id)];});
       if(!neufs.length)return;
-      _mags=_mags.concat(neufs).slice(0,8);
+      /* TRI PAR DISTANCE, et non par ordre alphabetique. Firestore rend ces
+         magasins avec orderBy("name") et rien ne les retriait : « Paris
+         Grocery », a 6 022 km, se glissait entre un magasin a 265 km et un
+         autre a 273 km. L'autre chemin de recherche du fichier trie bien par
+         distance ; les deux definitions avaient diverge. On ne peut pas trier
+         sur .dist — les resultats Firestore ne le portent pas — donc on
+         recalcule, exactement comme la ligne qui AFFICHE la distance. */
+      _mags=_mags.concat(neufs);
+      if(typeof userLat==="number"&&userLat){
+        _mags.sort(function(a,b){
+          var da=(typeof a.lat==="number")?haversine(userLat,userLng,a.lat,a.lng):9e9;
+          var dbb=(typeof b.lat==="number")?haversine(userLat,userLng,b.lat,b.lng):9e9;
+          return da-dbb;
+        });
+      }
+      _mags=_mags.slice(0,8);
       var h=document.getElementById("explore-city-mags");
       if(h){h.innerHTML=_htmlMags(_mags);return;}
       box.innerHTML='<div id="explore-city-mags" style="background:var(--app-bg);border:1.5px solid var(--border);border-radius:16px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);max-height:46vh;overflow-y:auto">'+
@@ -28927,7 +29503,13 @@ function exploreGoCity(auto){
       }).slice(0,6);
       var wrap=document.createElement("div");
       if(_mags.length){
-        var _tetePlaces='<div id="explore-city-mags" style="padding:0">'+_htmlMags(_mags)+'</div>'+
+        /* TROIS MAGASINS, PAS HUIT. Le panneau est plafonne a 46vh : huit
+           lignes de magasin le remplissaient entierement, et l'en-tete
+           « LIEUX » avec « Paris · France » tombait sous le pli. La ville
+           etait bien la, personne ne pouvait la voir. Les magasins restent
+           joignables : les trois plus proches d'abord, le reste par la
+           recherche magasins. */
+        var _tetePlaces='<div id="explore-city-mags" style="padding:0">'+_htmlMags(_mags.slice(0,3))+'</div>'+
           '<div style="padding:8px 10px 2px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--s3)">'+sanitize(tr("Lieux"))+'</div>';
         wrap.innerHTML=_tetePlaces;
       }
@@ -29460,12 +30042,24 @@ function togglePush(){
     // Extinction : on efface le jeton côté serveur, donc plus AUCUN envoi.
     // (La permission du téléphone, elle, ne se retire que dans ses réglages —
     //  mais sans jeton, le serveur n'a plus rien à qui parler.)
+    /* ON ATTEND LA CONFIRMATION DU SERVEUR AVANT DE L'ANNONCER.
+       Avant : l'appel n'etait pas attendu, son erreur etait avalee, et le
+       toast « Notifications desactivees » partait aussitot. Hors reseau,
+       l'ecran disait OFF et le serveur continuait d'envoyer — a vie, puisque
+       rien ne rejouait jamais l'ecriture. L'intention locale est posee tout de
+       suite (le dernier geste de la personne doit gagner), mais la phrase
+       affichee dit maintenant ce qui s'est reellement passe. */
     setPushWanted(false);
     window._pushToken=null;
-    if(window.fbDisablePush)window.fbDisablePush();
     refreshNotifState();
-    toast("Notifications désactivées");
     playSound("pop");
+    if(!window.fbDisablePush){toast("Notifications désactivées");return;}
+    Promise.resolve(window.fbDisablePush()).then(function(r){
+      if(r&&r.ok){toast("Notifications désactivées");}
+      else if(r&&r.reason==="refus"){toast("Coupées sur ce téléphone, mais le serveur a refusé de l'enregistrer. Des notifications peuvent encore arriver, et réessayer n'y changera rien : envoie-moi une capture de cet écran, c'est à moi de le réparer.");}
+      else{toast("Coupées sur ce téléphone, mais le serveur n'a pas pu être prévenu (réseau). Des notifications peuvent encore arriver ; on réessaiera au prochain démarrage.");}
+      refreshNotifState();
+    });
     return;
   }
   if(pushPerm()==="denied"){
@@ -29489,6 +30083,7 @@ function togglePush(){
       setPushWanted(false);
       if(r&&r.reason==="denied")toast("Permission refusée par le téléphone");
       else if(r&&r.reason==="unsupported")toast("Sur iPhone : ajoute d'abord l'app à l'écran d'accueil");
+      else if(r&&r.reason==="refus")toast("Le serveur a refusé d'enregistrer ce téléphone. La panne n'est pas sur ton téléphone, et réessayer n'y changera rien : envoie-moi une capture de cet écran.");
       else toast("Réessaie dans un instant");
       playSound("err");
     }
@@ -29531,13 +30126,100 @@ window.magoSessionLost = function(lastMail, provider){
   };
 };
 function settingsTestPush(){
-  if(!window._pushToken){toast("Active d'abord les notifications");playSound("err");return;}
+  /* ET CELLE-CI PART LA PREMIERE. Trouvee en comparant le fichier SERVI au
+     fichier du dépôt, pas en lisant le code : j'avais corrigé la branche qui
+     traite la réponse du serveur, et laissé ce retour anticipé, qui dit la même
+     chose en pire — puisqu'il ne consulte même pas le serveur. C'est pourtant
+     le cas le plus fréquent de la panne du 28 novembre : l'interrupteur est sur
+     ON, la permission accordée, et ce téléphone n'a pas de jeton en mémoire.
+     « Active d'abord les notifications » prescrit alors un geste déjà fait.
+     Et mon garde-fou ne pouvait pas le voir : il posait window._pushToken avant
+     d'appeler, donc il sautait précisément cette ligne. Il exerce maintenant
+     les deux chemins, avec et sans jeton. */
+  if(!window._pushToken){
+    toast("Ce téléphone n'a pas de jeton de notification en mémoire. "
+      +"Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
+    playSound("err");return;
+  }
   if(!window.fbTestPush){toast("Indisponible ici");playSound("err");return;}
   toast("Envoi du test…");
   window.fbTestPush().then(function(r){
-    if(r&&r.ok){playSound("win");toast("Test envoyé ! Ferme l'app : la notif doit arriver dans quelques secondes");}
-    else if(r&&r.reason==="no-token"){toast("Active d'abord les notifications");playSound("err");}
-    else if(r&&r.reason==="stale-token"){toast("Jeton expiré — réactive les notifications");playSound("err");}
+    /* ON DIT CE QUE LE SERVEUR SAIT, ET SUR COMBIEN D'APPAREILS.
+       « Test envoyé ! la notif doit arriver dans quelques secondes » promettait
+       une arrivee que personne ne peut constater, et taisait le nombre
+       d'appareils — alors que le probleme etait justement que la notification
+       partait vers un AUTRE appareil que celui qu'on tient en main. */
+    if(r&&r.ok){
+      playSound("win");
+      /* ON NE RENVOIE PLUS CHERCHER AILLEURS. La phrase d'avant disait :
+         « si rien n'arrive ici, c'est qu'un autre appareil l'a reçue ». Deux
+         affirmations fausses dans une ligne. D'abord, cet appareil-ci fait
+         PARTIE des acceptés : son silence ne s'explique donc pas par un
+         autre. Ensuite « l'a reçue » affirme une réception que le serveur ne
+         peut pas connaître — c'est exactement ce que le reste de cet écran
+         vient de cesser de prétendre. C'était la même erreur que « le blocage
+         est dans les réglages de l'appareil » : envoyer fouiller ailleurs sur
+         une déduction que rien ne soutient. */
+      /* L'ANCIENNE FONCTION SERVEUR NE REND PAS CES DEUX NOMBRES, et un
+         champ absent devenait 0 : l'écran annonçait « Google a accepté
+         l'envoi pour 0 de tes 0 appareil », avec le son de victoire. Une
+         acceptation pour zéro appareil n'existe pas, et « 0 appareil » est
+         exactement la phrase qui fait croire à quelqu'un que son téléphone
+         n'est pas inscrit. Le panneau d'à côté portait déjà ce garde-fou pour
+         la même génération de serveur ; il avait été posé sur un bouton et pas
+         sur l'autre. */
+      if(r.appareils===undefined||r.parties===undefined){
+        toast("Google a accepté l'envoi. La partie serveur qui compte tes appareils "
+          +"n'est pas encore déployée, donc ce test ne peut pas dire combien ont été "
+          +"servis. Ferme l'app et regarde.");
+        return;
+      }
+      var n=Number(r.parties)||0, m=Number(r.appareils)||0;
+      /* ET LE FRANÇAIS DU CAS LE PLUS COURANT. « pour 1 de tes 1 appareil » :
+         c'est la phrase que lit la grande majorité des comptes, qui n'ont
+         qu'un seul appareil. La version précédente avait une phrase dédiée
+         pour ce cas ; la fusion des branches l'avait perdue. */
+      if(m===0){
+        toast("Google a accepté l'envoi, mais le serveur ne voit AUCUN appareil sur ton "
+          +"compte. Éteins puis rallume les notifications dans Réglages, et refais ce test.");
+        return;
+      }
+      if(m===1){
+        toast("Google a accepté l'envoi vers ton seul appareil enregistré. "
+          +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir "
+          +"d'ici. Ferme l'app et regarde.");
+        return;
+      }
+      toast("Google a accepté l'envoi pour "+n+" de tes "+m+" appareils. "
+        +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir d'ici. "
+        +"Ferme l'app et regarde.");
+    }
+    /* LA BRANCHE QUI PART VRAIMENT, ET QUI DISAIT LA MEME CHOSE QUE LE
+       28 NOVEMBRE. « Active d'abord les notifications » — alors que
+       l'interrupteur est déjà sur ON, que la permission du téléphone est déjà
+       accordée, et que c'est précisément pour ça que la personne vient
+       d'appuyer sur « Tester la notification ». Le geste prescrit est celui
+       qu'elle a déjà fait, et il ne répare rien.
+       Et c'est LA branche atteignable : notifications-push.js, sendTestPush,
+       répond « no-token » dès que r.appareils vaut zéro. La branche « m===0 »
+       plus haut, elle, exige un « ok: true » avec zéro appareil, que le
+       serveur ne renvoie jamais — elle avait le bon texte et un garde-fou,
+       celle-ci avait le mauvais texte et aucun. Les deux sont maintenant
+       éprouvées par outils/essai-alerte-admin.mjs.
+       Le geste qui marche est le même qu'ailleurs dans l'app : ÉTEINDRE puis
+       RALLUMER, ce qui redemande un jeton et réécrit l'entrée de ce téléphone.
+       « réactive » avait le même défaut. */
+    else if(r&&r.reason==="no-token"){
+      toast("Le serveur ne voit aucun appareil enregistré pour ton compte. "
+        +"Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
+      playSound("err");
+    }
+    else if(r&&r.reason==="stale-token"){
+      toast("Le jeton de ce téléphone a expiré. Dans Réglages, éteins les notifications "
+        +"puis rallume-les sur ce téléphone, et refais ce test.");
+      playSound("err");
+    }
+    else if(r&&r.reason==="refuse"){toast("Google a refusé : "+String((r.echecs&&r.echecs.join(" / "))||"sans code"));playSound("err");}
     else if(r&&r.reason==="not-deployed"){toast("Fonction de test pas encore déployée côté serveur");playSound("err");}
     else{toast("Échec du test — réessaie");playSound("err");}
   });
@@ -29562,16 +30244,47 @@ async function runNotifDiagnostic(){
   try{if(window.fbGetMyPushDoc)pushDoc=await window.fbGetMyPushDoc();}catch(e){}
   try{if(window.fbGetMyHuntsInfo)hunts=await window.fbGetMyHuntsInfo();}catch(e){}
   var serverPos=!!(pushDoc&&pushDoc.exists&&pushDoc.lat!=null);
-  var tokenServer=!!(pushDoc&&pushDoc.exists&&pushDoc.hasToken);
+  /* LES APPAREILS, PAS UN OUI/NON. « serveur: oui » repondait oui alors que le
+     jeton enregistre etait celui d'un AUTRE appareil — le PC qu'on avait
+     ouvert la veille. C'est cette ligne-la qui a fait chercher la panne dans
+     les reglages iOS pendant des semaines. On liste maintenant les appareils
+     que le serveur connait, et on dit si CELUI-CI en fait partie. */
+  var apps=(pushDoc&&pushDoc.appareils)||[];
+  var tokenServer=apps.length>0||!!(pushDoc&&pushDoc.exists&&pushDoc.hasToken);
+  var ceTelInscrit=apps.some(function(a){return a.actuel;});
+  var nomsApps=apps.map(function(a){return a.nom+(a.actuel?" (celui-ci)":"");}).join(", ");
   var verdict,vcol;
   if(ios&&!installed){verdict="Installe d'abord l'app sur l'écran d'accueil (obligatoire sur iPhone), puis autorise les notifications.";vcol="#b45309";}
   else if(perm!=="granted"){verdict="Autorise les notifications : appuie sur « Notifications » juste au-dessus.";vcol="#b45309";}
   else if(!hasToken||!tokenServer){verdict="Jeton push manquant : rouvre l'app et réappuie sur « Notifications » pour le réactiver.";vcol="#b45309";}
+  /* LE CAS QU'AUCUN ECRAN NE SAVAIT NOMMER. Le serveur connait des appareils,
+     mais pas celui-ci : les notifications partent ailleurs, et ce téléphone
+     restera muet quoi qu'on change dans ses réglages. */
+  else if(apps.length&&!ceTelInscrit){verdict="C'EST ÇA LE BLOCAGE : le serveur connaît "+apps.length+" appareil(s) pour ton compte, mais PAS celui-ci. Les notifications partent ailleurs. Appuie sur « Notifications » juste au-dessus pour inscrire ce téléphone.";vcol="#b45309";}
   else if(!serverPos){verdict="C'EST ÇA LE BLOCAGE : ta position n'est pas enregistrée côté serveur, donc il ne peut pas te notifier par zone. Appuie sur « Enregistrer ma position » ci-dessous, laisse l'app ouverte 5 s, puis relance ce diagnostic.";vcol="#b45309";}
-  else{verdict="Tout est bon côté téléphone. Si une notif de chasse n'arrive toujours pas, c'est la fonction serveur (notifyHuntNearby) — envoie-moi cette capture.";vcol="#15803d";}
+  /* LE VERDICT VERT NOMMAIT UN COUPABLE QUE CET ECRAN N'A JAMAIS LU.
+     Il disait « Tout est bon côté téléphone. […] c'est la fonction serveur
+     (notifyHuntNearby) ». Deux affirmations hors de portée. Aucune ligne de ce
+     diagnostic ne lit l'état de notifyHuntNearby : il ne lit que
+     pushTokens/{uid} et les chasses. Et « tout est bon côté téléphone » est un
+     certificat d'innocence du téléphone — l'image inversée de celui que ce
+     correctif vient de retirer : Notification.permission vaut « granted », ce
+     qui ne dit rien du mode Concentration, de l'autorisation par type de
+     notification, ni de l'économiseur de batterie. On ne désigne donc plus de
+     coupable : on dit ce qui a été vérifié, et ce qui ne l'est pas. */
+  /* LE JOURNAL DES ALERTES N'EXISTE QUE POUR L'ADMINISTRATEUR, et cette
+     feuille-ci est ouverte à tout le monde (aucun garde isAdmin sur le
+     diagnostic). Le verdict renvoyait donc n'importe qui vers un écran qu'il
+     n'a pas : renderAlertes commence par « if(!isAdmin)return; », les mots
+     « Journal des alertes » n'apparaissent nulle part dans sa page, et la
+     règle Firestore refuse la lecture de alertesAdmin. Demander la capture
+     d'un écran inexistant au moment précis où la personne est bloquée, c'est
+     lui faire croire qu'elle s'y prend mal. */
+  else{verdict="Tout ce que cet écran peut vérifier est en place : permission accordée, ce téléphone inscrit côté serveur, position enregistrée. Ce qu'il ne peut PAS vérifier : si ton téléphone affichera la notification (mode Concentration, autorisations par type, économiseur de batterie) ni si la fonction serveur s'est bien déclenchée. Si rien n'arrive, envoie-moi cette capture."+(isAdmin?" Le journal des alertes dit ce que le serveur a fait — joins aussi sa capture.":"");vcol="#15803d";}
   var rows=_diagRow(!ios||installed,"App sur l'écran d'accueil",installed?"Oui":(ios?"NON — indispensable sur iPhone":"Non applicable (Android/PC)"))+
     _diagRow(perm==="granted","Notifications autorisées","État : "+perm)+
-    _diagRow(hasToken&&tokenServer,"Jeton push actif",(hasToken?"local: oui":"local: non")+" · "+(tokenServer?"serveur: oui":"serveur: non")+(pushDoc&&pushDoc.error?(" · err: "+pushDoc.error):""))+
+    _diagRow(hasToken&&tokenServer&&(ceTelInscrit||!apps.length),"Jeton push actif",(hasToken?"local: oui":"local: non")+" · "+(tokenServer?"serveur: oui":"serveur: non")+(pushDoc&&pushDoc.error?(" · err: "+pushDoc.error):""))+
+    _diagRow(ceTelInscrit||!apps.length,"Appareils connus du serveur",apps.length?sanitize(nomsApps):"aucun — ce téléphone n'est inscrit nulle part")+
     _diagRow(serverPos,"Position enregistrée (serveur)",serverPos?("oui — "+Number(pushDoc.lat).toFixed(3)+", "+Number(pushDoc.lng).toFixed(3)):"NON — le serveur ne sait pas où tu es")+
     _diagRow(!!gps,"GPS actuel dans l'app",gps||"non détecté (active ta position)")+
     _diagRow((hunts&&hunts.mineTotal)?hunts.mineWithPos>0:true,"Tes chasses géolocalisées",(hunts&&hunts.mineTotal!=null)?(hunts.mineWithPos+"/"+hunts.mineTotal+" avec position · "+(hunts.totalHunts||0)+" chasses au total"):(hunts&&hunts.error?("err: "+hunts.error):"—"));
@@ -29586,7 +30299,15 @@ async function runNotifDiagnostic(){
     '<div style="margin-top:14px;padding:12px 14px;border-radius:14px;background:'+(vcol==="#15803d"?"rgba(21,128,61,.10)":"rgba(180,83,9,.10)")+';border:1px solid '+(vcol==="#15803d"?"rgba(21,128,61,.3)":"rgba(180,83,9,.3)")+';font-size:12.5px;font-weight:700;line-height:1.5;color:'+vcol+'">'+verdict+'</div>'+
     '<div onclick="diagFixPosition()" role="button" tabindex="0" style="margin-top:12px;text-align:center;padding:13px;border-radius:14px;background:var(--s1);color:var(--app-bg);font-size:14px;font-weight:800;cursor:pointer">Enregistrer ma position</div>'+
 
-    '<div style="margin-top:6px;font-size:10.5px;color:var(--s3);text-align:center;line-height:1.4">Simule quelqu\'un qui lance une chasse près de toi. Ferme l\'app après : tu dois recevoir la notif. Test seul, sans 2e téléphone.</div>'+
+    /* CETTE LEGENDE DECRIVAIT UN BOUTON QUI N'EXISTE PLUS. Elle legendait
+       « simuler une chasse voisine », retiré avec fbSimulateHunt ; elle est
+       restée, et se lisait comme la description de « Enregistrer ma position »
+       — qui ne simule aucune chasse. Deux mensonges dans une phrase : le
+       bouton ne fait pas ça, et « tu dois recevoir la notif » promet une
+       réception que personne ne peut constater. C'était la dernière ligne lue
+       par celui qui venait de recevoir le verdict « C'EST ÇA LE BLOCAGE ».
+       Elle dit maintenant ce que le bouton fait vraiment. */
+    '<div style="margin-top:6px;font-size:10.5px;color:var(--s3);text-align:center;line-height:1.4">Écrit ta position côté serveur, pour qu\'il sache qui prévenir près de toi. N\'envoie aucune notification.</div>'+
     (isAdmin?'<div onclick="wipeTestHunts()" role="button" tabindex="0" style="margin-top:12px;text-align:center;padding:12px;border-radius:14px;background:transparent;border:1.5px solid #dc2626;color:#dc2626;font-size:13px;font-weight:800;cursor:pointer">'+icoTrash(15)+' Effacer toutes les chasses de test (repartir propre)</div>':'')+
     '<div onclick="var p=document.getElementById(\'notif-diag\');if(p)p.remove();" role="button" tabindex="0" style="margin-top:10px;text-align:center;padding:11px;font-size:13px;font-weight:700;color:var(--s2);cursor:pointer">Fermer</div>'+
   '</div>';
@@ -30050,8 +30771,38 @@ function renderMesChasses(){
   if(!ws.length){host.innerHTML="";return;}
   var parts=ws.slice(0,4).map(function(w){
     var found=!!w.triggered;
-    return '<span role="button" tabindex="0" onclick="chasseOuvrir('+nbSur(w.id)+')" onkeydown="if(event.key===\'Enter\')this.click()" style="display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border-radius:999px;background:var(--bg2);border:1px solid var(--border);font-size:11.5px;font-weight:700;color:var(--s1);cursor:pointer;max-width:100%">'+
-      (found?'<span style="width:6px;height:6px;border-radius:50%;background:#16a34a;flex-shrink:0"></span>':'<span class="mago-live-dot" style="width:6px;height:6px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>')+
+    /* TROIS ETATS, PAS DEUX. Avant : trouvee (point vert fixe) ou tout le
+       reste (point orange qui pulse, « en cours »). Une chasse qui n'est
+       jamais partie — hors ligne, ou demande refusee — tombait donc dans
+       « en cours » et s'affichait comme vivante. Troisieme etat : point gris
+       fixe, sans la classe mago-live-dot. Meme puce, meme taille, meme
+       place : seules la couleur et l'animation changent, et le nom accessible
+       dit pourquoi. La place manque dans cet ecran, donc on n'ajoute aucun
+       texte visible. */
+    var partie=(w.partie!==false);
+    var _etiq=desechapper(w.name)+(found?" \u2014 trouv\u00e9e":(partie?" \u2014 recherche en cours":" \u2014 pas partie, a relancer"));
+    /* ══ « TROUVEE » NE DOIT PAS TENIR QU'A UNE COULEUR ════════════════════
+       Les trois etats se distinguaient par la seule teinte de la pastille :
+       vert, orange, gris. Quelqu'un qui ne distingue pas le vert de l'orange —
+       ou qui regarde l'ecran en plein soleil — lit exactement la meme puce.
+       Mesure du 29/11 : « trouvee / en cours se lit, et pas seulement se voit
+       en couleur » etait rouge, et pour une bonne raison. L'essai compare le
+       texte VISIBLE des deux etats : une chasse trouvee SANS nom de magasin
+       rendait la meme chaine qu'une chasse en cours.
+       On remplace donc le point vert par un ✓, qui dit la meme chose par la
+       FORME. Cout en place : environ cinq pixels de large sur une puce dont le
+       nom se tronque deja — la place manque dans cet ecran, c'est pourquoi on
+       n'ajoute pas un mot. aria-hidden parce que l'etiquette de la puce dit
+       deja « trouvee » : sans cela un lecteur d'ecran annoncerait la marque en
+       plus du mot. innerText le contient quand meme, donc l'information est
+       bien lisible a l'oeil. */
+    var _pastille=found
+      ?'<span aria-hidden="true" style="font-size:11px;line-height:1;font-weight:800;color:#16a34a;flex-shrink:0">\u2713</span>'
+      :(partie
+        ?'<span class="mago-live-dot" style="width:6px;height:6px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>'
+        :'<span style="width:6px;height:6px;border-radius:50%;background:var(--txt2);flex-shrink:0"></span>');
+    return '<span role="button" tabindex="0" aria-label="'+attr(_etiq)+'" title="'+attr(_etiq)+'" onclick="chasseOuvrir('+nbSur(w.id)+')" onkeydown="if(event.key===\'Enter\')this.click()" style="display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border-radius:999px;background:var(--bg2);border:1px solid var(--border);font-size:11.5px;font-weight:700;color:var(--s1);cursor:pointer;max-width:100%">'+
+      _pastille+
       '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(desechapper(w.name))+(found&&w.storeName?' · '+sanitize(desechapper(w.storeName)):'')+'</span></span>';
   }).join("");
   host.innerHTML='<div style="font-size:11.5px;font-weight:700;color:var(--txt2);margin:0 0 6px">'+_tr("youHunt")+(ws.length>4?' ('+ws.length+')':'')+'</div>'+
@@ -30583,6 +31334,22 @@ function showRouteToStore(lat,lng,store,sansCompter){
      de 50 km, on ouvre la FICHE du magasin : tout se passe dans l'app. */
   var _dKm=(function(){var a=(userLat-lat)*111,b=(userLng-lng)*111*Math.cos(lat*Math.PI/180);return Math.sqrt(a*a+b*b);})();
   if(_dKm>50){
+    /* ══ « CARTE » N'EST PAS « ITINERAIRE » ══════════════════════════
+       sansCompter=true veut dire : appele par montrerMagasinSurCarte, donc par
+       le bouton « Carte » d'une fiche. La personne demande OU EST ce magasin.
+       Refermer la carte et rouvrir la fiche repond a une autre question que la
+       sienne — et comme elle vient de la fiche, elle a l'impression que le
+       bouton ne fait rien : « quand j'appuie sur carte [...] ca me remet
+       directement dans detail ».
+       C'est le defaut le plus visible a l'etranger : tout magasin vu depuis
+       chez soi est a plus de 50 km, donc cette branche tombe a chaque fois.
+       L'auteur avait vu le motif pour le cas « sans GPS » (le garde de
+       montrerMagasinSurCarte) et avait oublie ces deux sorties-ci. */
+    if(sansCompter){
+      try{if(window.exploreMap)exploreMap.setView([lat,lng],17);}catch(eV){}
+      window._vueAvantItineraire=null;
+      return;
+    }
     playSound("pop");
     var _sidLoin=(window._navDest&&(window._navDest.id||window._navDest.fbId));
     if(_sidLoin!=null){
@@ -30699,6 +31466,15 @@ function showRouteToStore(lat,lng,store,sansCompter){
     /* Le calcul a echoue (service ferme, zone non couverte) : on reste DANS
        l'app et on ouvre la fiche — jamais d'ejection vers Google Maps sans
        que la personne l'ait demande. */
+    /* Meme raison que la sortie des 50 km : si on nous a demande la carte, un
+       trace impossible ne transforme pas la demande en « ouvre la fiche ». On
+       reste sur la carte, centre sur le magasin, et on le dit. */
+    if(sansCompter){
+      try{if(window.exploreMap)exploreMap.setView([lat,lng],17);}catch(eV2){}
+      window._vueAvantItineraire=null;
+      toast(tr("Trac\u00e9 indisponible \u2014 le magasin est sur la carte"));
+      return;
+    }
     toast("Trac\u00e9 indisponible \u2014 voici la fiche du magasin");
     var _sidKo=(window._navDest&&(window._navDest.id||window._navDest.fbId));
     if(_sidKo!=null){
@@ -31985,10 +32761,208 @@ function _reparerSeparateur(t){
 }
 function horairesReels(s){
   if(_horairesEtat===0)chargerHorairesOSM();
-  if(!HORAIRES_OSM)return null;
   var k=osmIdDe(s);
-  return k?(_reparerSeparateur(HORAIRES_OSM[k])||null):null;
+  if(HORAIRES_OSM&&k&&HORAIRES_OSM[k])return _reparerSeparateur(HORAIRES_OSM[k])||null;
+  var z=_hzTrouve(s);
+  return z?(_reparerSeparateur(z)||null):null;
 }
+/* ══ LES HORAIRES QUE L'IMPORT AVAIT PERDUS ════════════════════════════════
+   Mesure sur la production, Paris : 18 % des magasins avaient des horaires.
+   Pourtant 976 des magasins parisiens SANS horaires en ont dans
+   OpenStreetMap, sous leur propre identifiant : l'import de juillet 2026 les
+   a perdus en route, et le fichier d'horaires embarque s'arrete a la
+   frontiere belge. Le filtre « Ouvert » ecartait donc l'immense majorite de
+   Paris comme « horaire inconnu ».
+   Ici, quand une zone s'affiche, on demande a OpenStreetMap les horaires des
+   magasins qui n'en ont pas — PAR IDENTIFIANT EXACT, une seule requete pour
+   toute la zone. Correspondance stricte : meme identifiant ET a moins de
+   250 m (un numero de noeud et un numero de chemin peuvent coincider) ;
+   aucune devinette. Ce qui est trouve est garde sur l'appareil, et reecrit
+   sur la fiche du magasin dans la base : le premier qui regarde une zone la
+   repare pour tout le monde.
+   Le serveur Overpass principal sature parfois (« at capacity ») : on
+   essaie ses miroirs dans l'ordre, chacun avec son delai. */
+var _HZ_MIROIRS=["https://overpass-api.de/api/interpreter",
+                 "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+                 "https://overpass.kumi.systems/api/interpreter"];
+var _hzEnCours=false,_hzRepos=0,_hzT=null,_HZ=null;
+function _hzCharger(){
+  if(_HZ)return _HZ;
+  _HZ={trouves:{},essayes:{}};
+  try{var o=JSON.parse(localStorage.getItem("magoHorairesZone")||"null");if(o&&o.trouves)_HZ=o;}catch(e){}
+  if(!_HZ.essayes)_HZ.essayes={};
+  return _HZ;
+}
+function _hzSauver(){
+  var h=_hzCharger(),now=Date.now(),MOIS=30*864e5;
+  /* Bornes : les essais de plus d'un mois tombent, et le cache ne garde que
+     les 6000 horaires les plus recents (le reste est dans la base). */
+  Object.keys(h.essayes).forEach(function(k){if(now-h.essayes[k]>MOIS)delete h.essayes[k];});
+  var cles=Object.keys(h.trouves);
+  if(cles.length>6000){cles.sort(function(a,b){return (h.trouves[a].t||0)-(h.trouves[b].t||0);});cles.slice(0,cles.length-6000).forEach(function(k){delete h.trouves[k];});}
+  try{localStorage.setItem("magoHorairesZone",JSON.stringify(h));}catch(e){}
+}
+function _hzTrouve(s){
+  if(!s)return null;
+  var e=_hzCharger().trouves[String(s.fbId||s.id||"")];
+  return e?e.h:null;
+}
+function _hzMetre(la1,lo1,la2,lo2){
+  var dLa=(la1-la2)*111320,dLo=(lo1-lo2)*111320*Math.cos(la1*Math.PI/180);
+  return Math.sqrt(dLa*dLa+dLo*dLo);
+}
+function _hzLireCSV(txt){
+  var idx={};
+  String(txt||"").split(/\r?\n/).forEach(function(l){
+    var c=l.split("\t"); if(c.length<5)return;
+    var tp=c[0],id=c[1],la=parseFloat(c[2]),lo=parseFloat(c[3]),oh=c.slice(4).join("\t").trim();
+    if(!/^(node|way)$/.test(tp)||!/^\d+$/.test(id)||!oh||isNaN(la)||isNaN(lo))return;
+    // une valeur contenant une virgule arrive entre guillemets CSV
+    if(oh.charAt(0)==='"'&&oh.charAt(oh.length-1)==='"')oh=oh.slice(1,-1).replace(/""/g,'"');
+    (idx[id]=idx[id]||[]).push({la:la,lo:lo,oh:oh});
+  });
+  return idx;
+}
+function _hzPoster(url,corps,ms){
+  return new Promise(function(ok,ko){
+    var ctrl=("AbortController" in window)?new AbortController():null,fini=false;
+    var t=setTimeout(function(){if(fini)return;fini=true;try{ctrl&&ctrl.abort();}catch(e){}ko(new Error("delai"));},ms);
+    fetch(url,{method:"POST",body:"data="+encodeURIComponent(corps),
+      headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){return r.text().then(function(t2){return {ok:r.ok,t:t2};});})
+      .then(function(r){if(fini)return;fini=true;clearTimeout(t);
+        /* Un serveur sature repond 200 avec un texte d'erreur : on exige des
+           lignes au bon format, sinon c'est un echec et on passe au miroir. */
+        if(!r.ok||/^\s*(#|<)/.test(r.t))ko(new Error("refus"));else ok(r.t);})
+      .catch(function(e){if(fini)return;fini=true;clearTimeout(t);ko(e);});
+  });
+}
+/* Le fichier belge couvre cette boite (outils/recolter-horaires.mjs). Tant
+   qu'il n'est pas arrive, un magasin qui s'y trouve n'est PAS candidat :
+   sinon on allait chercher sur le reseau, et on ecrivait dans la base, un
+   horaire que l'app avait deja dans sa poche. */
+function _hzDansBoiteBE(s){ return s.lat>=49.49&&s.lat<=51.51&&s.lng>=2.54&&s.lng<=6.41; }
+var _hzEnAttente=null;
+/* Repeindre APRES une trouvaille, sans abimer ce que l'utilisateur fait :
+   - un chargement de zone est en vol : il peindra lui-meme des donnees
+     fraiches (et les horaires trouves s'y lisent via _hzTrouve) ;
+   - un doigt est pose sur un pin ou son menu est ouvert : on attend qu'il
+     le relache plutot que de lui arracher le menu sous le doigt. */
+var _hzRepeintT=null;
+function _hzRepeindre(n){
+  try{clearTimeout(_hzRepeintT);}catch(e){}
+  _hzRepeintT=setTimeout(function(){
+    try{
+      var hh=document.getElementById("explore-map-host");
+      if(window.exploreMap&&hh&&hh.style.display!=="none"&&!_exploreChargeEnVol()){
+        if(_geste||document.getElementById("pin-menu")){ if((n||0)<20)return _hzRepeindre((n||0)+1); }
+        else exploreLoadStores(true);
+      }
+    }catch(e){}
+    try{if(curSel)renderStoreList();}catch(e){}
+    try{renderNearby();}catch(e){}
+  },n?700:250);
+}
+function comblerHorairesZone(liste){
+  if(!liste||!liste.length)return;
+  /* Une requete est deja en vol : on garde la demande, elle repartira a la
+     fin au lieu d'etre perdue. */
+  if(_hzEnCours){_hzEnAttente=liste;return;}
+  try{
+    if(Date.now()<_hzRepos)return;
+    var h=_hzCharger(),now=Date.now(),MOIS=30*864e5,beAttendu=(_horairesEtat===0||_horairesEtat===1);
+    var cand=[];
+    for(var i=0;i<liste.length&&cand.length<1200;i++){
+      var s=liste[i]; if(!s||typeof s.lat!=="number")continue;
+      if(s.hours&&String(s.hours).trim())continue;
+      var k=osmIdDe(s); if(!k)continue;
+      if(horairesReels(s))continue;
+      if(beAttendu&&_hzDansBoiteBE(s))continue;
+      var sid=String(s.fbId||s.id||""); if(!sid)continue;
+      if(h.essayes[sid]&&now-h.essayes[sid]<MOIS)continue;
+      try{ if(storeCertifie(s))continue; }catch(e){}
+      cand.push(s);
+    }
+    /* Deux ou trois magasins : la fiche s'en charge a l'ouverture
+       (enrichStoreHours). La requete de zone vaut pour un lot. */
+    if(cand.length<5)return;
+    /* Par lots de 300, l'un APRES l'autre (les serveurs Overpass limitent
+       les requetes simultanees), et UN seul repeint par trouvaille, differe.
+       Avant, chaque lot repeignait toute la carte puis relancait le suivant
+       par ce repeint : jusqu'a treize reconstructions d'affilee sur Paris. */
+    var lots=[];
+    for(var j=0;j<cand.length;j+=300)lots.push(cand.slice(j,j+300));
+    _hzEnCours=true;
+    var unLot=function(lot){
+      var ids=lot.map(function(s){return osmIdDe(s);}).filter(function(v,j2,a2){return a2.indexOf(v)===j2;}).join(",");
+      var q='[out:csv(::type,::id,::lat,::lon,opening_hours;false;"\t")][timeout:40];'+
+            '(node(id:'+ids+')["opening_hours"];way(id:'+ids+')["opening_hours"];);out center;';
+      var essai=function(n){
+        if(n>=_HZ_MIROIRS.length)return Promise.reject(new Error("aucun miroir"));
+        return _hzPoster(_HZ_MIROIRS[n],q,25000).catch(function(){return essai(n+1);});
+      };
+      return essai(0).then(function(txt){
+        var idx=_hzLireCSV(txt),ecrire=[],t=Date.now();
+        lot.forEach(function(s){
+          var sid=String(s.fbId||s.id||"");
+          h.essayes[sid]=t;
+          /* Revérifie a l'arrivee : le fichier belge a pu arriver, ou
+             quelqu'un a pu saisir l'horaire, pendant la requete. */
+          if(s.hours&&String(s.hours).trim())return;
+          if(horairesReels(s))return;
+          var meilleurs=(idx[osmIdDe(s)]||[]).filter(function(e){return _hzMetre(s.lat,s.lng,e.la,e.lo)<=250;});
+          if(!meilleurs.length)return;
+          meilleurs.sort(function(a2,b2){return _hzMetre(s.lat,s.lng,a2.la,a2.lo)-_hzMetre(s.lat,s.lng,b2.la,b2.lo);});
+          /* 255 et non 120 : couper « …; Sa 09:00-16:00 » en « …; Sa 09 »
+             effacait le samedi — un « Ferme » ecrit pour tout le monde. */
+          var oh=meilleurs[0].oh.slice(0,255);
+          h.trouves[sid]={h:oh,t:t};
+          s.hours=oh;
+          try{(window.STORES||[]).forEach(function(x){if(String(x.fbId||x.id)===sid&&!x.hours)x.hours=oh;});}catch(e){}
+          ecrire.push([sid,oh]);
+        });
+        _hzSauver();
+        if(ecrire.length){
+          if(window.fbSaveHoursBatch)window.fbSaveHoursBatch(ecrire).then(function(){try{if(window.fbTouchCache)window.fbTouchCache();}catch(e){}}).catch(function(){});
+          _hzRepeindre(0);
+        }
+      });
+    };
+    var chaine=Promise.resolve();
+    lots.forEach(function(lot){ chaine=chaine.then(function(){return unLot(lot);}); });
+    chaine.catch(function(){
+      /* Tous les serveurs refusent : on ne marque RIEN comme essaye (ce n'est
+         pas un « pas d'horaire »), et on se tait dix minutes. Les lots
+         suivants ne partent pas. */
+      _hzRepos=Date.now()+10*60*1000;
+    }).then(function(){
+      _hzEnCours=false;
+      var suite=_hzEnAttente; _hzEnAttente=null;
+      if(suite)comblerHorairesBientot(suite);
+    });
+  }catch(e){_hzEnCours=false;}
+}
+/* Appel differe : la carte se redessine a chaque deplacement, la requete ne
+   part qu'une fois la vue posee. Deux demandeurs partagent la minuterie (la
+   carte, et l'arrivee des magasins autour de soi) : on FUSIONNE leurs listes
+   au lieu que la derniere efface l'autre. La plus recente passe devant. */
+var _hzListeAttente=null;
+function comblerHorairesBientot(liste){
+  try{clearTimeout(_hzT);}catch(e){}
+  if(!liste||!liste.length)return;
+  if(_hzListeAttente&&_hzListeAttente!==liste){
+    var vu={},fus=[];
+    liste.concat(_hzListeAttente).forEach(function(s){
+      var k=s&&String(s.fbId||s.id||""); if(!k||vu[k])return; vu[k]=1; fus.push(s);
+    });
+    _hzListeAttente=fus;
+  } else _hzListeAttente=liste;
+  _hzT=setTimeout(function(){var l=_hzListeAttente;_hzListeAttente=null;comblerHorairesZone(l);},1200);
+}
+/* Les magasins autour de soi (accueil, fiches boisson) : meme comblement,
+   des que la zone est chargee. STORES est trie par distance : les 300
+   premiers sans horaires sont les plus proches. */
+window.addEventListener("fbStoresLoaded",function(){ try{comblerHorairesBientot(window.STORES||[]);}catch(e){} });
 /* On ne renvoie plus seulement OUVERT ou FERME : on renvoie aussi D'OU on le
    tient. Trois sources, et elles ne se valent pas du tout.
 
@@ -32007,10 +32981,21 @@ function horairesReels(s){
    plus quinze remplacements. Les chaines distinctes se comptent par
    centaines, les magasins par milliers. */
 var _NORM_SAISI={};
+/* A la RELECTURE, on va plus loin : toute saisie humaine passe par
+   normaliserHoraires AVANT d'etre enregistree (fiche, gerant), donc une
+   chaine stockee qui commence par un jour OSM (Mo..Su, PH, ou un mois) est de la syntaxe
+   OSM — importee d'OpenStreetMap, retrouvee par la carte, ou deja traduite.
+   Si elle se lit telle quelle, on la lit telle quelle, meme quand un morceau
+   echappe a la lecture (« Feb-Jul: Sa 09:00-14:00 », « 2026 Dec 25 off ») :
+   la retraduire abimait le reste. C'est exactement la lecture du fichier
+   d'horaires embarque pour la meme chaine. */
 function _horaireSaisi(s){
   var h=(s&&s.hours)?String(s.hours):"";
   if(!h)return "";
-  if(_NORM_SAISI[h]===undefined)_NORM_SAISI[h]=normaliserHoraires(h);
+  if(_NORM_SAISI[h]===undefined){
+    var brut=/^\s*(Mo|Tu|We|Th|Fr|Sa|Su|PH|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.test(h)?_reparerSeparateur(h.trim()):"";
+    _NORM_SAISI[h]=(brut&&parseOSMHours(brut))?brut:normaliserHoraires(h);
+  }
   return _NORM_SAISI[h];
 }
 window._horaireSaisi=_horaireSaisi;
@@ -33264,7 +34249,39 @@ function renderDernieresErreurs(){
       :"Indisponible pour le moment.")+'</div>');
   });
 }
+/* ── ACTIONS GLOBALES ──────────────────────────────────────────────────────
+   Elles vivaient dans la feuille « Admin » de CHAQUE fiche boisson, a un
+   doigt d'une correction de photo : importer une zone, remplir les
+   enseignes, purger Lidl/Aldi/Match, nettoyer le classement, poser le pack
+   sur une enseigne. Aucune ne concerne la boisson ouverte. Elles sont
+   regroupees ici, repliees par defaut, chacune avec ses confirmations. */
+function renderMaintenance(){
+  var el=document.getElementById("admin-maintenance");if(!el)return;
+  if(!isAdmin){el.innerHTML="";return;}
+  var lignes=[
+    ["adm-zone","Importer les magasins d'une zone (OSM)","ajoute, ne d\u00e9truit rien"],
+    ["adm-fill","Remplissage des enseignes (auto)","ajoute le rayon probable sur toutes les enseignes"],
+    ["adm-pack","Pack grande surface \u2192 une enseigne","ajoute les "+packDrinkIds().length+" boissons des "+PACK_BRANDS.length+" marques du pack \u00e0 tous ses magasins"],
+    ["adm-clean","Purger Lidl / Aldi / Match","IRR\u00c9VERSIBLE \u2014 retire les boissons non confirm\u00e9es"],
+    ["adm-dedup","Nettoyer les doublons du classement","IRR\u00c9VERSIBLE \u2014 supprime des comptes vides"]
+  ];
+  el.innerHTML='<details style="background:var(--bg2);border:1.5px solid var(--border);border-radius:16px;padding:12px 14px">'+
+    '<summary style="cursor:pointer;font-size:14px;font-weight:800;color:var(--s1)">Actions sur toute la base</summary>'+
+    '<div style="font-size:12px;color:var(--s2);margin:8px 0 10px;line-height:1.45">Elles touchent tous les magasins ou tous les comptes, pas une fiche. Chacune demande confirmation.</div>'+
+    lignes.map(function(l){
+      return '<div id="'+l[0]+'" role="button" tabindex="0" style="padding:11px 12px;border-radius:12px;background:var(--bg3);margin-bottom:7px;cursor:pointer">'+
+        '<div style="font-size:13.5px;font-weight:700;color:'+(/IRR/.test(l[2])?'#b91c1c':'var(--s1)')+'">'+l[1]+'</div>'+
+        '<div style="font-size:11.5px;color:var(--s2);margin-top:2px">'+l[2]+'</div></div>';
+    }).join("")+'</details>';
+  var lier=function(id,fn){var b=document.getElementById(id);if(!b)return;b.onclick=fn;b.onkeydown=function(ev){if(ev.key==="Enter")fn();};};
+  lier("adm-zone",function(){try{openOsmImport();}catch(e){}});
+  lier("adm-fill",adminFillEnseignes);
+  lier("adm-pack",adminAssignPack);
+  lier("adm-clean",adminCleanUnverified);
+  lier("adm-dedup",adminCleanDuplicateUsers);
+}
 function renderAdmin(){
+  try{ renderMaintenance(); }catch(e){ console.warn("maintenance:",e); }
   try{ renderDeclarationsMarque(); }catch(e){ console.warn("declarations marque:",e); }
   try{ renderDernieresErreurs(); }catch(e){ console.warn("dernieres erreurs:",e); }
   try{ renderOffrirPoints(); }catch(e){}
@@ -34234,14 +35251,38 @@ function _dateCourte(v){
     return new Date(ms).toLocaleString("fr-BE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
   }catch(e){ return null; }
 }
-/* CE QUE MONTRE CE PANNEAU, ET POURQUOI. Trois chiffres par alerte, parce que
-   trois pannes differentes donnent le meme silence cote telephone :
-     jetons 0    aucun appareil enregistre — le canal est mort, il faut le
-                 reactiver dans Reglages puis « Verifier mes notifications »
-     jetons > 0, poussees 0   l'appareil existe mais Google a refuse l'envoi
-     poussees > 0             l'envoi est parti : le probleme est cote telephone
-   Sans ces chiffres, on ne pouvait que deviner, et le doute portait sur toute
-   la chaine a la fois. */
+/* CE QUE MONTRE CE PANNEAU, ET CE QU'IL N'A PAS LE DROIT DE DIRE.
+     Le serveur ecrit un champ « envoi » qui dit LEQUEL des cas s'est produit :
+     rien-tente     la fonction est allee au bout et n'a volontairement rien envoye
+     accepte        Google a accepte au moins un appareil. RIEN DE PLUS.
+     refuse         Google a ete appele et a tout refuse (le code est affiche)
+     illisible      le serveur n'a meme pas pu lire la liste des destinataires
+     appareils-illisibles  la liste a ete lue, les appareils non : on ne conclut rien
+     sans-appareil  aucun administrateur n'a d'appareil enregistre — LA panne du 28/11
+     sans-admin     aucun compte n'est enregistre comme administrateur
+     en-cours       la trace est nee et n'a pas ete mise a jour. Au-dela de dix
+                    minutes : fonction tuee. En dessous : envoi probablement en cours
+     champ absent   ligne ecrite avant le 28/11 : on ne conclut rien
+
+   CE PANNEAU DEVINAIT, ET IL S'EST TROMPE DEUX FOIS. La regle ecrite ici
+   disait « jetons > 0, poussees 0 : l'appareil existe mais Google a refuse ».
+   Or l'appel passait le nombre de comptes de TOUTE la base en « jetons » (169
+   en production). Donc le cas le plus frequent d'une chasse — personne dans sa
+   zone, personne au second tour, aucun appel a Google — sortait avec 169 et 0,
+   et s'affichait « envoi refuse par Google ». C'est l'erreur du 28 novembre a
+   l'envers : au lieu d'accuser le telephone, on accusait Google, sans
+   davantage de preuve. Un ecran n'a pas le droit de deduire une cause de deux
+   compteurs ; c'est a celui qui sait de la dire.
+
+   LA LIGNE QUI A COUTE DES SEMAINES. Le dernier cas disait : « l'envoi est
+   parti : le probleme est cote telephone ». C'etait faux, et c'etait la cause
+   du temps perdu. « Google a accepte » ne dit ni que l'appareil l'a recu, ni
+   que le systeme l'a affiche, ni meme a QUEL appareil le jeton appartenait —
+   et c'etait justement la : un seul jeton par compte, vole par le dernier
+   appareil ouvert. L'app affirmait l'innocence de l'app au moment precis ou
+   l'app etait coupable, et envoyait fouiller des reglages iOS deja corrects.
+   Aucun ecran de Magofeed n'a le droit de conclure « le probleme est chez toi »
+   a partir d'une information qui ne le contient pas. */
 /* LES SOUTIENS, EN HAUT DE L'ADMINISTRATION. Un don est la seule chose qui
    arrive de l'exterieur sans qu'on la provoque : elle merite d'etre visible
    sans aller la chercher. Et un tableau vide est une reponse, pas un manque —
@@ -34335,7 +35376,11 @@ function renderAlertes(){
       '<div style="font-size:13px;font-weight:700;color:var(--s1)">Tester la chaine d\'alerte</div>'+
       '<div style="font-size:11.5px;color:var(--s2);margin:2px 0 10px;line-height:1.5">'+
         'Envoie une vraie alerte par le meme chemin que « Nouvel utilisateur », et affiche '+
-        'les chiffres bruts du serveur.<br><br>'+
+        'les chiffres bruts du serveur, en nommant tes appareils.<br><br>'+
+        '<b>Un appareil, un jeton.</b> Avant, le dernier appareil ouvert prenait la place des '+
+        'autres : ouvrir l\'app sur l\'ordinateur suffisait a faire taire le telephone, et rien '+
+        'ne le disait nulle part. Chaque appareil a desormais son entree, le serveur envoie a '+
+        'tous, et le test te dit lesquels sont enregistres.<br><br>'+
         '<b>A savoir avant de douter de l\'app :</b> ouvrir Magofeed toi-meme sur ton PC ne peut '+
         'PAS declencher l\'alerte « nouvel utilisateur ». Elle ne part qu\'a la creation d\'un '+
         'profil, et une session deja connectee n\'en cree aucun. Pour un vrai test d\'arrivee, '+
@@ -34352,31 +35397,58 @@ function renderAlertes(){
     bt.disabled=true; bt.textContent="Envoi en cours\u2026";
     window.fbTesterAlerteAdmin().then(function(r){
       bt.disabled=false; bt.textContent="Envoyer une alerte de test";
-      /* LES CINQ CAUSES, DANS L'ORDRE, ET UNE SEULE AFFICHEE : celle qui bloque.
-         Chacune demande une reparation differente — ne pas les distinguer, c'est
-         ce qui faisait tourner en rond. */
+      /* CHAQUE CAUSE DEMANDE UNE REPARATION DIFFERENTE, ET L'ECRAN NE DOIT
+         AFFIRMER QUE CE QU'IL SAIT.
+         Ce que le serveur sait : Google a accepte le message, pour tel nombre
+         d'appareils, et lesquels sont les miens. Ce qu'il NE SAIT PAS, et ne
+         saura jamais : si le telephone l'a recu, et si le systeme l'a affiche.
+         La version precedente concluait « le blocage est dans les reglages de
+         l'appareil, pas dans l'app » — une affirmation que ces chiffres ne
+         contiennent pas, et qui etait fausse le jour ou elle s'est affichee. */
       var bon=false, txt;
-      if(!r.admins){
-        txt="Ton compte n\'est pas dans la liste des administrateurs cote serveur. Aucune alerte ne peut partir, pour personne.";
-      }else if(r.poussees>0){
+      if(r.mesPoussees===undefined){
+        /* L'ANCIENNE FONCTION REPOND ENCORE. Elle ne distingue pas mes
+           appareils de ceux des autres : plutot que d'interpreter ses chiffres
+           comme s'ils parlaient de moi, on dit ce qui manque. */
+        txt="La partie serveur n\'est pas encore deployee : cette reponse vient de l\'ancienne fonction, "+
+            "qui ne sait pas distinguer tes appareils de ceux des autres administrateurs. "+
+            "Lance la commande de deploiement (functions-a-deployer/README.md), puis reviens ici. "+
+            "Chiffres bruts de l\'ancienne version : "+(r.admins||0)+" administrateur(s), "+
+            (r.jetons||0)+" jeton(s), "+(r.poussees||0)+" envoi(s) accepte(s) par Google.";
+      }else if(r.lectureAdmins===false){
+        txt="Je n\'ai pas pu LIRE la liste des administrateurs cote serveur. Ce n\'est pas une reponse sur ton compte : "+
+            "tu es bien administrateur, sinon cette fonction aurait refuse de repondre. C\'est la lecture de la collection qui a echoue. "+
+            "Reessaie ; si ca persiste, envoie-moi cette capture.";
+      }else if(r.mesPoussees>0){
         bon=true;
-        txt="La poussee est partie ("+r.poussees+"). Ton telephone doit sonner dans quelques secondes. "+
-            "Si rien n\'arrive, le blocage est dans les reglages de notification de l\'appareil, pas dans l\'app. "+
-            "L\'e-mail de secours ne part pas dans ce cas : on ne sonne jamais deux fois.";
-      }else if(!r.jetons){
-        txt="Aucun appareil enregistre ("+r.admins+" administrateur"+(r.admins>1?"s":"")+", 0 jeton). "+
-            "Va dans Reglages puis « Notifications » et autorise-les. Sur iPhone, l\'app doit d\'abord etre sur l\'ecran d\'accueil.";
+        txt="Google a accepte l\'envoi pour "+r.mesPoussees+" de tes "+r.mesJetons+" appareil(s) enregistre(s)"+
+            ((r.mesAppareils&&r.mesAppareils.length)?" : "+r.mesAppareils.join(", "):"")+". "+
+            "CE N\'EST PAS UNE PREUVE QUE TON TELEPHONE L\'A AFFICHEE — le serveur ne peut pas le savoir, et aucun ecran ne te dira le contraire. "+
+            "Si rien n\'arrive sur l\'appareil que tu tiens en main, regarde d\'abord s\'il figure dans cette liste : "+
+            "un appareil absent de la liste ne recoit rien, quoi que disent les chiffres.";
+      }else if(!r.mesJetons){
+        txt="Aucun appareil enregistre pour TON compte"+
+            (r.jetons?(" ("+r.jetons+" appareil(s) enregistre(s) par d\'autres administrateurs)"):"")+". "+
+            "Va dans Reglages puis « Notifications » et autorise-les SUR CET APPAREIL-CI. "+
+            "Sur iPhone, l\'app doit d\'abord etre sur l\'ecran d\'accueil.";
       }else if(r.echecs&&r.echecs.length){
-        txt="Google a refuse l\'envoi. Code exact : "+r.echecs.join(" / ")+". "+
-            "« registration-token-not-registered » = jeton mort, reactive les notifications. Tout autre code = reglage a corriger dans la console Firebase.";
+        txt="Tes "+r.mesJetons+" appareil(s) sont enregistres, mais Google a refuse l\'envoi. Code exact : "+r.echecs.join(" / ")+". "+
+            "« registration-token-not-registered » = jeton mort, reactive les notifications sur l\'appareil concerne. "+
+            "Tout autre code = reglage a corriger dans la console Firebase.";
       }else{
-        txt="Jeton trouve mais aucune poussee partie, et aucun code d\'erreur rendu. Envoie-moi cette capture.";
+        txt="Appareil trouve mais aucun envoi accepte, et aucun code d\'erreur rendu. Envoie-moi cette capture.";
       }
-      if(r.courriel){
-        txt+=" E-mail de secours envoye"+(r.adresseSecours?(" a "+r.adresseSecours):"")+" : regarde aussi les indesirables.";
-      }else if(!r.poussees&&!r.adresseSecours){
+      if(r.monCourriel){
+        txt+=" E-mail de secours envoye a TON adresse"+(r.adresseSecours?(" ("+r.adresseSecours+")"):"")+" : regarde aussi les indesirables.";
+      }else if(r.courriels>0){
+        /* ON NE DIT PLUS « envoye a ton adresse » QUAND IL EST PARTI AILLEURS.
+           Le secours s'arretait au premier administrateur servi, et l'ecran
+           annoncait quand meme l'adresse de celui qui cliquait : il fouillait
+           ses indesirables pour un message qui n'y etait pas. */
+        txt+=" Un e-mail de secours est parti, mais a un AUTRE administrateur, pas a toi.";
+      }else if(!r.mesPoussees&&!r.adresseSecours){
         txt+=" Aucun secours possible : ton compte administrateur n\'a pas d\'adresse e-mail dans Firebase Auth.";
-      }else if(!r.poussees){
+      }else if(!r.mesPoussees){
         txt+=" Le secours par e-mail n\'est pas parti non plus : cle Brevo absente ou refusee.";
       }
       if(out){
@@ -34433,10 +35505,63 @@ window._rafraichirListeAlertes=function(){
     var t='<div style="background:var(--bg2);border:1.5px solid var(--border);border-radius:16px;overflow:hidden">';
     rows.forEach(function(a,i){
       var etat,coul;
-      if(a.poussees>0){ etat="notification envoy\u00E9e"; coul="var(--s2)"; }
-      else if(a.jetons>0){ etat="envoi refus\u00E9 par Google"; coul="#b45309"; }
-      else { etat="aucun appareil enregistr\u00E9"; coul="#b42318"; }
+      /* « NOTIFICATION ENVOYEE » PROMETTAIT UN OBJET AFFICHE SUR UN ECRAN.
+         Le serveur ne sait qu'une chose : Google a accepte le message. Le
+         journal disait « notification envoyee » pour les deux arrivants du
+         28 novembre a 07h24, et rien n'est jamais apparu. */
+      /* L'ETAT VIENT DU SERVEUR, ON NE LE DEVINE PLUS. Les quatre branches
+         d'avant lisaient deux compteurs et en tiraient une cause. Elles se
+         trompaient sur la sortie la plus frequente d'une chasse : « personne
+         dans sa zone » sortait avec jetons=169 et poussees=0, donc « envoi
+         refuse par Google » — alors que Google n'avait jamais ete appele.
+         « ou envoi interrompu avant la fin » s'affichait de meme sur chaque
+         trace de chasse, parce que seul sendToAdmins posait « fini ».
+         Les branches du bas restent pour les lignes ECRITES AVANT ce
+         correctif, qui n'ont pas le champ : elles sont nommees comme telles
+         plutot que de servir a conclure. */
+      /* TROIS ETATS DE PLUS, ET CHACUN DIT QUOI FAIRE.
+         « rien-tente » recouvrait deux pannes incomparables et renvoyait a « la
+         ligne au-dessus » — qui est le CORPS de l'alerte, et ne contient aucune
+         raison. C'est pourtant la panne meme du 28 novembre : aucun
+         administrateur n'a d'appareil enregistre. Le serveur nomme maintenant
+         ce cas « sans-appareil » (ou « sans-admin » quand la collection est
+         vide), et « en-cours » quand la trace vient de naitre : une fonction
+         tuee en cours de route s'affichait « trace ecrite par une version du
+         serveur anterieure au 28/11 », ce qui etait faux de bout en bout et
+         faisait classer la ligne sans suite. */
+      if(a.envoi==="accepte"){ etat="envoi accept\u00E9 par Google ("+a.poussees+" appareil(s))"; coul="var(--s2)"; }
+      else if(a.envoi==="refuse"){ etat="Google a refus\u00E9 tous les envois"; coul="#b45309"; }
+      /* TROIS CORRECTIONS DE TEXTE, MESUREES LE 29/11.
+         1. « rallume tes notifications » ne repare rien : l'interrupteur est
+            deja sur ON dans ce cas-la — c'est le serveur qui n'a pas trouve
+            d'appareil. Le geste qui marche est d'eteindre PUIS de rallumer,
+            ce qui redemande un jeton et reecrit l'entree de cet appareil.
+         2. « la collection admins est vide » nomme une collection Firestore a
+            quelqu'un qui n'ecrit pas de code, et ne dit rien a faire.
+         3. « en-cours » concluait qu'une fonction etait morte sans jamais
+            regarder l'age de la ligne : une alerte qui part a l'instant
+            s'affichait donc comme une panne. On ne le dit qu'au-dela de dix
+            minutes — plus que le delai maximum d'une fonction. Un age
+            NEGATIF (horloge du telephone en avance sur le serveur) compte
+            comme « pas frais » : sinon on troquerait un faux rouge contre un
+            faux vert. */
+      else if(a.envoi==="sans-appareil"){ etat="le serveur n'a trouv\u00E9 aucun appareil enregistr\u00E9 pour l'administration \u2014 dans R\u00E9glages, \u00E9teins les notifications puis rallume-les sur ce t\u00E9l\u00E9phone"; coul="#b42318"; }
+      else if(a.envoi==="appareils-illisibles"){ etat="le serveur a lu la liste des administrateurs mais pas leurs appareils : il ne sait donc PAS s'il y en a \u2014 envoie-moi une capture, il n'y a rien \u00E0 faire sur le t\u00E9l\u00E9phone"; coul="#b42318"; }
+      else if(a.envoi==="sans-admin"){ etat="aucun compte n'est enregistr\u00E9 comme administrateur : il n'y avait personne \u00E0 pr\u00E9venir \u2014 envoie-moi une capture, c'est \u00E0 moi de remettre ton compte dans la liste"; coul="#b42318"; }
+      else if(a.envoi==="en-cours"){
+        var _age=(typeof a.at==="number"&&isFinite(a.at))?(Date.now()-a.at):NaN;
+        if(isFinite(_age)&&_age>=0&&_age<600000){ etat="envoi en cours\u2026 (ligne \u00E9crite il y a moins de dix minutes)"; coul="var(--s3)"; }
+        else { etat="la fonction n'est jamais arriv\u00E9e au bout : elle n'a pas mis sa trace \u00E0 jour (d\u00E9lai d\u00E9pass\u00E9, m\u00E9moire, ou une erreur apr\u00E8s l'envoi)"; coul="#b42318"; }
+      }
+      else if(a.envoi==="rien-tente"){ etat="aucun envoi tent\u00E9 \u2014 la raison est dans la ligne au-dessus"; coul="var(--s3)"; }
+      else if(a.envoi==="illisible"){ etat="le serveur n'a pas pu LIRE la liste des destinataires"; coul="#b42318"; }
+      else if(a.poussees>0){ etat="envoi accept\u00E9 par Google ("+a.poussees+") \u00B7 ancienne version du serveur"; coul="var(--s2)"; }
+      else if(a.fini){ etat="aucun appareil enregistr\u00E9 \u00B7 ancienne version du serveur"; coul="#b42318"; }
+      else { etat="\u00E9tat inconnu : trace \u00E9crite par une version du serveur ant\u00E9rieure au 28/11"; coul="var(--s3)"; }
       if(a.courriel)etat+=" \u00B7 e-mail de secours envoy\u00E9";
+      else if(a.secours==="sans-cle")etat+=" \u00B7 pas d'e-mail de secours : la cl\u00E9 Brevo n'est pas dans l'environnement de la fonction (firebase functions:secrets:set BREVO_API_KEY)";
+      else if(a.secours==="sans-adresse")etat+=" \u00B7 pas d'e-mail de secours : aucune adresse sur ce compte dans Firebase Auth";
+      else if(a.secours==="refuse")etat+=" \u00B7 Brevo a refus\u00E9 l'e-mail de secours";
       /* LE CODE D'ERREUR, PAS SEULEMENT « refuse ». Un jeton mort se reactive en
          deux gestes ; une cle VAPID fausse demande d'ouvrir la console Firebase.
          Ce n'est pas la meme journee de travail. */

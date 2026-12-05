@@ -11,9 +11,15 @@
    rendu figeait la langue, et l'ecran gardait le francais apres le changement.
    Ici on ouvre l'application, on clique, et on regarde ce qui est ecrit.
 
-   AUCUN RESEAU. On ne touche ni Firebase ni OpenFoodFacts : les fonctions
-   d'envoi sont remplacees par des doublures qui retiennent ce qu'on leur
-   donne. On teste notre code, pas la connexion.
+   AUCUN RESEAU — ET DEPUIS LE 29/11 SEULEMENT, C'EST VRAI. Cette ligne
+   promettait « on ne touche ni Firebase ni OpenFoodFacts » alors que seul
+   OpenFoodFacts etait coupe : la page chargeait le SDK depuis gstatic, creait
+   un compte anonyme dans la base de PRODUCTION et y ecrivait presence/{uid} a
+   chaque passage. La promesse tient maintenant a une route universelle (plus
+   bas, avec la mesure qui l'a imposee), et DEUX controles la verifient a
+   chaque passage au lieu de la croire. Les fonctions d'envoi restent
+   remplacees par des doublures qui retiennent ce qu'on leur donne : on teste
+   notre code, pas la connexion.
 
    Lancer :  node outils/essai-navigateur.mjs
    ============================================================================ */
@@ -22,11 +28,39 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 
-let chromium;
-try { ({ chromium } = await import("playwright")); }
-catch { console.log("playwright n'est pas installe — essai saute (npm i -D playwright)"); process.exit(0); }
+/* UN ESSAI QUI NE PEUT PAS MESURER SORT EN CODE 2, PAS EN CODE 0.
+   Code 2 veut dire « je n'ai pas pu mesurer », et se distingue du code 1
+   (« j'ai mesure et c'est faux »). Une etape de workflow echoue sur l'un comme
+   sur l'autre : plus de faux vert possible. Ce code 2 est rendu plus bas, la
+   ou le navigateur s'ouvre vraiment.
 
-const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
+   IL Y AVAIT ICI UN IMPORT MORT, ET IL POUVAIT TUER L'ESSAI. Mesure du
+   29/11 : ces lignes importaient « playwright » par son nom nu pour remplir
+   une constante « chromium » que PLUS PERSONNE ne lisait depuis que cet essai
+   passe par ouvrirNavigateur(). Lance depuis un arbre de travail sans
+   node_modules, le nom nu ne se resolvait pas et l'essai sortait en code 2 —
+   alors que navigateur.mjs, lui, trouve Playwright dans /opt. Un garde qui
+   arrete l'essai pour une raison qui n'en est pas une. Un seul endroit
+   choisit le navigateur. */
+
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs, pas par un chemin en dur.
+   Cet essai a ete branche dans pages.yml le 29/11 et a echoue au premier
+   passage en CI : « /opt/pw-browsers/chromium » et
+   « /opt/node22/lib/node_modules/playwright » n'existent que dans le conteneur
+   de developpement. navigateur.mjs cherche le VRAI Chromium la ou il est, et
+   ecarte le « headless shell », qui n'implemente pas l'API des permissions.
+   La constante NAVIGATEUR qui vivait ici a ete retiree : deux endroits qui
+   choisissent le navigateur, c'est un de trop. */
+/* LES CHEMINS PARTENT DE LA RACINE, PAS DU REPERTOIRE COURANT. Mesure du
+   29/11 : lance depuis un autre dossier, cet essai mourait en « ENOENT: no
+   such file or directory ». Il marchait en CI par accident — GitHub Actions
+   demarre dans GITHUB_WORKSPACE, qui est la racine du depot — et il casserait
+   le jour ou une etape pose un « working-directory ». C'est la meme fragilite
+   que les chemins de machine ecrits en dur, et outils/racine.mjs existe
+   precisement pour elle. outils/controle-deploiement.mjs refuse maintenant
+   « process.cwd() » dans un outil lance par un workflow. */
+import { RACINE } from "./racine.mjs";
+import { ouvrirNavigateur } from "./navigateur.mjs";
 const TYPES = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".json":"application/json",
   ".png":"image/png", ".svg":"image/svg+xml", ".webmanifest":"application/manifest+json", ".ico":"image/x-icon" };
 
@@ -38,7 +72,7 @@ const TYPES = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css",
    2,8 Mo a 65,7 Mo et le telephone tuerait l'onglet. */
 const statiques = [];
 {
-  const src = await readFile(join(process.cwd(), "index.html"), "utf8");
+  const src = await readFile(join(RACINE, "index.html"), "utf8");
   const m = src.match(/var MAGO_CHAMPS_LEGER = ([^;]+);/);
   const champs = m ? m[1] : "";
   statiques.push(["la projection allegee est declaree", !!m]);
@@ -84,7 +118,7 @@ const statiques = [];
 const srv = createServer(async (q, r) => {
   try {
     const u = decodeURIComponent(q.url.split("?")[0]);
-    const f = join(process.cwd(), u === "/" ? "/index.html" : u);
+    const f = join(RACINE, u === "/" ? "/index.html" : u);
     const b = await readFile(f);
     r.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" });
     r.end(b);
@@ -93,21 +127,62 @@ const srv = createServer(async (q, r) => {
 await new Promise((ok) => srv.listen(8099, ok));
 
 let nav;
-try { nav = await chromium.launch({ executablePath: NAVIGATEUR }); }
-catch (e) { console.log("aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — essai saute"); srv.close(); process.exit(0); }
+try { nav = await ouvrirNavigateur({}); }
+catch (e) { console.error("ARRET : aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure"); srv.close(); process.exit(2); }
 
 const page = await nav.newPage();
-/* Le catalogue va chercher des images de produits : sans reseau ici, on coupe
-   court plutot que d'attendre des delais d'expiration. */
-await page.route("**://*.openfoodfacts.org/**", (r) => r.abort());
+/* ══ AUCUN RESEAU, POUR DE VRAI ═══════════════════════════════════════════
+   CE QUE LA MESURE DU 29/11 A MONTRE. L'en-tete de ce fichier promet « AUCUN
+   RESEAU : on ne touche ni Firebase ni OpenFoodFacts ». Seul OpenFoodFacts
+   etait coupe. Sonde au compteur de requetes, sur la machine de
+   developpement comme sur le runner :
+
+       https://www.gstatic.com/firebasejs          le SDK se chargeait
+       POST identitytoolkit.../accounts:signUp     un compte anonyme etait CREE
+       POST .../Firestore/Write/channel            presence/{uid} etait ECRIT
+       43 GET + 29 POST .../Firestore/Listen       la base de PRODUCTION etait lue
+
+   Chaque passage de cet essai creait donc un compte anonyme et ecrivait un
+   document dans la vraie base. Onze passages de pages.yml le 29/11, et trois
+   essais de ce genre par passage.
+
+   ET C'EST CE QUI A RENDU L'ESSAI ROUGE EN CI. Apres la connexion anonyme,
+   l'app demarre l'ecouteur des conversations, qui emet « fbConversations »
+   avec zero ligne ; la main de l'app pose alors MSG.rows = []. Si cela tombe
+   entre la section 1 et la section 3, partagerMagasin ne voit plus d'ami et
+   part sur partagerMagasinLien — qui n'ouvre AUCUNE feuille. Le controle
+   « la feuille se traduit » rendait ECHEC en accusant la traduction, qui est
+   innocente. Reproduit a l'identique dans un arbre de travail en forcant
+   l'evenement a la main : 87/88, « titre en anglais : "" », les memes mots.
+   La seule difference entre les deux machines etait le moment ou la reponse
+   de Firestore arrivait.
+
+   Mesure apres coupure : fbUser = undefined, le SDK ne se charge plus, aucun
+   compte cree, et les 88 controles restent verts. La coupure ne coute aucune
+   mesure. C'est deja ce que fait outils/essai-alerte-admin.mjs. */
+let refusees = 0;
+await page.route("**/*", (r) => {
+  if (r.request().url().startsWith("http://localhost:8099/")) return r.continue();
+  refusees++; return r.abort();
+});
 await page.goto("http://localhost:8099/index.html", { waitUntil: "load" });
 await page.waitForTimeout(2500);
 
 const r = await page.evaluate(async () => {
   const etapes = [];
-  const dit = (nom, ok) => etapes.push([nom, !!ok]);
+  /* LE TROISIEME ARGUMENT ETAIT JETE. Trois appels de ce fichier calculaient
+     deja un diagnostic — « premiere divergence a l'index 1842 », le nombre de
+     caracteres compares — et le passaient a dit(), qui ne le gardait pas et a
+     une impression qui ne l'affichait pas. Un rouge qui cache l'information
+     que l'essai venait de calculer. On le garde et on l'affiche. */
+  const dit = (nom, ok, info) => etapes.push([nom, !!ok, info || ""]);
   const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const out = { etapes };
+  /* Le SDK Firebase vit dans un script de module qui s'arrete a son premier
+     import si le CDN est coupe. fbMesConversations n'existe donc que si ce
+     module a tourne — c'est le temoin le plus simple d'un essai qui a touche
+     la production. */
+  out.sdk = typeof window.fbMesConversations === "function";
 
   /* ── 1. Envoyer un magasin a quelqu'un, depuis la carte ────────────── */
   window._fbUser = { uid: "moi" };
@@ -150,15 +225,34 @@ const r = await page.evaluate(async () => {
   /* ── 3. La feuille suit la langue ───────────────────────────────────── */
   const titreEn = (() => {
     setLang("en");
+    /* ON REPLANTE L'ETAT JUSTE AVANT DE MESURER. L'ami pose en section 1
+       disparaissait ici en CI : la main de l'app remettait MSG.rows a [] des
+       que Firestore repondait. Le reseau est coupe desormais, donc plus
+       personne ne peut le faire — mais replanter ne coute rien et tient la
+       mesure si autre chose touche un jour a cet etat. Tout ce bloc est
+       synchrone : ni minuteur ni reponse reseau ne peut s'intercaler entre la
+       plantation et la lecture. */
+    window._fbUser = { uid: "moi" };
+    MSG.rows = [{ cid: "ami_moi", members: ["moi", "ami"], state: "open", unread: {}, lastAt: Date.now() }];
+    MSG.users["ami"] = { pseudo: "Zdoudex" };
+    MSG.blocs = [];
     const v = document.getElementById("share-store"); if (v) v.remove();
     partagerMagasin(magasin);
     const o = document.getElementById("share-store");
+    out.feuilleRouverte = !!o;
     const t = o ? (o.querySelector(".claim-title") || {}).textContent : "";
     if (o) o.remove();
-    return t;
+    return typeof t === "string" ? t : "";
   })();
   out.titreEn = titreEn;
-  dit("la feuille se traduit", titreEn === "Send this shop");
+  /* LE CONTROLE NE DOIT PAS ACCUSER L'INNOCENT. Sans cette ligne, « la feuille
+     se traduit » rougissait alors que la feuille ne s'etait pas ouverte du
+     tout : le rouge nommait la traduction au lieu de nommer la cause. */
+  dit("la feuille se rouvre apres le changement de langue", out.feuilleRouverte,
+      out.feuilleRouverte ? "" : "partagerMagasin n'a ouvert aucune feuille — amis vus : "
+        + (typeof msgAmisPourPartage === "function" ? msgAmisPourPartage().length : "?"));
+  dit("la feuille se traduit", titreEn === "Send this shop",
+      out.feuilleRouverte ? "" : "NON MESURE : sans feuille, ce rouge ne dit rien de la traduction");
 
   /* ── 4. Revenir d'une fiche magasin ne doit pas perdre la boisson ───── */
   window.exploreFilter = { drinkId: 200, name: "Mountain Dew Original" };
@@ -441,22 +535,55 @@ const r = await page.evaluate(async () => {
 
   /* ── 9. Le chinois : atteignable, et il change vraiment l'ecran ─────── */
   dit("le chinois est propose", Object.keys(LANGS).indexOf("zh") !== -1);
+  /* CE QUE CETTE ASSERTION MESURAIT VRAIMENT. Elle comparait deux captures
+     de 4000 caracteres de document.body.innerText et exigeait l'EGALITE
+     STRICTE. Elle tombait une fois sur deux ou trois. La relecture du 29/11 a
+     instrumente l'echec : la difference n'est jamais linguistique — c'est une
+     ligne de CHIFFRES, un compteur (par exemple « 17 »), qui apparait ou
+     disparait entre les deux captures selon l'instant ou le compte de
+     decouvertes arrive. Elle decale tout le reste d'un cran, et l'egalite
+     stricte tombe.
+     Un essai qui rougit une fois sur deux sur un compteur n'apprend rien sur
+     la langue, et il apprend a ne plus le lancer. On compare donc ce que
+     l'assertion VEUT dire : que le TEXTE revenu est le meme texte francais.
+     Les lignes purement numeriques sont retirees des deux cotes — et, pour que
+     le controle garde une morsure, on verifie aussi qu'il reste bien du texte
+     a comparer, et qu'aucun caractere chinois ne survit au retour. */
+  const texteStable = () => document.body.innerText.slice(0, 4000)
+    .split("\n").filter((l) => !/^\s*[\d\s.,%+-]*\s*$/.test(l)).join("\n");
   setLang("fr"); await pause(700);
-  const fr1 = document.body.innerText.slice(0, 4000);
+  const fr1 = texteStable();
   setLang("zh"); await pause(900);
   out.han = (document.body.innerText.slice(0, 4000).match(/[一-鿿]/g) || []).length;
   dit("l'accueil passe en chinois", out.han > 150);
   setLang("fr"); await pause(900);
-  dit("le retour au francais ne perd rien", fr1 === document.body.innerText.slice(0, 4000));
+  const fr2 = texteStable();
+  dit("la comparaison des langues porte bien sur du texte", fr1.length > 400,
+      fr1.length + " caracteres compares (sous 400, l'assertion suivante ne mesure rien)");
+  dit("le retour au francais ne perd rien", fr1 === fr2,
+      fr1 === fr2 ? "" : "premiere divergence a l'index "
+        + (() => { let i = 0; while (i < fr1.length && fr1[i] === fr2[i]) i++; return i; })());
+  dit("et il ne reste aucun caractere chinois a l'ecran",
+      (fr2.match(/[一-鿿]/g) || []).length === 0);
   return out;
 });
 
 console.log("carte rendue : " + JSON.stringify(r.carte));
 console.log("titre en anglais : " + JSON.stringify(r.titreEn));
 console.log("caracteres chinois a l'ecran : " + r.han + "\n");
+/* LA COUPURE EST-ELLE VRAIMENT EN PLACE ? DEUX CONTROLES, PAS UN.
+   « Le SDK n'est pas la » tout seul serait vert aussi le jour ou le motif de
+   route ne correspond plus a rien : il suffirait que le module echoue pour une
+   autre raison. On exige donc AUSSI que des requetes aient ete refusees —
+   l'app a bien essaye de sortir, et elle n'a pas pu. Les deux ensemble ne
+   peuvent pas etre verts par accident. */
+statiques.push(["l'essai n'a pas touche la production (le SDK Firebase ne s'est pas charge)", r.sdk === false]);
+statiques.push(["et la coupure a bien refuse des requetes vers l'exterieur", refusees > 0,
+  refusees + " requetes refusees"]);
+
 let ko = 0;
 const toutes = statiques.concat(r.etapes);
-for (const [nom, ok] of toutes) { if (!ok) ko++; console.log((ok ? "ok   " : "ECHEC") + " | " + nom); }
+for (const [nom, ok, info] of toutes) { if (!ok) ko++; console.log((ok ? "ok   " : "ECHEC") + " | " + nom + (info ? "   " + info : "")); }
 console.log("\n" + (toutes.length - ko) + "/" + toutes.length + " conformes");
 await nav.close(); srv.close();
 process.exit(ko ? 1 : 0);

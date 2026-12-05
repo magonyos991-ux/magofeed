@@ -4,12 +4,32 @@
    donnee. Cause : parseOSMHours ne lisait pas « 0h (24/7) », la devinette
    d'enseigne prenait la main, et un nom contenant « night » valait 18h-4h.
    Ce controle rejoue ce magasin et quelques voisins, a une heure fixee. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ CET OUTIL N'AVAIT AUCUNE ROUTE, ET IL CHOISISSAIT SON NAVIGATEUR ═══════
+   CE QU'IL FAISAIT AVANT. Mesure du 29/11 au compteur de requetes : une page
+   de Magofeed servie SANS coupure charge le SDK Firebase depuis gstatic,
+   appelle identitytoolkit/accounts:signUp — donc CREE un compte anonyme dans
+   la base de PRODUCTION du proprietaire, a chaque passage — puis ecrit
+   presence/{uid} et ouvre des ecouteurs sur les vraies donnees. Compte a la
+   main le 30/11 : cet outil etait l'un des trois sans AUCUNE route du tout,
+   avec essai-doublons et essai-entree-catalogue.
+
+   CE QUE LA COUPURE CHANGE. Tout ce qui ne vient pas de notre propre serveur
+   est refuse : plus de SDK, plus de compte cree, plus d'ecriture dans
+   presence/. Ce controle ne lit que des fonctions de la page et le fichier
+   « data/horaires-osm-be.json », servi en local par srv : il mesure donc
+   exactement la meme chose qu'avant, sans la base de quelqu'un d'autre.
+
+   ET LE NAVIGATEUR. « /opt/node22/… » comme « /opt/pw-browsers/chromium »
+   n'existent que dans le conteneur de developpement : un essai qui ne demarre
+   que sur une machine ne peut etre branche nulle part. outils/navigateur.mjs
+   cherche le vrai Chromium la ou il est et ecarte le « headless shell ». */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R="/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}
@@ -17,11 +37,25 @@ const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const ctx=await nav.newContext({viewport:{width:390,height:844},locale:"fr-BE"});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
+/* Tout sauf notre propre serveur. Une page servie en local n'a aucune raison
+   legitime d'aller dehors : ce qui sortait d'ici creait un compte anonyme dans
+   la vraie base (voir l'en-tete). */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&typeof window.horaireTexte==="function",{timeout:40000});
@@ -143,6 +177,15 @@ const chemins=await pg.evaluate(()=>{
 });
 
 const etapes=[];
+/* ══ LE FAUX-VERT DISCRET ═══════════════════════════════════════════════════
+   Deux scenes de ce controle dependent du JEU DE DONNEES et non du code : un
+   horaire a virgule, et une valeur « 24/7 ». Quand le jeu n'en contient pas,
+   l'une n'inscrivait RIEN dans les etapes et les trois autres rendaient true
+   sans mesurer : le bilan annoncait « TOUT EST VERT » en ayant joue jusqu'a
+   cinq controles de moins. Un essai qui mesure moins doit le dire a voix
+   haute, et sortir en code 2 — « je n'ai pas pu mesurer », pas « tout va
+   bien ». Les assertions, elles, ne changent pas d'un iota. */
+const nonJouees=[];
 const v=(nom,cond,det)=>etapes.push([nom,!!cond,det||""]);
 v("« 0h (24/7) » se lit",            r.fr24==="24/7", "normaliserHoraires -> "+r.fr24);
 v("night shop 24/7 = OUVERT",        r.nuit24.open===true, JSON.stringify(r.nuit24));
@@ -156,6 +199,8 @@ v("rapprochement par champ osm",     r.parOsm&&r.parOsm.src==="osm", JSON.string
 if(r.virguleTexte!==null&&r.virguleTexte!==undefined){
   v("virgule OSM : illisible avant",  r.virguleBrute===false, "« "+r.virguleTexte+" »");
   v("virgule OSM : lisible apres",    r.virguleLue===true,  "« "+r.virguleTexte+" »");
+}else{
+  nonJouees.push("virgule OSM (illisible avant / lisible apres) — aucun horaire a virgule dans le jeu de donnees");
 }
 v("HTML dans les horaires : echappe", r.echappe.indexOf("<img")===-1&&r.echappe.indexOf("&lt;")!==-1, r.echappe.slice(0,46));
 
@@ -169,6 +214,10 @@ v("un fait ferme EST dans fermes",     nuit.fermeDansFermes===true, "Mo-Fr 09:00
 v("openScore : fait avant inconnu",    nuit.aUneCle24?(nuit.scores.sur>nuit.scores.inconnu):true, JSON.stringify(nuit.scores));
 v("openScore : inconnu avant devinette",nuit.scores.inconnu>nuit.scores.devine, "inconnu="+nuit.scores.inconnu+" devine="+nuit.scores.devine);
 v("openScore : fermeture certaine en dernier", nuit.scores.ferme<nuit.scores.devine, "ferme="+nuit.scores.ferme);
+/* Les trois controles qui portent sur une valeur « 24/7 » (ici deux, plus
+   « puce : garde le fait » plus bas) rendent true sans rien mesurer quand le
+   jeu de donnees n'en contient aucune. On les compte comme non joues. */
+if(!nuit.aUneCle24) nonJouees.push("le fait « 24/7 » (dans ouverts, openScore, puce) — aucune valeur 24/7 dans le jeu de donnees");
 /* Le defaut lui-meme, rejoue : sans ces deux lignes, les controles ci-dessus
    pourraient passer sur du code qui n'a jamais eu le probleme. */
 v("l'ANCIENNE puce gardait la devinette", nuit.ancienneRegleGardaitLaDevinette===true, "storeOpenState seul rend true a 23 h");
@@ -195,6 +244,15 @@ let ko=0;
 for(const [nom,ok,det] of etapes){ if(!ok)ko++; console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(38)+" "+det); }
 console.log("\n  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,3).forEach(e=>console.log("    "+e));
-console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+console.log("  requetes refusees par la coupure : "+refusees);
+if(nonJouees.length){
+  console.log("\n  SCENES NON JOUEES ("+nonJouees.length+") — rien n'a ete mesure la :");
+  nonJouees.forEach(x=>console.log("    - "+x));
+}
+console.log("\n  "+(ko||erreurs.length?ko+" CONTROLE(S) EN ECHEC"
+  :nonJouees.length?"MESURE INCOMPLETE : "+nonJouees.length+" SCENE(S) NON JOUEE(S)":"TOUT EST VERT"));
 await nav.close(); srv.close();
-process.exit(ko===0&&erreurs.length===0?0:1);
+/* 1 L'EMPORTE SUR 2 : « j'ai mesure et c'est faux » passe devant « je n'ai
+   pas pu tout mesurer ». Et 2 passe devant 0, sinon la scene sautee
+   rendrait du vert. */
+process.exit(ko||erreurs.length?1:nonJouees.length?2:0);

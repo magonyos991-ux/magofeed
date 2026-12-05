@@ -24,7 +24,6 @@ const { initializeApp, getApps } = require("firebase-admin/app");
    parfaitement muette. Un journal qui n'ecrit rien et ne le dit pas est pire
    que pas de journal du tout. */
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
-const { getMessaging } = require("firebase-admin/messaging");
 
 if (!getApps().length) initializeApp();
 const db = getFirestore();
@@ -40,6 +39,16 @@ const SECOURS_MAX_PERSONNES = 10; // ADAPTE si ton projet est ailleurs
    si l'utilisateur n'a pas de token : on ne casse jamais le flux. */
 const APP_URL = "https://magonyos991-ux.github.io/magofeed/";
 
+/* ══ TOUS LES APPAREILS, ET PLUS SEULEMENT LE DERNIER OUVERT ═══════════════
+   pushTokens/{uid} ne portait qu'un champ « token », reecrit a chaque
+   ouverture de l'app : le dernier appareil ouvert ecrasait celui des autres,
+   et les notifications ne partaient plus que vers lui. envoyerPush lit la
+   carte « jetons » — une entree par appareil — et envoie a chacun. Il ne
+   supprime jamais le document entier : effacer pushTokens/{uid} emportait la
+   position, le rayon de zone et le choix du secours de la personne, pour un
+   seul appareil remplace. Voir le bloc complet dans outils-admin.js. */
+const { envoyerPush, envoyerLot, jetonsDuDoc, message } = require("./outils-admin");
+
 /* Le lien profond d'une notification de chasse. La route de l'app est
    /#drink=(\d+)/ (index.html:26833) : elle n'accepte que des chiffres, et les
    4455 ids de data/drinks.js comme les ids du catalogue communautaire (des
@@ -50,36 +59,13 @@ function lienChasse(drinkId) {
   return /^[0-9]+$/.test(id) ? APP_URL + "#drink=" + id : APP_URL;
 }
 
+/* Le tap ouvre l'app SUR la bonne fiche (ex: #store=ID -> magasin + carte).
+   Ce lien ne vaut que si le client le LIT : FCM le livre sous fcmOptions.link,
+   et sw.js le recupere dans destinationDuTap(). Pendant un temps il cherchait
+   une cle « url » que FCM ne remplit jamais, et tous les taps retombaient sur
+   l'accueil. Si tu touches a l'un des deux cotes, verifie l'autre. */
 async function pushToUser(uid, title, body, data, link) {
-  if (!uid) return;
-  try {
-    const snap = await db.collection("pushTokens").doc(String(uid)).get();
-    const token = snap.exists && snap.data().token;
-    if (!token) return; // pas de token = pas de push, tant pis, l'in-app suffit
-    await getMessaging().send({
-      token: token,
-      notification: { title: title, body: body },
-      data: data || {},
-      webpush: {
-        notification: { icon: "icons/icon-192.png", badge: "icons/icon-192.png" },
-        /* Le tap ouvre l'app SUR la bonne fiche (ex: #store=ID -> magasin + carte).
-           Ce lien ne vaut que si le client le LIT : FCM le livre sous
-           fcmOptions.link, et sw.js le recupere dans destinationDuTap(). Pendant
-           un temps il cherchait une cle « url » que FCM ne remplit jamais, et
-           tous les taps retombaient sur l'accueil -- ce commentaire etait faux.
-           Si tu touches a l'un des deux cotes, verifie l'autre. */
-        fcmOptions: { link: link || APP_URL }
-      }
-    });
-  } catch (e) {
-    // Token périmé -> on le supprime pour ne pas ré-essayer indéfiniment
-    if (e && (e.code === "messaging/registration-token-not-registered" ||
-              e.code === "messaging/invalid-registration-token")) {
-      try { await db.collection("pushTokens").doc(String(uid)).delete(); } catch (_) {}
-    } else {
-      console.warn("push error:", e && e.message);
-    }
-  }
+  await envoyerPush(uid, message(title, body, data, link));
 }
 
 /* ══ UNE ALERTE QUI NE LAISSE AUCUNE TRACE EST UNE ALERTE PERDUE ═══════════
@@ -106,30 +92,9 @@ async function pushToUser(uid, title, body, data, link) {
       pour celui qui n'a rien reçu. */
 async function prevenir(uid, titre, corps, data, lien, cle) {
   if (!uid) return;
-  let pousse = false;
-  try {
-    const snap = await db.collection("pushTokens").doc(String(uid)).get();
-    const token = snap.exists && snap.data().token;
-    if (token) {
-      await getMessaging().send({
-        token: token,
-        notification: { title: titre, body: corps },
-        data: data || {},
-        webpush: {
-          notification: { icon: "icons/icon-192.png", badge: "icons/icon-192.png" },
-          fcmOptions: { link: lien || APP_URL }
-        }
-      });
-      pousse = true;
-    }
-  } catch (e) {
-    if (e && (e.code === "messaging/registration-token-not-registered" ||
-              e.code === "messaging/invalid-registration-token")) {
-      try { await db.collection("pushTokens").doc(String(uid)).delete(); } catch (_) {}
-    } else {
-      console.warn("push error:", e && e.message);
-    }
-  }
+  /* « read: pousse » n'est vrai que si AU MOINS un appareil a recu la poussee. */
+  const _r = await envoyerPush(uid, message(titre, corps, data, lien));
+  const pousse = _r.parties > 0;
   /* La trace s'écrit MÊME si la poussée a échoué — c'est tout l'intérêt. */
   try {
     const doc = Object.assign({
@@ -148,31 +113,21 @@ async function prevenir(uid, titre, corps, data, lien, cle) {
 exports.sendTestPush = onCall({ region: REGION }, async (req) => {
   const uid = req.auth && req.auth.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Connecte-toi d'abord.");
-  const snap = await db.collection("pushTokens").doc(String(uid)).get();
-  const token = snap.exists && snap.data().token;
-  if (!token) return { ok: false, reason: "no-token" };
-  try {
-    await getMessaging().send({
-      token: token,
-      notification: {
-        title: "Ca marche",
-        body: "Tu recois bien les notifications Magofeed, meme app fermee. Bonne chasse."
-      },
-      data: { type: "test" },
-      webpush: {
-        notification: { icon: "icons/icon-192.png", badge: "icons/icon-192.png" },
-        fcmOptions: { link: APP_URL }
-      }
-    });
-    return { ok: true };
-  } catch (e) {
-    if (e && (e.code === "messaging/registration-token-not-registered" ||
-              e.code === "messaging/invalid-registration-token")) {
-      try { await db.collection("pushTokens").doc(String(uid)).delete(); } catch (_) {}
-      return { ok: false, reason: "stale-token" };
-    }
-    throw new HttpsError("internal", (e && e.message) || "push failed");
+  /* LE TEST DOIT DIRE SUR COMBIEN D'APPAREILS, et non « ok ».
+     « Ca a marche » alors que la notification est partie vers un autre
+     appareil que celui qu'on tient dans la main, c'est le mensonge qui a
+     coute des semaines au fondateur. On renvoie donc le nombre d'appareils
+     enregistres et le nombre d'envois acceptes, et l'app le dit. */
+  const r = await envoyerPush(uid, message(
+    "Ca marche",
+    "Tu recois bien les notifications Magofeed, meme app fermee. Bonne chasse.",
+    { type: "test" }));
+  if (!r.appareils) return { ok: false, reason: "no-token", appareils: 0, parties: 0 };
+  if (!r.parties) {
+    return { ok: false, reason: r.echecs.join(" / ").indexOf("not-registered") >= 0 ? "stale-token" : "refuse",
+             appareils: r.appareils, parties: 0, echecs: r.echecs.slice(0, 3) };
   }
+  return { ok: true, appareils: r.appareils, parties: r.parties, echecs: r.echecs.slice(0, 3) };
 });
 
 /* Découverte promue au catalogue -> push "🎉 Ta découverte est dans Magofeed".
@@ -257,6 +212,7 @@ exports.notifyHuntNearby = onDocumentWritten(
                + "Sans centre, on ne sait pas qui pr\u00e9venir. L'app la repositionne d\u00e8s que le GPS r\u00e9pond.",
           at: FieldValue.serverTimestamp(),
           pousseesEnvoyees: 0, jetonsTrouves: 0, courrielEnvoye: false,
+          envoi: "rien-tente", fini: true, echecs: [],
           type: "hunt",
           drinkId: String(after.drinkId != null ? after.drinkId : event.params.drinkId)
         });
@@ -337,7 +293,23 @@ exports.notifyHuntNearby = onDocumentWritten(
        Mesure faite : « Cannot access '_tracer' before initialization ». Une
        declaration de fonction, elle, est hissee avec sa valeur dans tout le
        corps : elle est appelable d'ou que ce soit, au-dessus comme en dessous. */
-    async function _tracer(titre, corps, jetons, poussees) {
+    /* « envoi » : TROIS ETATS, PARCE QUE DEUX NOMBRES NE SUFFISENT PAS.
+       Le journal devinait l'etat a partir de deux compteurs, et se trompait sur
+       la sortie LA PLUS FREQUENTE d'une chasse. « jetons > 0, poussees 0 » y
+       voulait dire « Google a refuse » — or l'ancien appel passait le nombre
+       de comptes de toute la base en « jetons » (169 en production). Donc le
+       cas « personne dans sa zone, personne au second tour », pour lequel la
+       fonction n'appelle JAMAIS Google, sortait avec 169 et 0 et s'affichait
+       en orange : « envoi refuse par Google ». Ilias serait alle chercher une
+       cle VAPID ou un probleme de projet Firebase qui n'existent pas. C'est
+       l'erreur du 28 novembre a l'envers : au lieu d'accuser le telephone, on
+       accusait Google, sans davantage de preuve.
+         rien-tente : la fonction a volontairement n'envoye aucun message
+         accepte    : Google a accepte au moins un appareil
+         refuse     : Google a ete appele et a tout refuse
+       « fini: true » dit que la fonction est allee au bout : sans lui, l'ecran
+       ne peut pas distinguer « rien a envoyer » de « tuee en cours de route ». */
+    async function _tracer(titre, corps, jetons, poussees, envoi, codes) {
       try {
         await db.collection("alertesAdmin").add({
           titre: String(titre).slice(0, 120),
@@ -346,6 +318,9 @@ exports.notifyHuntNearby = onDocumentWritten(
           pousseesEnvoyees: Number(poussees) || 0,
           jetonsTrouves: Number(jetons) || 0,
           courrielEnvoye: false,
+          envoi: String(envoi || "rien-tente"),
+          fini: true,
+          echecs: Array.isArray(codes) ? codes.slice(0, 3) : [],
           type: "hunt",
           drinkId: String(after.drinkId != null ? after.drinkId : event.params.drinkId)
         });
@@ -376,13 +351,18 @@ exports.notifyHuntNearby = onDocumentWritten(
     /* Diffusion aux tokens proches (hors chercheurs). Borne : sans limite, une
        vague lisait la collection entiere — le cout grandit avec la base. */
     const tokensSnap = await db.collection("pushTokens").limit(3000).get();
-    const msgs = [];
+    const msgs = [];             // { uid, cle, msg } — un par APPAREIL
     const secours = [];          // hors zone, gardes pour le second tour
     let aideLointaine = 0;
+    let personnes = 0;           // un par COMPTE : ce n'est PAS msgs.length
     tokensSnap.forEach(function(d){
       if (seekerUids.has(d.id)) return;         // pas le(s) chercheur(s)
       const t = d.data();
-      if (!t.token) return;
+      /* TOUS SES APPAREILS. Lire « t.token » seul ne reveillait que le dernier
+         appareil ouvert, et laissait muet le telephone de quelqu'un qui avait
+         ouvert l'app sur son ordinateur depuis. */
+      const _tks = jetonsDuDoc(t);
+      if (!_tks.length) return;
       /* LE RAYON EST CELUI DU DESTINATAIRE, PAS UN CHIFFRE EN DUR.
          C'etait 15 km pour tout le monde, decide ici, et le reglage « Ta zone »
          de chaque personne ne pesait sur rien. Desormais chacun ecrit son
@@ -402,15 +382,21 @@ exports.notifyHuntNearby = onDocumentWritten(
         /* HORS DE SA ZONE — mais peut-etre le seul a portee. On le met de cote
            pour un second tour, qui ne servira QUE si personne, absolument
            personne, n'est dans sa propre zone. */
-        secours.push({ token: t.token, km: Math.round(dKm), rayon: rayon, ouvert: t.secours === true });
+        secours.push({ uid: d.id, jetons: _tks, km: Math.round(dKm), rayon: rayon, ouvert: t.secours === true });
         return;
       }
-      msgs.push({
-        token: t.token,
-        notification: { title: "Chasse pres de toi", body: "Quelqu'un cherche « " + name + " ». Si tu la vois en magasin, signale-la et gagne des points." },
-        data: { type: "hunt", drinkId: String(after.drinkId || "") },
-        webpush: { fcmOptions: { link: lienChasse(after.drinkId) } }
-      });
+      /* UID ET CLE VOYAGENT AVEC LE MESSAGE. Sans eux, on ne saurait pas a
+         quelle entree appartient un jeton que Google refuse, et aucun
+         elagage ne serait possible : c'est pour ca que ce chemin gardait ses
+         entrees mortes a vie. */
+      personnes++;
+      for (const _j of _tks) {
+        msgs.push({ uid: d.id, cle: _j.cle, msg: Object.assign(message(
+          "Chasse pres de toi",
+          "Quelqu'un cherche \u00ab " + name + " \u00bb. Si tu la vois en magasin, signale-la et gagne des points.",
+          { type: "hunt", drinkId: String(after.drinkId || "") },
+          lienChasse(after.drinkId)), { token: _j.token }) });
+      }
     });
 
     /* ── LE SECOND TOUR : LA CAMPAGNE ────────────────────────────────────
@@ -432,16 +418,13 @@ exports.notifyHuntNearby = onDocumentWritten(
         .sort((a2, b2) => a2.km - b2.km)
         .slice(0, SECOURS_MAX_PERSONNES);
       for (const x of eligibles) {
-        msgs.push({
-          token: x.token,
-          notification: {
-            title: "Personne n'est plus pres",
-            body: "Quelqu'un cherche \u00ab " + name + " \u00bb \u00e0 " + x.km + " km de toi. "
-                  + "Tu es la personne la plus proche a pouvoir aider."
-          },
-          data: { type: "hunt", drinkId: String(after.drinkId || ""), secours: "1" },
-          webpush: { fcmOptions: { link: lienChasse(after.drinkId) } }
-        });
+        personnes++;
+        for (const _j of x.jetons) msgs.push({ uid: x.uid, cle: _j.cle, msg: Object.assign(message(
+          "Personne n'est plus pres",
+          "Quelqu'un cherche \u00ab " + name + " \u00bb \u00e0 " + x.km + " km de toi. "
+            + "Tu es la personne la plus proche a pouvoir aider.",
+          { type: "hunt", drinkId: String(after.drinkId || ""), secours: "1" },
+          lienChasse(after.drinkId)), { token: _j.token }) });
       }
       aideLointaine = eligibles.length;
     }
@@ -474,23 +457,43 @@ exports.notifyHuntNearby = onDocumentWritten(
     } else {
       try { await event.data.after.ref.set({ sansPortee: false }, { merge: true }); } catch (e) {}
     }
-    // Envoi (par lots de 500 max côté FCM)
-    for (let i = 0; i < msgs.length; i += 500) {
-      try { await getMessaging().sendEach(msgs.slice(i, i + 500)); } catch (e) { console.warn("hunt push batch:", e && e.message); }
-    }
-    console.log("Chasse « " + name + " » : " + msgs.length + " notifiés.");
+    /* ══ L'ENVOI, ET LA REPONSE DE GOOGLE, ENFIN LUE ════════════════════
+       Avant : sendEach dans un try/catch dont on jetait la valeur de retour.
+       sendEach NE LEVE PAS sur un echec par message — il rend une reponse par
+       message. Donc aucun jeton mort n'etait elague par ce chemin, et le
+       journal inscrivait le nombre de messages EMPILES comme s'il s'agissait
+       du nombre accepte par Google. envoyerLot lit la reponse, elague les
+       entrees mortes de chaque personne, et rend des chiffres vrais. */
+    const envoi = await envoyerLot(msgs);
+    console.log("Chasse \u00ab " + name + " \u00bb : " + personnes + " personne(s), "
+      + envoi.acceptes + "/" + envoi.envoyes + " appareil(s) accept\u00e9s par Google"
+      + (envoi.elagues ? ", " + envoi.elagues + " entr\u00e9e(s) morte(s) retir\u00e9e(s)" : "")
+      + (envoi.codes.length ? " \u2014 " + envoi.codes.join(" / ") : ""));
+    /* LES ETIQUETTES ETAIENT FAUSSES, LES DEUX, EN SENS INVERSE. « msgs.length
+       personne(s) prevenue(s) » comptait des APPAREILS depuis que chacun a son
+       entree : une personne a deux appareils s'affichait comme deux personnes.
+       Et « tokensSnap.size appareil(s) enregistre(s) » comptait des DOCUMENTS,
+       donc des personnes. Au second tour les deux unites se contredisaient
+       dans la meme phrase : « 18 personne(s) prevenue(s) dont 6 au second
+       tour », alors que les 18 messages venaient TOUS de ces 6 personnes.
+       Ilias lit ce journal pour savoir combien de monde sa diffusion a touche.
+       Chaque nombre dit maintenant son unite. */
     await _tracer(
       "Chasse \u00ab " + name + " \u00bb",
-      msgs.length
-        ? (msgs.length + " personne(s) pr\u00e9venue(s) autour de " + center.lat + ", " + center.lng
+      personnes
+        ? (personnes + " personne(s) pr\u00e9venue(s) autour de " + center.lat + ", " + center.lng
            + (aideLointaine
               ? " \u2014 dont " + aideLointaine + " au second tour : PERSONNE n'\u00e9tait dans sa propre zone."
               : "")
-           + " \u00b7 " + tokensSnap.size + " appareil(s) enregistr\u00e9(s) au total.")
+           + " \u00b7 " + envoi.acceptes + " appareil(s) sur " + envoi.envoyes + " accept\u00e9(s) par Google"
+           + (envoi.elagues ? ", " + envoi.elagues + " entr\u00e9e(s) morte(s) retir\u00e9e(s)" : "")
+           + " \u00b7 " + tokensSnap.size + " compte(s) lu(s) au total.")
         : ("Personne, ni dans sa zone ni au second tour, autour du centre (" + center.lat + ", " + center.lng + "). "
-           + secours.length + " appareil(s) hors zone, dont aucun ouvert au secours ou assez proche (max "
+           + secours.length + " compte(s) hors zone, dont aucun ouvert au secours ou assez proche (max "
            + SECOURS_MAX_KM + " km). Le chasseur a \u00e9t\u00e9 pr\u00e9venu ; la chasse est marqu\u00e9e sansPortee."),
-      tokensSnap.size, msgs.length);
+      tokensSnap.size, envoi.acceptes,
+      personnes ? (envoi.acceptes ? "accepte" : "refuse") : "rien-tente",
+      envoi.codes);
   }
 );
 

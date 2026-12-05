@@ -27,12 +27,27 @@
    Se lance contre la copie de son choix :
        MAGO_RACINE=$PWD node outils/essai-recherche-rendu.mjs
    (CPU=1 pour debrayer le ralentissement). */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ IL CHOISISSAIT SON NAVIGATEUR, ET SA COUPURE NE NOMMAIT QUE DES HOTES ══
+   Mesure du 29/11 au compteur de requetes : une page de Magofeed servie sans
+   coupure complete charge le SDK Firebase depuis www.gstatic.com, appelle
+   POST identitytoolkit.googleapis.com/v1/accounts:signUp — donc CREE un compte
+   anonyme dans la base de PRODUCTION du proprietaire —, ecrit presence/{uid}
+   et ouvre des ecouteurs sur les vraies donnees. Ici la route nommait huit
+   hotes, dont gstatic, googleapis et firebase : ce trou-la etait ferme, mais
+   cdnjs passait et tout hote absent de la liste (ou renomme par Google)
+   rouvrait le trou en silence. La coupure refuse maintenant TOUT ce qui ne
+   vient pas de notre propre serveur, et compte ce qu'elle refuse.
+   Et « /opt/node22/… » comme « /opt/pw-browsers/chromium » n'existent que dans
+   le conteneur de developpement : ces deux chemins empechaient de brancher ce
+   controle ailleurs. outils/navigateur.mjs cherche le vrai Chromium la ou il
+   est et ecarte le « headless shell ». */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
 
-const R=process.env.MAGO_RACINE||"/home/user/magofeed";
+const R=RACINE;
 const CPU=Number(process.env.CPU||4);
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 let LENT=0; /* ms de retard sur data/drinks.js : force un lancement « a froid » (app prete apres le plancher du splash) */
@@ -44,11 +59,20 @@ const srv=createServer(async(q,s)=>{
 });
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 
 const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
 const erreurs=[];
+/* Trois contextes s'ouvrent au fil de l'essai (x4, a froid, a chaud) : le
+   compteur de la coupure vit donc ici, et non dans ouvrir(). */
+let refusees=0;
 
 async function ouvrir(init,cpu){
   const ctx=await nav.newContext({viewport:{width:390,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,
@@ -56,10 +80,14 @@ async function ouvrir(init,cpu){
     locale:"fr-BE",geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"]});
   const pg=await ctx.newPage();
   pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,160)));
-  /* Pas de reseau exterieur : tuiles, vignettes, Firebase. La carte Leaflet
-     (cdnjs) peut passer ou non ; le retour depuis la carte marche dans les
-     deux cas, et c'est le retour qu'on mesure. */
-  await pg.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|images\.openfoodfacts\.org|gstatic\.com|googleapis\.com|firebase|nominatim|quagga/,r=>r.abort());
+  /* Tout sauf notre propre serveur : les quatre lenteurs mesurees ici sont
+     du JavaScript et de la mise en page, aucune n'a besoin du reseau. La
+     carte Leaflet (cdnjs) ne se chargeait deja pas toujours ; c'est le
+     RETOUR depuis la carte qu'on mesure, et il marche dans les deux cas. */
+  await pg.route("**/*",(r)=>{
+    if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+    refusees++; return r.abort();
+  });
   await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");localStorage.setItem("magoob","1");localStorage.setItem("magolang","fr");}catch(e){}});
   if(init)await pg.addInitScript(init);
   const cdp=await ctx.newCDPSession(pg);
@@ -232,6 +260,7 @@ let ko=0;
 for(const [nom,ok,det] of etapes){ if(!ok)ko++; console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(96)+" "+det); }
 console.log("\n  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,4).forEach(e=>console.log("    "+e));
+console.log("  requetes refusees par la coupure : "+refusees);
 console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
 await nav.close(); srv.close();
 process.exit(ko===0&&erreurs.length===0?0:1);

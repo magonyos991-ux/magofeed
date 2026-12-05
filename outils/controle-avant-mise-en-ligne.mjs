@@ -1,12 +1,20 @@
 /* CONTROLE AVANT MISE EN LIGNE : on parcourt l'application comme un
    utilisateur, ecran par ecran, et on echoue au moindre accroc. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
 import { createServer } from "node:http";import { readFile } from "node:fs/promises";import { extname, join } from "node:path";
-const R="/home/user/magofeed";const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
+import { RACINE } from "./racine.mjs";
+/* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs, PAS PAR UN CHEMIN EN DUR.
+   C'etait « await import("/opt/node22/lib/node_modules/playwright/index.js") »
+   puis « executablePath: "/opt/pw-browsers/chromium" » : deux chemins qui
+   n'existent que dans le conteneur de developpement. L'outil qui s'appelle
+   « controle avant mise en ligne » ne demarrait donc que sur une machine, et
+   il ne pouvait etre branche nulle part. navigateur.mjs cherche le VRAI
+   Chromium la ou il est, et le dit a voix haute s'il ne le trouve pas. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
+const R=RACINE;const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}catch{s.writeHead(404);s.end("");}});
 await new Promise(r=>srv.listen(0,r));const port=srv.address().port;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+const nav=await ouvrirNavigateur({});
 const ctx=await nav.newContext({viewport:{width:390,height:844},
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
@@ -26,6 +34,19 @@ const EXTERIEUR=t=>/blocked by CORS policy/i.test(t)&&!/^https?:\/\/127\.0\.0\.1
 pg.on("console",m=>{ if(m.type()==="error"){const t=m.text();
   if(!/ERR_CERT|ERR_FAILED|ERR_TOO_MANY|net::|Failed to load resource|firestore|Firebase/i.test(t)&&!EXTERIEUR(t))
     erreurs.push("console : "+t.slice(0,140)); }});
+/* ══ AUCUN RESEAU, POUR DE VRAI ═══════════════════════════════════════════
+   Sonde du 29/11 sur les essais qui servent l'app depuis leur propre serveur :
+   la page chargeait le SDK Firebase depuis gstatic, appelait
+   identitytoolkit/accounts:signUp — un compte anonyme CREE dans la vraie base
+   a chaque passage — puis ecrivait presence/{uid} et lisait la production.
+   Un essai qui sert l'app lui-meme n'a aucune raison de sortir : tout ce qui
+   sort est involontaire, et rend la mesure dependante du reseau et des
+   donnees reelles. On coupe tout sauf notre propre serveur. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});

@@ -33,7 +33,26 @@
    Lancer :  MAGO_RACINE=$PWD node outils/essai-amorcage.mjs
    La scene emulateur demande firebase-tools (npm install dans
    functions-a-deployer/tests-regles) ; sans lui, elle est dite « non jouee ». */
-const { chromium, devices } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ LE NAVIGATEUR NE SE CHOISIT PLUS ICI ═════════════════════════════════
+   « /opt/node22/… » et « /opt/pw-browsers/chromium » n'existent que dans le
+   conteneur de developpement : cet outil ne pouvait donc tourner nulle part
+   ailleurs. outils/navigateur.mjs cherche le vrai Chromium la ou il est et
+   ecarte le « headless shell », qui n'implemente pas l'API des permissions.
+
+   ET CET OUTIL NE CREE PAS DE COMPTE EN PRODUCTION, contrairement a ce que
+   j'avais ecrit le 30/11 d'apres ses seuls motifs de route. Mesure, en
+   bloquant la tentative pour ne rien creer : sa seule scene qui ouvre l'API
+   (« sdk:true, api:true ») tourne en mode repetition, et l'URL de creation de
+   compte y est
+
+       http://127.0.0.1:9399/identitytoolkit.googleapis.com/v1/accounts:signUp
+
+   c'est-a-dire l'emulateur Auth LOCAL, pas Google. Les autres scenes laissent
+   sdk et api a false, donc le SDK ne se charge meme pas. La seule sortie reelle
+   mesuree est fonts.googleapis.com, une feuille de style. Ce qui manquait a cet
+   outil etait donc la portabilite, pas la fermeture. */
+const { devices } = await playwright();
+import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile, writeFile, copyFile, mkdtemp, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -43,8 +62,9 @@ import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createServer as serveurNet } from "node:net";
+import { RACINE } from "./racine.mjs";
 
-const R=process.env.MAGO_RACINE||"/home/user/magofeed";
+const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const PROJET="magofeed-7f621";   /* celui de firebaseConfig : l'app en mode repetition parle a cet espace */
 
@@ -75,7 +95,13 @@ function portLibre(depart){
     s.once("listening",()=>{const p=s.address().port;s.close(()=>ok(p));});s.listen(depart,"127.0.0.1");});
 }
 const proxy=process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:"127.0.0.1,localhost"}:undefined;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium",args:["--no-sandbox"],proxy});
+let nav;
+try{ nav=await ouvrirNavigateur({args:["--no-sandbox"],proxy}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », pas « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  process.exit(2);
+}
 
 /* Le telephone : iPhone 13, CPU ralenti, tuiles et photos abortees, Firebase
    injoignable (API, SDK) sauf demande contraire, intro deja vue. */
@@ -114,6 +140,23 @@ const attendre=async(pg,fn,ms)=>{try{await pg.waitForFunction(fn,undefined,{time
 
 const etapes=[];
 function verifier(nom,cond,detail){etapes.push([nom,!!cond,detail||""]);}
+/* ══ UNE SCENE NON JOUEE N'EST PAS UNE SCENE REUSSIE ══════════════════════
+   CE QUE LE CONTROLE NEGATIF DU 29/11 A TROUVE. En voulant verifier que le
+   nouveau code 2 partait bien quand gstatic est injoignable, l'essai a pris un
+   AUTRE chemin : « NON JOUE 7. scene emulateur : firebase-tools absent »,
+   affiche puis oublie. Cette branche n'inscrivait rien dans etapes, donc ko
+   restait a 0, donc la derniere ligne annoncait « TOUT EST VERT » et le code
+   de sortie etait 0 — pour un essai dont une scene sur sept n'avait pas
+   tourne.
+   C'est la forme discrete du faux-vert : pas un process.exit(0) qu'un grep
+   trouve, mais un controle qui n'est ni vert ni rouge et qu'on ne compte pas.
+   Je l'avais manque en cherchant « process.exit(0) » et en annonçant qu'il
+   n'en restait qu'un ; c'est le controle negatif, pas la recherche, qui l'a
+   montre.
+   Desormais : la liste est tenue, elle est reaffichee a la fin, et elle decide
+   du code de sortie. 1 l'emporte sur 2 quand les deux sont vrais : « j'ai
+   mesure et c'est faux » est plus informatif que « il me manque un outil ». */
+const nonJoues=[];
 /* Le bug a injecter dans l'INIT : window.addEventListener("appinstalled", …)
    n'est appele qu'une fois, DANS le bloc INIT. Le faire lever une exception,
    c'est exactement « une nouvelle version qui plante au demarrage ». */
@@ -130,8 +173,20 @@ if(process.env.MAGO_SCENE_JOURNAL){
   await pg.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:"commit"});
   const sdkLa=await attendre(pg,()=>!!window.db&&!!window.__magoRepetition,40000);
   if(!sdkLa){
-    console.log("   NON JOUE  scene emulateur : le SDK Firebase (gstatic) n'est pas joignable d'ici");
-    await ctx.close();await nav.close();await couper(srv);process.exit(0);
+    /* CODE 2, PAS CODE 0. Le message etait honnete — « NON JOUE » — et le code
+       de sortie disait le contraire : 0, un succes, alors que cette ligne
+       abandonne la scene ET tout ce qui suit. C'est le dernier faux-vert de ce
+       genre dans le depot ; les quatre autres ont ete retires le 29/11
+       (essai-navigateur, essai-carte-doigt et les deux de
+       interface-chasse-navigateur). Code 2 veut dire « je n'ai pas pu
+       mesurer », et se distingue du code 1 « j'ai mesure et c'est faux ».
+       Le jour ou cet outil entre dans un workflow — ce que
+       outils/controle-deploiement.mjs interdit pour l'instant, parce qu'il
+       lance chromium lui-meme avec un chemin en dur — l'etape echouera au lieu
+       d'annoncer un succes sans avoir rien regarde. */
+    console.log("   ARRET  scene emulateur : le SDK Firebase (gstatic) n'est pas joignable d'ici");
+    console.log("          cet essai n'a PAS mesure cette scene, ni les suivantes");
+    await ctx.close();await nav.close();await couper(srv);process.exit(2);
   }
   const auth=await attendre(pg,()=>!!window._fbUser,30000);
   verifier("emulateur : l'auth anonyme donne une identite",auth,"window._fbUser");
@@ -325,7 +380,7 @@ if(process.env.MAGO_SCENE_JOURNAL){
   const TESTS=join(R,"functions-a-deployer","tests-regles");
   const FIREBASE=join(TESTS,"node_modules",".bin","firebase");
   if(!existsSync(FIREBASE)){
-    console.log("   NON JOUE  7. scene emulateur : firebase-tools absent (npm install dans functions-a-deployer/tests-regles)");
+    nonJoues.push("7. scene emulateur : firebase-tools absent (npm install dans functions-a-deployer/tests-regles)");
   }else{
     const base=await portLibre(8600+Math.floor(Math.random()*300)); const pAuth=await portLibre(base+1000);
     const tmp=await mkdtemp(join(tmpdir(),"mago-amorcage-"));
@@ -350,6 +405,9 @@ for(const [nom,ok,det] of etapes){
   if(!ok)ko++;
   console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(92)+" "+det);
 }
-console.log("\n  "+(ko===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
+for(const n of nonJoues)console.log("   NON JOUE  "+n);
+console.log("\n  "+(ko?ko+" CONTROLE(S) EN ECHEC"
+  :nonJoues.length?nonJoues.length+" SCENE(S) NON JOUEE(S) — cet essai n'a pas tout mesure"
+  :"TOUT EST VERT"));
 await nav.close();
-process.exit(ko===0?0:1);
+process.exit(ko?1:(nonJoues.length?2:0));

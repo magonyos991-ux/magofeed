@@ -357,16 +357,69 @@ function destinationDuTap(data, n) {
 self.addEventListener("push", function(event) {
   var data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) {}
+  /* IL N'Y A PAS DE CLE « webpush » DANS CE QUI ARRIVE ICI, ET C'EST VERIFIE.
+     Une version de ce fichier lisait data.webpush.notification, en croyant que
+     le bloc « webpush » du serveur arrivait tel quel. Il n'arrive jamais : FCM
+     l'APLATIT avant la livraison. Trois sources, toutes relues :
+       - le service worker officiel de Google
+         (gstatic.com/firebasejs/10.12.2/firebase-messaging-sw.js) teste
+         « payload.notification » au premier niveau, et le mot « webpush »
+         n'apparait pas une seule fois dans tout le fichier ;
+       - l'interface MessagePayloadInternal du SDK ne connait que notification,
+         data, fcmOptions, from, collapse_key et fcmMessageId ;
+       - la reference REST de FCM dit que webpush.notification « override » les
+         champs de la notification commune : il les REMPLACE, il ne s'ajoute
+         pas a cote.
+     Ce qui arrive ici porte donc toujours son titre au premier niveau, et le
+     bloc webpush du serveur ne sert qu'a ajouter icone, badge et lien. Ne
+     remets pas cette lecture : elle a fait croire a une panne qui etait
+     ailleurs (un seul jeton push par compte, vole par le dernier appareil
+     ouvert — voir outils-admin.js). */
   var n = data.notification || data.data || {};
-  if (!n.title && !n.body) return; // payload notification natif : déjà affiché par le navigateur
-  event.waitUntil(
-    self.registration.showNotification(n.title || "Magofeed", {
-      body: n.body || "",
-      icon: "icons/icon-192.png",
-      badge: "icons/icon-192.png",
-      data: { url: destinationDuTap(data, n) }
-    })
-  );
+
+  /* NE JAMAIS SORTIR SANS RIEN AFFICHER. L'ancienne ligne etait
+       if (!n.title && !n.body) return;  // deja affiche par le navigateur
+     et son commentaire etait FAUX : aucun navigateur n'affiche un message
+     poussé tout seul, c'est toujours le service worker qui doit le faire.
+     Une poussee qui n'affiche rien est une « poussee silencieuse » : Safari
+     sur iPhone et Chrome la comptent comme un abus et finissent par retirer
+     l'abonnement — donc plus aucune notification, et plus rien pour le dire.
+     Les onze chemins d'envoi du projet portent tous un titre non vide, donc ce
+     repli ne devrait jamais s'afficher ; il existe pour qu'une charge
+     inattendue ne casse pas le canal. */
+  var titre = n.title || "Magofeed";
+  var corps = n.body || "";
+  /* LE « tag » DU SERVEUR ETAIT JETE ICI, ET LA PROMESSE NE TENAIT PAS.
+     messages-push.js pose un tag par conversation, avec en commentaire « UNE
+     NOTIFICATION PAR CONVERSATION » : c'est le mecanisme qui fait qu'un
+     deuxieme message remplace le premier au lieu de s'empiler. Mais ce
+     fichier reconstruisait ses options sans jamais lire n.tag, donc rien ne
+     remplacait rien : vingt messages faisaient vingt notifications. Mesure
+     faite avec le vrai gestionnaire et la charge telle que FCM la livre : deux
+     messages d'une meme conversation, deux notifications empilees.
+     Corollaire : le bug que ce commentaire disait avoir repare — « deux
+     personnes vous demandent en ami, vous n'en voyez qu'une, en silence » —
+     n'etait pas atteignable sur le web, faute de tag. Il le devient
+     maintenant, et c'est voulu : une notification par conversation, la
+     derniere, et non une pile qu'on ne peut plus balayer. */
+  var options = {
+    body: corps,
+    icon: "icons/icon-192.png",
+    badge: "icons/icon-192.png",
+    data: { url: destinationDuTap(data, n) }
+  };
+  /* LE TAG REMPLACE, ET « renotify » REALERTE.
+     AVEC LE TAG SEUL, LE DEUXIEME MESSAGE D'UNE CONVERSATION ETAIT MUET. La
+     Notifications API remplace bien la notification de meme tag, mais elle ne
+     refait sonner le telephone QUE si renotify vaut true. Sans lui : Lea ecrit
+     « Tu es ou ? », le telephone sonne ; Lea ecrit « J'ai trouve la
+     Fritz-Kola ! », et plus rien — pas de son, pas de vibration, pas de
+     banniere. Le second message n'existait pas pour la personne jusqu'a ce
+     qu'elle rouvre l'app d'elle-meme. C'est le cas NORMAL d'une conversation :
+     tous les messages apres le premier, tant que le premier n'est pas balaye.
+     Un mot repare ca ; l'ecrasement reste voulu, l'alerte revient. */
+  if (n.tag) { options.tag = String(n.tag); options.renotify = true; }
+  event.waitUntil(self.registration.showNotification(titre, options));
 });
 
 self.addEventListener("notificationclick", function(event) {

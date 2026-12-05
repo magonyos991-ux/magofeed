@@ -1,13 +1,38 @@
 /* Teste par PAIRES, la seule chose qui compte : ces deux fiches fusionnent-
    elles ? Deux recettes identiques et meme marque et meme categorie = fusion. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* ══ CET OUTIL N'AVAIT AUCUNE ROUTE, ET IL CHOISISSAIT SON NAVIGATEUR ══════
+   Mesure du 29/11 : une page de Magofeed servie sans coupure charge le SDK
+   Firebase depuis gstatic, appelle identitytoolkit/accounts:signUp — donc
+   CREE un compte anonyme dans la base de production — puis ecrit
+   presence/{uid} et ouvre des ecouteurs sur les vraies donnees. Compte a la
+   main le 30/11 : cet outil etait l'un des trois qui n'avaient aucune route du
+   tout, avec essai-entree-catalogue et essai-horaires.
+   Et « /opt/node22/… » comme « /opt/pw-browsers/chromium » n'existent que dans
+   le conteneur de developpement, ce qui empechait de le brancher ou que ce
+   soit. outils/navigateur.mjs cherche le vrai Chromium la ou il est et ecarte
+   le « headless shell », qui n'implemente pas l'API des permissions. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";import { readFile } from "node:fs/promises";import { extname, join } from "node:path";
-const R="/home/user/magofeed";const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
+import { RACINE } from "./racine.mjs";
+const R=RACINE;const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}catch{s.writeHead(404);s.end("");}});
 await new Promise(r=>srv.listen(0,r));const port=srv.address().port;
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+let nav;
+try{ nav=await ouvrirNavigateur({}); }
+catch(e){
+  /* CODE 2 : « je n'ai pas pu mesurer », et non « tout va bien ». */
+  console.error("ARRET : aucun navigateur utilisable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 const pg=await nav.newPage({viewport:{width:390,height:844}});
+/* Tout sauf notre propre serveur. Une page servie en local n'a aucune raison
+   legitime d'aller dehors : ce qui sort est involontaire. */
+let refusees=0;
+await pg.route("**/*",(r)=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});

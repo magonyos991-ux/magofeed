@@ -11,12 +11,17 @@
        magasin, y compris a cote d'une pastille disant « Ouvert » ;
      - la vignette de la feuille de carte etait peinte en rouge « ferme » pour
        tous les magasins, a toute heure. */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const R="/home/user/magofeed";
+/* LA RACINE EST DEDUITE DE L'EMPLACEMENT DE CE FICHIER, PAS ECRITE EN DUR.
+   Elle valait « /home/user/magofeed » : ce controle ne pouvait donc tourner
+   que sur une seule machine, ce qui explique en partie qu'il n'ait jamais ete
+   branche au deploiement. */
+const R=fileURLToPath(new URL("..", import.meta.url));
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
 const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}
@@ -24,12 +29,26 @@ const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]
 await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+const nav=await ouvrirNavigateur();
 const ctx=await nav.newContext({viewport:{width:390,height:844},
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
+/* ══ AUCUN RESEAU, POUR DE VRAI ═══════════════════════════════════════════
+   CET ESSAI NE COUPAIT RIEN DU TOUT. Sonde du 29/11 : la page chargeait le SDK
+   Firebase depuis gstatic, appelait identitytoolkit/accounts:signUp — donc un
+   compte anonyme CREE dans la vraie base a chaque passage — ecrivait
+   presence/{uid} et lisait la production. Le commentaire plus bas disait meme
+   attendre que « Firebase ait livre ses magasins », c'est-a-dire les vrais
+   magasins d'Ilias : la scene mesurait alors la latence du reseau.
+   On coupe tout sauf notre propre serveur, comme outils/essai-alerte-admin.mjs.
+   Mesure apres coupure : tous les controles restent verts. */
+let refusees = 0;
+await pg.route("**/*", (r) => {
+  if (r.request().url().startsWith(`http://127.0.0.1:${port}/`)) return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{localStorage.setItem("magoOnboard","1");}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&typeof window.openLabel==="function",{timeout:40000});
@@ -249,12 +268,26 @@ zero.forEach(z=>{
 
 /* Controle de source pour les gestes qu'on ne peut pas declencher ici. */
 import { readFile as _lire } from "node:fs/promises";
+import { sansCommentairesHtml, nettoyageFiable, REPERES_NOTIFS } from "./sans-commentaires.mjs";
 /* On retire les commentaires AVANT de chercher : ce fichier en contient des
    milliers, et plusieurs CITENT les phrases fautives pour expliquer pourquoi
    elles ont ete retirees. Chercher dedans ferait echouer le controle sur sa
    propre explication. */
-const srcBrut=await _lire("/home/user/magofeed/index.html","utf8");
-const src=srcBrut.replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,"");
+const srcBrut=await _lire(R+"/index.html","utf8");
+/* LE MEME NETTOYAGE QU'AILLEURS, ET LA MEME VERIFICATION. Un simple replace
+   de slash-etoile voyait un debut de commentaire dans accept="image/*"
+   (index.html:808) et avalait 859 lignes d'un coup, 33 % du fichier en tout.
+   Les controles ci-dessous sont des controles d'ABSENCE : moins le texte
+   contient de code, plus ils passent. Mesure du 28/11 : les phrases interdites
+   remises dans le panneau des notifications, et ce fichier n'a rien vu. */
+const src=sansCommentairesHtml(srcBrut);
+{
+  const _e=nettoyageFiable(srcBrut,src,REPERES_NOTIFS);
+  if(_e.perdus.length){
+    console.log("  ECHEC  le nettoyage des commentaires a mange l'ecran : "+_e.perdus.join(", "));
+    process.exitCode=1;
+  }
+}
 const interdits=[
   ["photo de decouverte","Photo envoy"],
   ["format ajoute","Format ajout"],
@@ -451,13 +484,30 @@ const zeros=await pg.evaluate(async()=>{
 });
 v("aucun horaire connu : pas de « 0 ouvert »",
   !/0\s*ouvert/.test(zeros.sansHoraires),"« "+zeros.sansHoraires.replace(/\s+/g," ").trim()+" »");
-v("horaires connus : le badge revient",
-  /8\s*ouverts/.test(zeros.avecHoraires),"« "+zeros.avecHoraires.replace(/\s+/g," ").trim()+" »");
+/* CE CONTROLE A TOUJOURS ETE ROUGE, A CAUSE DE SON PROPRE MOTIF.
+   Il cherchait « 8 ouverts » contre un badge qui ecrit « ouvert(s) » : avec la
+   parenthese, le motif ne pouvait JAMAIS correspondre, et le nombre affiche
+   depend de l'etat de la liste au moment de l'acte (12 aujourd'hui, 8 avant).
+   Resultat : « 1 CONTROLE(S) EN ECHEC » sur une app qui va bien, a chaque
+   lancement — et un controle qui crie au loup sans raison apprend a ignorer
+   les controles. Ce qu'on veut savoir est : le badge revient-il, avec un
+   nombre ? C'est ca qu'on mesure maintenant. */
+v("horaires connus : le badge revient avec un nombre",
+  /\d+\s*ouvert/.test(zeros.avecHoraires),"« "+zeros.avecHoraires.replace(/\s+/g," ").trim()+" »");
 v("magasin allege : on ne dit pas « 0 referencee »",
   !/^0\s/.test(zeros.compteAllege)&&/Lecture/i.test(zeros.compteAllege),
   "« "+zeros.compteAllege+" »");
 v("magasin allege : pas d'« aucune boisson »",
   !/aucune boisson/i.test(zeros.listeAllege),"« "+zeros.listeAllege.slice(0,60)+" »");
+
+/* DEUX CONTROLES, PAS UN. « Le SDK n'est pas la » serait vert aussi le jour ou
+   le motif de route ne correspond plus a rien et ou le module echoue pour une
+   autre raison. On exige donc AUSSI que des requetes aient ete refusees : l'app
+   a bien essaye de sortir, et elle n'a pas pu. */
+const sdkCharge = await pg.evaluate(() => typeof window.fbMesConversations === "function");
+v("l'essai n'a pas touche la production", sdkCharge === false,
+  sdkCharge ? "le SDK Firebase S'EST charge" : "le SDK Firebase ne s'est pas charge");
+v("la coupure a refuse des requetes vers l'exterieur", refusees > 0, refusees + " requetes refusees");
 
 console.log("\n  L'APPLICATION N'AFFIRME QUE CE QU'ELLE SAIT\n");
 let ko=0;

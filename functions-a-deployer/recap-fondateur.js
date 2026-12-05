@@ -17,12 +17,14 @@
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { initializeApp, getApps } = require("firebase-admin/app");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
-const { getMessaging } = require("firebase-admin/messaging");
 
 if (!getApps().length) initializeApp();
 const db = getFirestore();
 const REGION = "europe-west1";              // ADAPTE si ton projet est ailleurs
 const APP_URL = "https://magonyos991-ux.github.io/magofeed/";
+
+/* Tous les appareils de chaque administrateur : voir le bloc d'outils-admin.js. */
+const { jetonsDe, envoyerLot, message } = require("./outils-admin");
 
 // Comptage agrégé (≈1 lecture par tranche de 1000 docs) — silencieux si erreur.
 async function count(q) {
@@ -58,35 +60,34 @@ exports.dailyFounderRecap = onSchedule(
 
     // Destinataires = tous les admins (collection "admins") qui ont un token push.
     const admins = await db.collection("admins").get();
-    const tokens = [];
+    /* TOUS LES APPAREILS DE CHAQUE ADMINISTRATEUR. En ne lisant que « token »,
+       le recap partait vers le dernier appareil ouvert — l'ordinateur ouvert
+       cinq minutes la veille — et pas vers le telephone. Voir outils-admin.js. */
+    /* UID ET CLE VOYAGENT AVEC CHAQUE MESSAGE. Sans eux, un jeton mort n'est
+       jamais retire : ce chemin appelait sendEach et ne lisait que
+       successCount, donc l'appareil disparu d'un administrateur restait dans
+       son document a vie, et chaque recap repartait vers lui. */
+    const envois = [];
     for (const a of admins.docs) {
       try {
-        const tk = await db.collection("pushTokens").doc(a.id).get();
-        const token = tk.exists && tk.data().token;
-        if (token) tokens.push(token);
-      } catch (e) { /* admin sans token push : on saute */ }
+        for (const j of await jetonsDe(a.id)) {
+          envois.push({ uid: a.id, cle: j.cle, msg: Object.assign(
+            message(title, body, { type: "founderRecap" }), { token: j.token }) });
+        }
+      } catch (e) { /* admin sans jeton push : on saute */ }
     }
-    if (!tokens.length) {
+    if (!envois.length) {
       console.log("Récap : aucun admin avec token push (active les notifs dans l'app).");
       return;
     }
 
-    const messages = tokens.map((token) => ({
-      token: token,
-      notification: { title: title, body: body },
-      data: { type: "founderRecap" },
-      webpush: {
-        notification: { icon: "icons/icon-192.png", badge: "icons/icon-192.png" },
-        fcmOptions: { link: APP_URL },
-      },
-    }));
-
-    try {
-      const res = await getMessaging().sendEach(messages);
-      console.log("Récap fondateur envoyé : " + res.successCount + "/" + tokens.length + ".");
-    } catch (e) {
-      console.warn("recap send:", e && e.message);
-    }
+    /* envoyerLot lit la reponse de Google, elague les entrees mortes et rend
+       des chiffres vrais. « successCount/tokens.length » n'etait pas faux,
+       mais il ne disait rien de POURQUOI un envoi manquait, et n'elaguait rien. */
+    const r = await envoyerLot(envois);
+    console.log("Récap fondateur : " + r.acceptes + "/" + r.envoyes + " appareil(s) accepté(s)"
+      + (r.elagues ? ", " + r.elagues + " entrée(s) morte(s) retirée(s)" : "")
+      + (r.codes.length ? " — " + r.codes.join(" / ") : "") + ".");
   }
 );
 

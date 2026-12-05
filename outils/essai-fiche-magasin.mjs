@@ -20,15 +20,35 @@
    Lancer :  node outils/essai-fiche-magasin.mjs
    ============================================================================ */
 
+/* ============================================================================
+   CET OUTIL N'AVAIT QU'UNE DEMI-COUPURE, ET IL CHOISISSAIT SON NAVIGATEUR
+   ----------------------------------------------------------------------------
+   CE QU'IL FAISAIT AVANT. Mesure du 29/11 au compteur de requetes : une page
+   de Magofeed servie sans coupure charge le SDK Firebase depuis gstatic,
+   appelle identitytoolkit/accounts:signUp — donc CREE un compte anonyme dans
+   la base de PRODUCTION du proprietaire, a chaque passage — puis ecrit
+   presence/{uid} et ouvre des ecouteurs sur les vraies donnees. Ici la seule
+   route posee ne nommait qu'openfoodfacts.org : elle laissait donc passer
+   gstatic et identitytoolkit, c'est-a-dire precisement ce qui coute.
+
+   CE QUE LA COUPURE CHANGE. Rien d'autre que notre propre serveur ne passe.
+   Cet essai ne mesure que du rendu local — renderStoreDetail sur un magasin
+   fabrique a la main, le nombre de lignes posees et des millisecondes : il
+   n'avait besoin d'aucune requete sortante, et mesure donc la meme chose
+   qu'avant, sans la base de quelqu'un d'autre.
+
+   ET LE NAVIGATEUR. « /opt/pw-browsers/chromium », que portait la constante
+   NAVIGATEUR, n'existe que dans le conteneur de developpement : un essai qui
+   ne demarre que sur une machine ne peut etre branche a aucun workflow.
+   outils/navigateur.mjs cherche le vrai Chromium la ou il est et ecarte le
+   « headless shell », qui fait tomber en silence les controles de permission.
+   ============================================================================ */
+
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 
-let chromium;
-try { ({ chromium } = await import("playwright")); }
-catch { console.log("playwright n'est pas installe — essai saute (npm i -D playwright)"); process.exit(0); }
-
-const NAVIGATEUR = process.env.CHROMIUM || "/opt/pw-browsers/chromium";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
@@ -46,14 +66,35 @@ const srv = createServer(async (q, r) => {
 });
 await new Promise((ok) => srv.listen(8107, ok));
 
+/* UN ESSAI QUI NE PEUT PAS MESURER SORT EN CODE 2, PAS EN CODE 0.
+   CE QUE LA RELECTURE DU 29/11 A MESURE. Rendre 0 — un SUCCES — quand le
+   navigateur est introuvable est exactement la classe de defaut que le commit
+   du 28/11 au soir a retiree du CI (« trois controles ne mesuraient rien sans
+   le dire ») : elle vivait encore dans cinq endroits de trois fichiers. Le
+   jour ou l'un d'eux entre dans un workflow qui n'installe pas Chromium, il
+   annonce le succes sans rien regarder. Code 2 veut dire « je n'ai pas pu
+   mesurer », et se distingue du code 1 (« j'ai mesure et c'est faux »). Une
+   etape de workflow echoue sur l'un comme sur l'autre : plus de faux vert
+   possible. Playwright absent arrive ici aussi, par ouvrirNavigateur. */
 let nav;
-try { nav = await chromium.launch({ executablePath: NAVIGATEUR }); }
-catch (e) { console.log("aucun navigateur utilisable (" + String(e.message).slice(0, 90) + ") — essai saute"); srv.close(); process.exit(0); }
+try { nav = await ouvrirNavigateur({}); }
+catch (e) {
+  console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure");
+  srv.close(); process.exit(2);
+}
 
 const page = await nav.newPage();
 const plantages = [];
 page.on("pageerror", (e) => plantages.push(String(e).slice(0, 160)));
-await page.route("**://*.openfoodfacts.org/**", (r) => r.abort());
+/* Tout sauf notre propre serveur. Une page servie en local n'a aucune raison
+   legitime d'aller dehors, et la route d'avant ne nommait qu'openfoodfacts :
+   elle laissait passer les appels comptes le 29/11 (SDK gstatic, signUp,
+   ecriture de presence/{uid}). Le port est celui du goto, en dur comme lui. */
+let refusees = 0;
+await page.route("**/*", (r) => {
+  if (r.request().url().startsWith("http://localhost:8107/")) return r.continue();
+  refusees++; return r.abort();
+});
 await page.goto("http://localhost:8107/index.html", { waitUntil: "load" });
 await page.waitForTimeout(2500);
 
@@ -136,5 +177,6 @@ dit("aucun plantage pendant l'essai", plantages.length === 0, plantages.join(" ;
 let ko = 0;
 console.log("");
 for (const [ok, nom, note] of etapes) { if (!ok) ko++; console.log((ok ? "ok   " : "ECHEC") + " | " + nom + (note ? "  — " + note : "")); }
+console.log(refusees + " requete(s) vers l'exterieur refusee(s) par la coupure");
 console.log("\n" + (etapes.length - ko) + "/" + etapes.length + " conformes");
 process.exit(ko ? 1 : 0);

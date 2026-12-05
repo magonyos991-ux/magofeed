@@ -20,6 +20,8 @@
 */
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { RACINE } from "./racine.mjs";
+import { retirerCommentairesJs } from "./sans-commentaires.mjs";
 
 const DOSSIER = "functions-a-deployer";
 const README = join(DOSSIER, "README.md");
@@ -87,6 +89,571 @@ if (liste) {
   const enTrop = liste.filter((m) => modules.indexOf(m) === -1);
   if (enTrop.length) console.log("  .  | telecharges sans etre exiges (normal pour un script manuel) : " + enTrop.join(", "));
 }
+/* ══ ET LE FLOT DE CONTROLE DE LA COMMANDE, PAS SEULEMENT SA LISTE ═════════
+   CE QUE CE CONTROLE NE REGARDAIT PAS. Il n'extrayait que la liste
+   @("a.js","b.js",...) et imprimait « TOUT EST CONFORME » quel que soit le
+   reste. Or le README affirme que la commande « s'arrete au premier
+   probleme » : les 29 telechargements avaient bien recu un garde, les trois
+   « cd » n'en avaient aucun. En PowerShell, « cd » vers un dossier absent est
+   une erreur NON TERMINANTE : la commande continue, dans le mauvais
+   repertoire, et les 29 fichiers du serveur se telechargent la ou l'invite
+   s'est ouverte. Et « exit 1 » termine la session, donc ferme la fenetre avec
+   le message qu'il vient d'imprimer.
+   Un README qui promet un garde-fou qu'il n'a pas est de la meme famille
+   qu'un ecran qui affirme ce qu'il ne sait pas. On le mesure donc ici. */
+{
+  const md = readFileSync(README, "utf8");
+  const blocs = Array.from(md.matchAll(/```powershell\n([\s\S]*?)```/g)).map((m) => m[1]);
+  dit(blocs.length >= 1, "le README porte bien au moins un bloc PowerShell ("
+    + blocs.length + " trouve(s) — si 0, les controles suivants ne mesurent rien)");
+  const principal = blocs.find((b) => /foreach \(\$f in @\(/.test(b)) || "";
+  dit(principal.length > 200, "la commande de secours a bien ete retrouvee dans le README");
+  if (principal) {
+    /* Un « cd » nu, pas « Set-Location -ErrorAction Stop ». On cherche le mot
+       isole, pour ne pas confondre avec un nom de fichier qui le contient. */
+    const cdNus = (principal.match(/(^|;|\{)\s*cd\s/g) || []).length;
+    dit(cdNus === 0, "aucun « cd » sans garde dans la commande ("
+      + cdNus + " trouve(s) ; il faut « Set-Location -ErrorAction Stop »)");
+    const setLoc = (principal.match(/Set-Location\s+-ErrorAction\s+Stop/g) || []).length;
+    const setLocTotal = (principal.match(/Set-Location/g) || []).length;
+    dit(setLocTotal > 0 && setLoc === setLocTotal,
+      "chaque changement de dossier porte « -ErrorAction Stop » (" + setLoc + " sur " + setLocTotal + ")");
+    const exits = (principal.match(/(^|;|\{)\s*exit\s+\d/g) || []).length;
+    dit(exits === 0, "aucun « exit » : il fermerait la fenetre avec le message qu'il vient d'imprimer ("
+      + exits + " trouve(s) ; il faut « throw »)");
+    /* Chaque « firebase deploy » sauf le dernier doit etre suivi d'un test du
+       code de sortie : sinon un echec n'arrete pas le suivant. */
+    const deploiements = (principal.match(/firebase deploy/g) || []).length;
+    const tests = (principal.match(/\$LASTEXITCODE/g) || []).length;
+    dit(deploiements >= 3 && tests >= deploiements - 1,
+      deploiements + " « firebase deploy » et " + tests + " test(s) de \$LASTEXITCODE "
+      + "(il en faut au moins un de moins que de deploiements)");
+    /* Et la phrase du README ne doit promettre un arret que si les gardes y
+       sont. Les deux se tiennent : si quelqu'un retire les gardes, ce controle
+       rougit avant que la phrase ne devienne fausse. */
+    dit(/s'arrête au premier\s+problème/.test(md.replace(/>\s*/g, "").replace(/\n/g, " ")),
+      "le README annonce bien l'arret au premier probleme (c'est ce que les controles ci-dessus tiennent)");
+  }
+}
+
+/* ══ L'ENVOI ET LE DEPLOIEMENT NE DOIVENT PAS VIVRE DANS LE MEME JOB ═══════
+   CE QUE PERSONNE NE MESURAIT, ET CE QUE CA A COUTE DEUX FOIS.
+   Le 26/11, l'artefact du site est finalise a 05:55:06,077 et deploy-pages
+   interroge l'API a 05:55:06,370 — 293 ms plus tard — « Found 0 artifact(s) ».
+   Le 29/11, run 46234324326 : finalise a 06:41:55,639 (ID 15299223272,
+   7 142 003 octets), interroge a 06:41:56,005 — 363 ms — meme reponse. Dans
+   les deux cas l'artefact EXISTE : c'est l'API de GitHub qui ne l'a pas encore
+   propage. Et dans les deux cas le site est reste sur sa version precedente,
+   sans que rien ne le dise.
+
+   Tant que l'envoi et le deploiement sont dans le MEME job, il n'y a que
+   quelques centaines de millisecondes entre les deux. Un job separe demarre un
+   runner neuf : des dizaines de secondes passent, et la course disparait
+   largement. C'est aussi la forme documentee par GitHub pour un site construit
+   (starter pages/jekyll.yml). Et cela desarme la moitie du piege du bouton
+   « Re-run » : « Re-run failed jobs » ne relance plus le job qui televerse.
+
+   Ce controle-ci tient la separation : sans lui, une refonte future peut
+   remettre les deux dans le meme job sans que rien ne rougisse, et la course
+   revient.
+
+   PAS DE DEPENDANCE : on ne charge PAS js-yaml, qui n'est installe que dans
+   functions-a-deployer/tests-regles et donc absent du job qui publie le site.
+   Un controle qui ne demarre pas la ou il doit tourner ne mesure rien. On
+   decoupe donc le fichier par ses cles de job — une ligne « <nom>: » a deux
+   espaces d'indentation — et on lit le texte de chaque bloc. */
+{
+  const chemin = join(RACINE, ".github", "workflows", "pages.yml");
+  let lignes = null;
+  try { lignes = readFileSync(chemin, "utf8").split(/\r?\n/); } catch (e) { lignes = null; }
+  dit(!!lignes, "pages.yml est lisible" + (lignes ? "" : " — ILLISIBLE, les controles suivants ne mesurent rien"));
+  if (lignes) {
+    /* On ne commence a decouper qu'apres la ligne « jobs: », pour ne pas
+       prendre « on: », « permissions: » ou « concurrency: » pour des jobs. */
+    const iJobs = lignes.findIndex((l) => /^jobs:\s*$/.test(l));
+    dit(iJobs !== -1, "pages.yml porte bien une section « jobs: »"
+      + (iJobs === -1 ? " — introuvable, les controles suivants ne mesurent rien" : ""));
+    const blocs = [];
+    if (iJobs !== -1) {
+      for (let i = iJobs + 1; i < lignes.length; i++) {
+        const m = /^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/.exec(lignes[i]);
+        if (m) blocs.push({ nom: m[1], debut: i, lignes: [] });
+        else if (blocs.length) blocs[blocs.length - 1].lignes.push(lignes[i]);
+      }
+    }
+    dit(blocs.length >= 2, "au moins deux jobs trouves dans pages.yml ("
+      + (blocs.map((b) => b.nom).join(", ") || "aucun") + ")");
+    if (blocs.length >= 2) {
+      /* ON NE LIT PAS LES COMMENTAIRES. Premiere version de ce controle : il
+         cherchait « deploy-pages » dans le texte brut du bloc, et le trouvait
+         dans le long commentaire ci-dessus, qui raconte justement la course de
+         deploy-pages — le commentaire vit entre les deux cles de job, donc
+         dans le bloc du PREMIER. Resultat : « un seul job televerse (publier)
+         et un seul deploie (publier, deployer) », un faux positif sur un
+         fichier parfaitement correct. C'est le defaut que ce depot passe ses
+         journees a retirer, commis en l'ecrivant. On retire donc les lignes de
+         commentaire — celles dont le premier caractere non blanc est un « # »,
+         qui est exactement la forme de cette prose-la. */
+      const texte = (b) => b.lignes.filter((l) => !/^\s*#/.test(l)).join("\n");
+      const porte = (b, motif) => texte(b).indexOf(motif) !== -1;
+      const envoie = blocs.filter((b) => porte(b, "upload-pages-artifact"));
+      const deploie = blocs.filter((b) => porte(b, "deploy-pages"));
+      dit(envoie.length === 1 && deploie.length === 1,
+        "un seul job televerse (" + (envoie.map((b) => b.nom).join(", ") || "aucun")
+        + ") et un seul deploie (" + (deploie.map((b) => b.nom).join(", ") || "aucun") + ")");
+      if (envoie.length === 1 && deploie.length === 1) {
+        dit(envoie[0].nom !== deploie[0].nom,
+          "et ce ne sont PAS les memes : sinon une relance televerse un second artefact du"
+          + " meme nom, deploy-pages repond « Artifact count is 2 », et l'execution devient"
+          + " irreparable (tous les deux dans « " + envoie[0].nom + " »)");
+        const be = new RegExp("^\\s*needs:.*\\b" + envoie[0].nom + "\\b", "m");
+        dit(be.test(texte(deploie[0])),
+          "le job qui deploie attend celui qui televerse (« needs: " + envoie[0].nom + " »)");
+        dit(/name:\s*github-pages/.test(texte(deploie[0])),
+          "et c'est lui qui porte l'environnement github-pages, avec l'URL de la page");
+        /* Une seule etape apres l'envoi, c'est la fenetre d'echec la plus
+           petite possible. Chaque etape de plus dans le job qui deploie est une
+           occasion d'echouer APRES que l'artefact soit parti. */
+        const etapes = (texte(deploie[0]).match(/^\s{6}- /gm) || []).length;
+        dit(etapes >= 1 && etapes <= 2,
+          "le job de deploiement ne fait QUE deployer (" + etapes + " etape(s))");
+      }
+    }
+  }
+}
+
+/* ══ UN ESSAI BRANCHE DANS UN WORKFLOW NE DOIT PAS PORTER DE CHEMIN EN DUR ══
+   CE QUI S'EST PASSE LE 29/11, ET QUE CE CONTROLE AURAIT ARRETE. Quatre essais
+   ont ete branches dans pages.yml apres avoir ete mesures stables trois fois
+   de suite — en local. Le premier passage en CI est tombe sur :
+     « Cannot find module '/opt/node22/lib/node_modules/playwright/index.js'
+       imported from .../outils/essai-recalcul-scores.mjs »
+   Ce chemin, et « /opt/pw-browsers/chromium », n'existent que dans le
+   conteneur de developpement. Le defaut etait DEJA connu et documente le matin
+   meme ; le correctif avait ete borne aux fichiers « qui tournent dans un
+   workflow », et quatre fichiers sont entres dans un workflow apres.
+   « Stable en local trois fois » etait donc une condition necessaire et pas
+   suffisante. Celle-ci l'est : si un fichier lance par un workflow porte un
+   chemin de machine en dur, la mise en ligne s'arrete ici, avant tout.
+   Le passage par outils/navigateur.mjs est la bonne forme : il cherche le vrai
+   Chromium la ou il est et ecarte le « headless shell ». */
+{
+  const dossier = join(RACINE, ".github", "workflows");
+  let fichiersWf = [];
+  try { fichiersWf = readdirSync(dossier).filter((f) => /\.ya?ml$/.test(f)); } catch (e) { fichiersWf = []; }
+  dit(fichiersWf.length > 0, "les workflows sont lisibles ("
+    + (fichiersWf.join(", ") || "AUCUN — ce controle ne mesurerait rien") + ")");
+  /* Les outils que les workflows lancent vraiment, releves sur la commande. */
+  const lances = new Set();
+  const dossiersDeTravail = new Set();
+  for (const w of fichiersWf) {
+    let t = "";
+    try { t = readFileSync(join(dossier, w), "utf8"); } catch (e) { continue; }
+    /* On ignore les lignes de commentaire du YAML : un nom cite dans une
+       explication n'est pas un outil lance. */
+    const code = t.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
+    /* TOUS LES OUTILS LANCES, PAS SEULEMENT CEUX DE outils/. lint.yml lance
+       « node verifier-css.mjs » et « node verifier-contraste.mjs », a la racine
+       du depot : la premiere version de ce controle ne regardait que
+       « outils/… » et les laissait donc hors de sa portee, alors qu'ils peuvent
+       porter exactement le meme defaut. */
+    for (const m of code.matchAll(/node\s+((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.mjs)/g)) lances.add(m[1]);
+    /* ET LES DOSSIERS DE TRAVAIL DECLARES DANS CE FICHIER. Un « node x.mjs »
+       sous un « working-directory: a/b » se resout dans a/b, pas a la racine.
+       La premiere version de ce controle cherchait tout a la racine et
+       signalait « lancer-scenario.mjs (introuvable) » comme un chemin en dur :
+       un faux rouge, sur un outil parfaitement sain lance depuis
+       functions-a-deployer/tests-regles. On releve donc les dossiers de travail
+       du fichier et on essaie chacun. */
+    for (const m of code.matchAll(/working-directory:\s*([^\s#]+)/g)) dossiersDeTravail.add(m[1]);
+  }
+  dit(lances.size >= 5, lances.size + " outil(s) lance(s) par les workflows"
+    + (lances.size < 5 ? " — trop peu, ce controle ne mesure probablement pas ce qu'il croit" : ""));
+  /* Un chemin de machine en dur : les deux du conteneur de developpement, et
+     toute racine de depot ecrite en clair. navigateur.mjs et racine.mjs ont le
+     droit de les nommer : ce sont eux qui gerent le repli.
+
+     LES MOTIFS SONT ASSEMBLES PAR MORCEAUX, ET CE N'EST PAS UNE COQUETTERIE.
+     Ecrits en clair, ils apparaissaient dans le code de CE fichier, qui est
+     lui-meme lance par les deux workflows : le controle se signalait
+     lui-meme, quatre fois. La solution facile — s'exempter par son nom —
+     donne un detecteur avec un angle mort exactement la ou il compte. En les
+     assemblant, le litteral n'existe nulle part et la regle vaut pour tout le
+     monde, ce fichier compris. */
+  const MOTIFS = ["/opt" + "/node22", "/opt" + "/pw-browsers",
+                  "/home" + "/user/magofeed", "/home" + "/runner/work",
+                  /* ET LE REPERTOIRE COURANT, QUI EST LA MEME FRAGILITE.
+                     Mesure du 29/11 : essai-signalement et essai-navigateur
+                     construisaient leurs chemins depuis process.cwd() et
+                     mouraient en « ENOENT » des qu'on les lancait d'ailleurs.
+                     Ils marchaient en CI par accident, GitHub Actions demarrant
+                     dans GITHUB_WORKSPACE — et ils casseraient le jour ou une
+                     etape pose un « working-directory ». outils/racine.mjs
+                     existe pour cela, et aucun outil branche n'a de raison
+                     legitime de dependre du repertoire d'appel. */
+                  "process" + ".cwd()"];
+  const EXEMPTS = ["outils/navigateur.mjs", "outils/racine.mjs"];
+  const fautifs = [];
+  const introuvables = [];
+  for (const rel of [...lances].sort()) {
+    if (EXEMPTS.indexOf(rel) !== -1) continue;
+    /* La racine d'abord, puis chaque dossier de travail declare. On RETIENT
+       lequel a repondu : c'est ce qui distingue un repertoire courant choisi
+       d'un repertoire courant subi. */
+    let src = null, trouveALaRacine = false;
+    for (const base of ["", ...dossiersDeTravail]) {
+      try {
+        src = readFileSync(join(RACINE, base, rel), "utf8");
+        trouveALaRacine = (base === "");
+        break;
+      } catch (e) { /* on essaie le suivant */ }
+    }
+    if (src === null) { introuvables.push(rel); continue; }
+    /* On ne lit que le CODE : ce depot cite beaucoup ces chemins dans ses
+       commentaires, pour expliquer justement ce defaut-la. */
+    const code = retirerCommentairesJs(src);
+    for (const motif of MOTIFS) {
+      if (code.indexOf(motif) === -1) continue;
+      /* LE REPERTOIRE COURANT N'EST UN DEFAUT QUE QUAND IL EST SUBI.
+         Un outil introuvable a la racine mais trouve sous un
+         « working-directory » est forcement lance avec ce dossier — sinon le
+         workflow serait deja casse. Son repertoire courant est donc CHOISI par
+         le workflow, et s'en servir est correct : c'est le cas de
+         functions-a-deployer/tests-regles/lancer-scenario.mjs.
+         La premiere version de ce controle le signalait, et c'etait un faux
+         rouge sur du code sain. Les chemins de MACHINE, eux, restent fautifs
+         partout : aucun dossier de travail ne les rend portables. */
+      if (motif === "process" + ".cwd()" && !trouveALaRacine) continue;
+      fautifs.push(rel + " : " + motif);
+    }
+  }
+  dit(fautifs.length === 0, fautifs.length
+    ? "CHEMIN DE MACHINE EN DUR dans un outil lance par un workflow : " + fautifs.join(" ; ")
+      + " — passe par outils/navigateur.mjs (navigateur) ou outils/racine.mjs (depot)"
+    : "aucun outil lance par un workflow ne porte de chemin de machine en dur ("
+      + ([...lances].length - introuvables.length) + " outil(s) lu(s))");
+  /* UN OUTIL QU'ON NE TROUVE PAS N'EST PAS UN OUTIL SAIN. Soit le workflow
+     nomme un fichier qui n'existe plus — et alors l'etape echouera en CI —
+     soit ce controle ne sait pas ou le chercher, et il ne mesure donc rien sur
+     lui. Les deux valent un rouge : on ne tait pas ce qu'on n'a pas lu. */
+  dit(introuvables.length === 0, introuvables.length
+    ? "OUTIL INTROUVABLE, donc non verifie : " + introuvables.join(", ")
+      + " — soit le workflow nomme un fichier disparu, soit il le lance depuis un dossier"
+      + " que ce controle n'a pas releve"
+    : "chaque outil lance par un workflow a bien ete trouve et lu");
+}
+
+/* ══ UN OUTIL QUI SERT L'APP LUI-MEME NE DOIT PAS SORTIR SUR INTERNET ══════
+   CE QUE LA SONDE DU 29/11 A MESURE, ET CE CONTROLE L'AURAIT ARRETE. Quatre
+   outils ouvraient l'application depuis leur propre serveur local en ne
+   coupant qu'OpenFoodFacts, les tuiles de carte, ou rien du tout. Compteur de
+   requetes du navigateur, sur la machine de developpement comme sur le
+   runner :
+
+       https://www.gstatic.com/firebasejs          le SDK se chargeait
+       POST identitytoolkit.../accounts:signUp     un compte anonyme CREE
+       POST .../Firestore/Write/channel            presence/{uid} ECRIT
+       43 GET + 29 POST .../Firestore/Listen       la PRODUCTION lue
+
+   Chaque passage creait donc un compte et ecrivait un document dans la vraie
+   base d'Ilias. Onze passages de pages.yml ce jour-la, plus les passages en
+   local. Et ce n'etait pas seulement sale : c'est ce qui a rendu
+   essai-navigateur rouge en CI et vert en local. Apres la connexion anonyme,
+   l'ecouteur des conversations repose MSG.rows a [] ; tombe entre deux
+   sections de l'essai, l'ami disparaissait, partagerMagasin partait sur le
+   partage par lien — qui n'ouvre aucune feuille — et le rouge accusait la
+   traduction. La seule difference entre les deux machines etait le moment ou
+   Firestore repondait.
+
+   LA REGLE. Un outil qui sert l'application depuis son propre serveur n'a
+   aucune raison legitime d'atteindre un hote exterieur : tout ce qui sort est
+   involontaire. Il doit donc poser une route universelle qui refuse. Huit
+   outils passent par navigateur.mjs. Six refusent tout sauf leur propre
+   serveur. Deux ont une coupure plus etroite, et chacun ecrit pourquoi chez
+   lui : essai-site-allege laisse passer le CODE du SDK depuis gstatic, qui ne
+   cree aucun compte, parce que sans lui les sept fonctions de poussee qu'il
+   mesure n'existent pas ; essai-retour ne refuse que la creation de compte,
+   parce que le chemin de pick() dans l'app depend de _fbLoading. Dans les deux
+   cas la route universelle existe, et chacun des huit verifie a l'execution
+   qu'elle a bien refuse quelque chose.
+
+   LA PORTEE EST TOUS LES OUTILS, PAS SEULEMENT CEUX DES WORKFLOWS. Le defaut
+   s'est produit aussi en local : un outil lance a la main crée un compte tout
+   autant. On lit donc tout outils/*.mjs et tout *.mjs de la racine.
+
+   LES MOTIFS SONT ASSEMBLES PAR MORCEAUX, pour la meme raison que plus haut :
+   ecrits en clair, ils apparaitraient dans le code de CE fichier, qui est
+   lui-meme lance par deux workflows. Il se serait alors declare « outil a
+   navigateur » et se serait valide tout seul en trouvant ses propres motifs —
+   un detecteur vert pour une raison fausse. Assembles, les litteraux
+   n'existent nulle part et la regle vaut pour tout le monde. */
+{
+  const OUVRE = "ouvrirNav" + "igateur(";
+  const SERT = "createSer" + "ver(";
+  const UNIVERSELLE = 'route("**' + '/*"';
+  const AVORTE = ".abo" + "rt()";
+  /* ET LES OUTILS QUI LANCENT CHROMIUM EUX-MEMES. La premiere version de cette
+     regle ne reconnaissait « ouvre un navigateur » qu'a ouvrirNavigateur(.
+     J'avais ecrit ici « trois outils » : c'etait le chiffre d'avant la mesure,
+     obtenu en cherchant ouvrirNavigateur et process.exit(0). Une fois le motif
+     chromium.launch ajoute, le controle en a compte VINGT-HUIT. Ils portent un
+     executablePath ecrit en dur et passaient tous a travers : un angle mort
+     exactement la ou la regle compte — le meme reproche que je faisais a une
+     exemption par le nom. */
+  const LANCE = "chromium.lau" + "nch(";
+  /* Les outils que les workflows lancent vraiment, releves sur la commande —
+     meme releve que la regle des chemins en dur, plus haut. */
+  const lancesParWorkflow = new Set();
+  {
+    const d = join(RACINE, ".github", "workflows");
+    let fs2 = [];
+    try { fs2 = readdirSync(d).filter((f) => /\.ya?ml$/.test(f)); } catch (e) { fs2 = []; }
+    for (const w of fs2) {
+      let t = "";
+      try { t = readFileSync(join(d, w), "utf8"); } catch (e) { continue; }
+      const c = t.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
+      for (const m of c.matchAll(/node\s+((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.mjs)/g)) lancesParWorkflow.add(m[1]);
+    }
+  }
+  const candidats = [];
+  for (const base of ["outils", "", "functions-a-deployer/tests-regles/scenarios"]) {
+    let noms = [];
+    try { noms = readdirSync(join(RACINE, base)); } catch (e) { noms = []; }
+    for (const n of noms) if (n.endsWith(".mjs")) candidats.push(base ? base + "/" + n : n);
+  }
+  dit(candidats.length >= 10, candidats.length
+    + " outil(s) .mjs lu(s) pour la regle du reseau"
+    + (candidats.length < 10 ? " — trop peu, ce controle ne mesure pas ce qu'il croit" : ""));
+  /* ══ DEUX POPULATIONS, ET CE N'EST PAS LA MEME GRAVITE ════════════════════
+     MESURE DU 30/11, FIN DU CHANTIER. 36 outils de ce depot servent
+     l'application depuis leur propre serveur et ouvrent un navigateur.
+     VINGT-NEUF passent par navigateur.mjs et ferment l'exterieur (verifie
+     ci-dessous, et chacun le verifie aussi a l'execution). Les 7 autres
+     lancent chromium eux-memes, avec « /opt/pw-browsers/chromium » ecrit en
+     dur — mais ces sept COUPENT DEJA FIREBASE : essai-annonce-affichage,
+     -marque et -outil, essai-nutrition-hors-ligne et essai-vert-merite par une
+     route universelle ; essai-firestore-reseau en refusant tout sauf 127.0.0.1
+     et gstatic ; essai-hors-ligne-probables en refusant gstatic, googleapis,
+     firebase et openfoodfacts.
+
+     CE QUE CELA PERMET D'ECRIRE, ET QUI EST VERIFIABLE LIGNE PAR LIGNE : plus
+     AUCUN outil de ce depot n'atteint la base de production. Ce qui reste aux
+     sept est un defaut de portabilite — deux chemins de machine ecrits en dur
+     qui les empechent de tourner ailleurs qu'ici — pas un dommage.
+
+     LES TROIS DERNIERS ONT ETE FAITS A LA MAIN, chacun pour une raison :
+     essai-carte-fond porte une route-DOUBLURE qui fabrique les reponses
+     d'Overpass, donc la coupure devait passer AVANT elle — verifie par son
+     propre controle « la reponse horaires arrive pendant le vol », reste vert ;
+     essai-carte-doigt avait besoin de Leaflet, absent de ce conteneur, donc sa
+     conversion aurait ete inverifiable — Leaflet a ete installe avant, et cet
+     outil MESURE pour la premiere fois ici (16 controles verts, 20 requetes
+     refusees) ; essai-amorcage, enfin, ne creait PAS de compte en production,
+     contrairement a ce que j'avais ecrit d'apres ses seuls motifs de route.
+
+     DIX-SEPT ONT ETE CONVERTIS LE 30/11 — un a la main pour eprouver la
+     recette, puis deux lots de huit — et seize sont verts ; le dix-septieme,
+     essai-carte-fiche, rend 38 controles verts et un code 2 parce qu'une scene
+     n'a pas ete jouee, ce qui est la doctrine qui fonctionne et non un echec.
+     La coupure ne coute donc aucune mesure.
+
+     ET LA CONVERSION A DETERRE 34 FAUX-VERTS, sous les quatre formes connues.
+     Trois exemples qui disent la variete du defaut : dans essai-carte-boisson,
+     un compteur « couches exactes » etait calcule sur 30 ouvertures, imprime,
+     et seule la PREMIERE etait jugee — 29 mesures sur 30 partaient a l'ecran
+     sans verdict. Dans essai-horaires, trois controles rendent vrai sans rien
+     mesurer quand le jeu de donnees ne contient aucune valeur 24/7. Et
+     essai-service-worker a REFUSE la route universelle pour son premier
+     contexte, avec raison : des qu'un seul gestionnaire de route existe,
+     Playwright desactive le cache HTTP de toute la session, et ce cache EST le
+     defaut que cet essai rejoue ; il ferme donc l'exterieur par un proxy mort.
+
+     UN ANGLE MORT MESURE, ET PAS REFERME PARTOUT. Un compteur de fuites
+     branche sur la PAGE ne voit pas tout : sonde du 30/11, meme scene, 42
+     requetes vues par le CONTEXTE contre 36 par la page — six echappent
+     (sw.js, la racine, manifest.json et trois icones), parce qu'elles viennent
+     du service worker, qui controle bien la page (1 enregistrement,
+     controleur : oui). Dans cette scene les six sont LOCALES, donc aucune
+     fuite reelle ; mais un compteur branche sur pg ne verrait pas une requete
+     EXTERNE de cette classe.
+
+     COMBIEN D'OUTILS SONT DANS CE CAS : DIX-SEPT, et pas huit comme ecrit ici
+     d'abord. Le huit venait d'un comptage fait sur les seuls 17 fichiers des
+     deux lots du 30/11, alors que la population concernee est TOUS les outils
+     modernes — y compris ceux convertis avant ce jour-la. Recompte sur les 26 :
+     dix-sept ne bloquent pas le service worker et n'emploient pas de proxy
+     mort (controle-avant-mise-en-ligne, essai-affirmations, -alerte-admin,
+     -carte-demontee, -chargement, -doublons, -entree-catalogue,
+     -fiche-magasin, -horaires, -navigateur, -photo-tap, -recalcul-scores,
+     -recherche-rendu, -retour, -revendication, -signalement, -site-allege).
+     C'est la cinquieme fois en deux jours qu'un chiffre que j'avance est
+     corrige par une mesure, et la deuxieme fois qu'il l'est dans CE
+     commentaire : le premier etait « ils ne coupent rien ou presque ».
+
+     CE QUE CELA CHANGE, ET CE QUE CELA NE CHANGE PAS. Le dommage principal —
+     la creation d'un compte anonyme en production — est ferme chez tous les
+     26, parce que le SDK Firebase ne peut plus se charger : c'est le module de
+     gstatic qui appelle signUp, et il est refuse. Ce qui est incomplet chez
+     ces dix-sept, c'est la PREUVE de leur isolement, pas l'isolement lui-meme.
+     Remede, qui ne change rien a ce qui est mesure : brancher le compteur de
+     fuites sur le contexte (ctx, ou pg.context()) au lieu de la page. Ou
+     serviceWorkers:"block" quand l'essai ne mesure pas le service worker —
+     mais c'est un changement de comportement, qui demande de relancer.
+     Le motif de ce controle ne reconnait que la forme litterale
+     « route("**''/*" ». Il ne voit donc pas les formes a expression reguliere
+     ni a fonction, et c'est sans consequence : la regle de coupure ne
+     s'applique qu'aux outils modernes, qui emploient tous la forme litterale.
+     Le decompte ci-dessus, lui, a ete fait a la main et porte sa date.
+
+     POURQUOI ON NE LES BLOQUE PAS TOUS AUJOURD'HUI. Aucun des 27 n'est lance
+     par un workflow : ils ne tournent que quand quelqu'un les lance a la main.
+     Le defaut est le meme, la portee ne l'est pas — ce qui a sali la base de
+     production douze fois le 29/11, c'est le passage automatique a chaque
+     poussee. Les 27 sont un chantier, pas un detour avant une mise en ligne.
+     Trois d'entre eux ont ete lances une fois ce jour-la, pour savoir de quoi
+     on parle : essai-amorcage rend code 0 en touchant la production ;
+     essai-carte-doigt n'avait JAMAIS rien mesure ici — sans
+     node_modules/leaflet il sortait en code 0, corrige depuis en code 2 ;
+     interface-chasse-navigateur etait rouge a 49/68 sans que personne le voie,
+     et c'est en lisant ses rouges qu'on a trouve le mensonge du journal de la
+     chasse (le journal affirmait que les gens avaient ete prevenus alors que
+     rien n'etait parti). Celui-la a ete remis d'aplomb le meme jour et compte
+     desormais parmi les neuf.
+
+     CE QUE CE CONTROLE EXIGE DONC, ET QUI SUFFIT A EMPECHER LE RETOUR :
+       1. aucun de ces 7 ne peut entrer dans un workflow — c'est exactement le
+          chemin par lequel le defaut est devenu automatique ce matin ;
+       2. leur nombre ne peut pas augmenter ;
+       3. les outils modernes, eux, doivent couper, sans exception.
+     Un compteur plutot qu'une liste de noms : une liste aurait pourri au
+     premier renommage, et l'important n'est pas lequel mais combien, et
+     qu'aucun ne soit branche.
+
+     LE CRAN SE RESSERRE QUAND LA DETTE EST PAYEE. Ce chiffre est passe de 28 a
+     27 quand interface-chasse-navigateur a ete converti, puis a 18, a 10 et a
+     7 a mesure des lots. Sans ce
+     resserrage, on pourrait en reintroduire un en silence sous un plafond
+     devenu trop large : un garde-fou qui ne descend jamais finit par ne plus
+     rien garder. Qui en convertit un abaisse ce nombre, et le controle rougit
+     pour le lui rappeler. */
+  const DETTE_MESUREE = 7;
+  /* ══ UNE SEULE EXCEPTION, ET ELLE PORTE SA MESURE ═════════════════════════
+     essai-amorcage ne pose pas de route universelle, et il ne DOIT pas en poser
+     une : ce qu'il mesure, c'est precisement le demarrage de l'app selon que le
+     SDK et l'API sont joignables ou non. Ses scenes basculent donc deux
+     drapeaux, sdk et api, dans une route a fonction — forme que le motif
+     litteral de ce controle ne reconnait pas. Lui imposer la route universelle
+     reviendrait a lui retirer son objet.
+     POURQUOI C'EST SANS DANGER, MESURE LE 30/11 EN BLOQUANT LA TENTATIVE POUR
+     NE RIEN CREER : sa seule scene qui ouvre l'API tourne en mode repetition,
+     et l'URL de creation de compte y est
+         http://127.0.0.1:9399/identitytoolkit.googleapis.com/v1/accounts:signUp
+     c'est-a-dire l'emulateur Auth LOCAL, pas Google. Les autres scenes laissent
+     sdk et api a false : le SDK ne se charge meme pas. La seule sortie reelle
+     mesuree est fonts.googleapis.com, une feuille de style.
+     L'EXCEPTION EST VERROUILLEE : la liste doit valoir exactement ce nom. Un
+     deuxieme outil qui s'en reclamerait fait rougir le deploiement, et si
+     celui-ci recevait un jour sa route universelle, il rougirait aussi — pour
+     qu'on retire son nom plutot que de le laisser dormir ici. */
+  const EXCEPTION_MESUREE = ["outils/essai-amorcage.mjs"];
+  const sansCoupure = [];
+  const dette = [];
+  let aNavigateur = 0;
+  for (const rel of candidats.sort()) {
+    let src = "";
+    try { src = readFileSync(join(RACINE, rel), "utf8"); } catch (e) { continue; }
+    const code = retirerCommentairesJs(src);
+    if (code.indexOf(SERT) === -1) continue;
+    const parNavigateurMjs = code.indexOf(OUVRE) !== -1;
+    const lanceLuiMeme = code.indexOf(LANCE) !== -1;
+    if (!parNavigateurMjs && !lanceLuiMeme) continue;
+    aNavigateur++;
+    if (lanceLuiMeme && !parNavigateurMjs) { dette.push(rel); continue; }
+    if (code.indexOf(UNIVERSELLE) === -1 || code.indexOf(AVORTE) === -1) sansCoupure.push(rel);
+  }
+  /* ══ UNE COUPURE UNIVERSELLE POSEE TROP TARD TUE LES DOUBLURES ════════════
+     MESURE DU 30/11, faite parce que je refusais de deviner la regle. Deux
+     routes qui correspondent toutes les deux a une requete : laquelle traite ?
+     Sonde de vingt lignes, une page locale, une route universelle et une route
+     specifique sur « exemple.test » :
+
+         universelle enregistree EN PREMIER  -> c'est la SPECIFIQUE qui traite
+         universelle enregistree EN DERNIER  -> c'est l'UNIVERSELLE qui traite
+
+     Playwright donne donc la priorite a la DERNIERE route enregistree. Une
+     coupure universelle ajoutee a la fin tue en silence toutes les doublures du
+     fichier — celles qui fabriquent une reponse d'Overpass, une image, une
+     bibliotheque. Et l'essai peut rester VERT en ayant perdu ce qu'il mesurait,
+     ce qui est la pire des deux issues.
+     Les neuf outils convertis le 30/11 ont ete verifies un par un sur ce point :
+     les trois qui ont des doublures (images-stockage, photo-tap,
+     service-worker) les enregistrent bien APRES la coupure.
+     LIMITE DE CE CONTROLE, dite a voix haute : il compare des NUMEROS DE LIGNE,
+     pas l'ordre d'execution. Une route posee dans une fonction appelee plus
+     tard echapperait a la comparaison. C'est un filet, pas une preuve, et le
+     message le dit pour qu'on verifie a la main. */
+  const ROUTE = ".rou" + "te(";
+  const mauvaisOrdre = [];
+  for (const rel of candidats.sort()) {
+    let src = "";
+    try { src = readFileSync(join(RACINE, rel), "utf8"); } catch (e) { continue; }
+    const code = retirerCommentairesJs(src);
+    if (code.indexOf(UNIVERSELLE) === -1) continue;
+    const lignes = code.split(/\r?\n/);
+    let ligneUniverselle = -1;
+    const ligneAutres = [];
+    for (let i = 0; i < lignes.length; i++) {
+      if (lignes[i].indexOf(UNIVERSELLE) !== -1) { if (ligneUniverselle === -1) ligneUniverselle = i; continue; }
+      if (lignes[i].indexOf(ROUTE) !== -1) ligneAutres.push(i);
+    }
+    if (ligneUniverselle === -1) continue;
+    const apres = ligneAutres.filter((l) => l < ligneUniverselle);
+    if (apres.length) mauvaisOrdre.push(rel + " (universelle a la ligne " + (ligneUniverselle + 1)
+      + ", doublure(s) avant elle : " + apres.map((l) => l + 1).join(", ") + ")");
+  }
+  dit(mauvaisOrdre.length === 0, mauvaisOrdre.length
+    ? "COUPURE POSEE APRES UNE DOUBLURE : " + mauvaisOrdre.join(" ; ")
+      + " — Playwright donne la priorite a la DERNIERE route enregistree, donc la coupure"
+      + " universelle tue ces doublures et l'essai peut rester vert en ayant perdu ce qu'il"
+      + " mesurait. Pose la coupure AVANT. Ce controle lit des numeros de ligne : si la"
+      + " route est posee dans une fonction appelee plus tard, verifie a la main"
+    : "aucune coupure universelle n'est posee apres une doublure de route");
+
+  dit(dette.length <= DETTE_MESUREE, "outils a navigateur qui lancent chromium eux-memes : "
+    + dette.length + " (dernier compte : " + DETTE_MESUREE + ")"
+    + (dette.length <= DETTE_MESUREE ? "" : " — EN AUGMENTATION : un nouvel outil ne doit pas"
+      + " naitre sur l'ancien modele ; passe par outils/navigateur.mjs et coupe le reseau"));
+  /* ET AUCUN D'EUX NE DOIT ETRE BRANCHE DANS UN WORKFLOW. C'est la regle qui
+     compte vraiment : ce matin, quatre essais sont entres dans pages.yml et le
+     defaut est devenu automatique a chaque poussee. */
+  const branchesHorsNorme = dette.filter((rel) => lancesParWorkflow.has(rel));
+  dit(branchesHorsNorme.length === 0, branchesHorsNorme.length
+    ? "OUTIL HORS NORME BRANCHE DANS UN WORKFLOW : " + branchesHorsNorme.join(", ")
+      + " — il lance chromium lui-meme avec un chemin de machine en dur et ne coupe pas le"
+      + " reseau : en CI il echouerait a l'import, ou creerait un compte anonyme dans la base"
+      + " de PRODUCTION a chaque poussee. Passe par outils/navigateur.mjs et coupe le reseau"
+    : "aucun outil hors norme n'est branche dans un workflow");
+  /* SI ON N'EN TROUVE AUCUN, CE CONTROLE NE MESURE RIEN, ET IL DOIT LE DIRE.
+     Le jour ou ouvrirNavigateur est renomme, la conjonction ne reconnait plus
+     personne et la regle passerait au vert en ne regardant rien. */
+  dit(aNavigateur >= 5, aNavigateur + " outil(s) qui servent l'app et ouvrent un navigateur"
+    + (aNavigateur < 5 ? " — trop peu : les motifs ne reconnaissent plus rien" : ""));
+  const attendue = EXCEPTION_MESUREE.slice().sort().join(", ");
+  const vue = sansCoupure.slice().sort().join(", ");
+  dit(vue === attendue, vue === attendue
+    ? "le seul outil sans route universelle est celui dont c'est l'objet (essai-amorcage), et sa"
+      + " connexion part vers l'emulateur local, mesure"
+    : "LISTE DES OUTILS SANS ROUTE UNIVERSELLE INEXACTE — mesure : [" + (vue || "aucun")
+      + "] ; declare : [" + attendue + "]");
+  dit(sansCoupure.filter((r) => EXCEPTION_MESUREE.indexOf(r) === -1).length === 0,
+    sansCoupure.filter((r) => EXCEPTION_MESUREE.indexOf(r) === -1).length
+    ? "OUTIL QUI SORT SUR INTERNET : " + sansCoupure.filter((r) => EXCEPTION_MESUREE.indexOf(r) === -1).join(", ")
+      + " — il sert l'app depuis son propre serveur et ne pose pas de route universelle qui"
+      + " refuse. Mesure du 29/11 : cela cree un compte anonyme et ecrit dans la base de"
+      + " PRODUCTION a chaque passage, et rend la mesure dependante du reseau"
+    : "chaque outil qui sert l'app coupe le reseau vers l'exterieur");
+}
+
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,
    mais il vaut mieux le savoir que le decouvrir un jour de panne. */
 const surDisque = readdirSync(DOSSIER).filter((f) => f.endsWith(".js") && !f.endsWith(".modele")).map((f) => f.replace(/\.js$/, ""));
