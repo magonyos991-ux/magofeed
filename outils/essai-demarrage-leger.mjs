@@ -170,6 +170,25 @@ function creerFausseBase(base, mode) {
       let corps = ""; try { corps = decodeURIComponent(rq.postData() || ""); } catch (e) { corps = rq.postData() || ""; }
       stats.listen++;
       if (/"from":\[\{"collectionId":"stores"\}\]/.test(corps)) stats.listenMagasins++;
+      /* LIMITE CONNUE DE CE COMPTEUR, mesuree le 05/12/2026, et c'est elle qui
+         rend l'epreuve 4b rouge environ une fois sur trois.
+         Le SDK ouvre son canal en DEUX temps : une poignee de main, puis la
+         vraie requete d'ecoute, qui est la seule a porter
+         « "from":[{"collectionId":"stores"}] ». La ligne « route.abort() »
+         juste en dessous coupe les deux sans distinction. Quand le SDK envoie
+         la poignee de main d'abord, elle est coupee, il la reessaie avec un
+         delai qui double, et la requete qui nomme « stores » n'arrive JAMAIS :
+         listenMagasins reste a 0 indefiniment. Quand il envoie la requete
+         complete du premier coup, le compteur monte en une seconde.
+         D'ou le « une seconde ou jamais » visible dans « attente= » : ce n'est
+         pas un essai nerveux, c'est binaire, et ca ne dit RIEN de l'app.
+         CE QUE 4b PROUVE QUAND ELLE EST VERTE reste vrai (sur une zone vide,
+         l'app passe la main au SDK). Quand elle est rouge, elle ne prouve pas
+         le contraire : elle n'a pas pu mesurer.
+         LA REPARER demande de repondre pour de vrai a la poignee de main du
+         canal long, ou de poser dans l'app un temoin observable de l'appel a
+         queryNearbyStores. Les deux sont un chantier a part : ne pas le
+         bricoler en passant. */
       if (process.env.MAGO_DEBUG) console.log("[canal SDK] " + url.split("?")[0].split("/").slice(-3).join("/") + " " + corps.slice(0, 260).replace(/\s+/g, " "));
       return route.abort();
     }
@@ -410,12 +429,21 @@ async function cas(nom, base, mode, options, attendu) {
      fixe : comme l'essai lui refuse sa connexion, il reessaie avec un delai
      exponentiel aleatoire (1 s a 11 s mesures) — d'ou 30 s de patience, et une
      sortie des qu'elle arrive. */
-  if (attendu.sdk) { for (let i = 0; i < 120 && h.fausse.stats.listenMagasins === 0; i++) await sleep(250); }
-  else await sleep(500);
+  /* COMBIEN DE TEMPS ON A ATTENDU, ECRIT DANS LE MESSAGE. Sans ca, un echec
+     disait « canaux SDK=0 » sans dire si on avait attendu un quart de seconde
+     ou une minute, et il n'y avait aucun moyen de savoir si la patience
+     manquait ou si l'app n'avait rien tente. Mesure du 05/12 : l'epreuve 4b
+     (zone vide) echouait environ une fois sur trois a 30 s de patience, AVANT
+     comme APRES la coupe en tranches — ce n'est donc pas la coupe. */
+  let attenduMs = 0;
+  if (attendu.sdk) {
+    for (let i = 0; i < 360 && h.fausse.stats.listenMagasins === 0; i++) { await sleep(250); attenduMs += 250; }
+  } else await sleep(500);
   const r = await h.pg.evaluate(() => ({ chemin: (window._fbDernierChargement || {}).chemin, n: window.__n1 }));
   const st = h.fausse.stats;
   verifier(nom, r.chemin === attendu.chemin && (attendu.sdk ? st.listenMagasins > 0 : st.listenMagasins === 0) && (!attendu.avert || h.avertissements.some((a) => a.indexOf(attendu.avert) >= 0)),
-    "chemin=" + r.chemin + " canaux SDK pour les magasins=" + st.listenMagasins + " runQuery=" + st.runQuery + " batchGet=" + st.batchGet);
+    "chemin=" + r.chemin + " canaux SDK pour les magasins=" + st.listenMagasins + " runQuery=" + st.runQuery + " batchGet=" + st.batchGet
+    + (attendu.sdk ? " attente=" + (attenduMs / 1000).toFixed(1) + " s" + (attenduMs >= 90000 ? " (PATIENCE EPUISEE : l'app n'a rien tente, ou le delai de reprise du SDK a depasse 90 s)" : "") : ""));
   await h.ctx.close();
   return r;
 }

@@ -55,6 +55,15 @@ const APP_SHELL = [
      cache renouvele sans reseau). */
   "./data/nutrition.js",
   "./data/drinkart.js",
+  /* LA PREMIERE TRANCHE DE index.html. Elle DOIT etre ici : sw.js installe
+     sa coquille avec cache.addAll, qui rejette EN BLOC des qu une seule
+     requete echoue — une tranche absente de cette liste ne casse donc pas
+     seulement elle-meme, elle empeche TOUTE l installation du service
+     worker, et l app perd le hors ligne en entier. Deux espaces
+     d indentation exactement : le sed qui pose l empreinte ?v= dans
+     pages.yml exige « ^(  "\./… » et ne touche pas une ligne indentee
+     autrement. Un grep de pages.yml le verifie depuis le 05/12. */
+  "./app/90-demarrage.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

@@ -506,3 +506,21 @@ fil. Les plus récents en bas.
   epreuves ; sur l'ancien code 8 sur 13 echouent). Limites dites : l'« avant »
   mesure est le meme contenu en documents entiers, pas le SDK (injouable hors
   ligne) ; la memoire du SDK ne se mesure que sur iPhone.
+- 2026-12-05 : PREMIERE TRANCHE de index.html posee. Les 444 dernieres lignes
+  du bloc <script> de 31 225 lignes vivent dans app/90-demarrage.js, un
+  `<script src>` classique, sans etape de construction. Pourquoi ce choix,
+  conseille par une amie developpeuse : un fichier de 39 431 lignes est
+  illisible, et un `<script src>` s'execute exactement la ou il est ecrit,
+  donc l'ordre d'execution ne change pas d'un octet. Mesure : le code recolle
+  est IDENTIQUE a l'octet au code d'avant la coupe (1 382 243 caracteres,
+  commentaires et blancs retires). Preuves : outils/essai-source-app.mjs
+  (20 controles), outils/essai-tranche-absente.mjs (8 controles : sans la
+  tranche, le filet de demarrage s'affiche — mesure, pas suppose), et neuf
+  regles de outils/controle-deploiement.mjs qui tiennent d'accord les cinq
+  listes ou une tranche doit figurer (balises, APP_SHELL, pages.yml, l'app
+  installee, l'estampille ?v=).
+- 2026-12-05 : les 16 outils qui lisaient index.html lisent maintenant l'app
+  RECOLLEE (outils/source-app.mjs). Pourquoi : sans ca, chaque tranche sortie
+  du fichier leur devenait invisible SANS QU'AUCUN ESSAI NE ROUGISSE — mesure :
+  essai-navigateur tombait de 91 a 90 epreuves. Le garde-fou ne reconnaissait
+  que `readFileSync` alors que 15 fichiers sur 19 lisent avec `await readFile`.

@@ -153,6 +153,13 @@ for (const V of Object.keys(SHA)) {
   for (const f of (await readdir(join(d, "data"))).filter((f) => f.endsWith(".js")))
     await writeFile(join(d, "data", f), (await readFile(join(d, "data", f), "utf8")) + "\n/*V:" + V + "*/\n");
   await writeFile(join(d, "app.css"), (await readFile(join(d, "app.css"), "utf8")) + "\n/*V:" + V + "*/\n");
+  /* LES TRANCHES app/*.js AUSSI. Sans ce marqueur, le controle A3 lit « sans
+     marqueur » sur la tranche et rougit, alors que le cache l'a bien
+     renouvelee : c'est la mesure qui manquait, pas le renouvellement. Et avec
+     le marqueur, A3 prouve pour de bon qu'une nouvelle mise en ligne remplace
+     la tranche dans le cache au lieu de garder l'ancienne. */
+  for (const t of tranchesApp(R))
+    await writeFile(join(d, t), (await readFile(join(d, t), "utf8")) + "\n/*V:" + V + "*/\n");
   const ih = await readFile(join(d, "index.html"), "utf8");
   await writeFile(join(d, "index.html"), ih.replace("</body>", '<script>window.__V="' + V + '"</script>/*V:' + V + '*/</body>'));
 }
