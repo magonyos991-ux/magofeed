@@ -24,7 +24,7 @@
    ecran entier oublie. */
 
 import { readFileSync } from "node:fs";
-import { texteApp } from "./source-app.mjs";
+import { texteApp, reperesApp } from "./source-app.mjs";
 import { parse } from "acorn";
 
 /* Le texte de l'app vient du RECONSTITUEUR, pas de index.html en direct :
@@ -298,6 +298,17 @@ for (const [s] of [...trouves.entries()]) {
   if (parts.every((m) => TEXTES[m] || !estFrancais(m))) trouves.delete(s);
 }
 
+/* ══ NOMMER LE VRAI FICHIER, PAS « index.html » TOUJOURS ═══════════════════
+   Cet outil ecrivait « index.html:23145 » en dur. Le code de l'app va etre
+   coupe en tranches app/*.js, et des la premiere, une ligne du texte recolle
+   n'est plus une ligne de index.html : tout ce qui suit la tranche glisse.
+   La phrase « index.html:23145 » enverrait alors quelqu'un lire une ligne qui
+   ne parle pas du sujet. reperesApp rend le fichier reel et la ligne dans CE
+   fichier. Sans aucune tranche, il rend index.html et la meme ligne, donc la
+   sortie de cet outil est inchangee octet pour octet aujourd'hui.
+   Le TRI reste sur la ligne du texte recolle : c'est l'ordre de lecture de
+   l'app, et c'est ce qu'on veut voir. */
+const ou = reperesApp();
 const liste = [...trouves.entries()].sort((a, b) => a[1] - b[1]);
 const admin = liste.filter(([s]) => RE_ADMIN.test(s));
 const vus = liste.filter(([s]) => !RE_ADMIN.test(s));
@@ -307,13 +318,16 @@ const vus = liste.filter(([s]) => !RE_ADMIN.test(s));
    fabriquerait des cles amputees — et une cle amputee ne correspond a rien.
    Le mode --json rend les chaines entieres. */
 if (process.argv.includes("--json")) {
-  console.log(JSON.stringify(liste.map(([s, l]) => ({ texte: s, ligne: l })), null, 1));
+  console.log(JSON.stringify(liste.map(([s, l]) => {
+    const r = ou(l);
+    return { texte: s, fichier: r.fichier, ligne: r.ligne };
+  }), null, 1));
   process.exitCode = 0;
 } else {
 
 console.log("blocs <script> analyses : " + analyses + (illisibles ? "  (" + illisibles + " illisibles)" : ""));
 console.log("\nCHAINES FRANCAISES HORS TABLE : " + vus.length);
-for (const [s, l] of vus) console.log("  index.html:" + l + "  " + JSON.stringify(s.length > 110 ? s.slice(0, 110) + "…" : s));
+for (const [s, l] of vus) { const r = ou(l); console.log("  " + r.fichier + ":" + r.ligne + "  " + JSON.stringify(s.length > 110 ? s.slice(0, 110) + "…" : s)); }
 if (admin.length) console.log("\n(dont mentions d'administration, a part : " + admin.length + ")");
 if (promesses.size) {
   console.log("\nAPPELS tr()/trh() SANS ENTREE DANS LA TABLE : " + promesses.size);

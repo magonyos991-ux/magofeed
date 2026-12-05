@@ -49,7 +49,7 @@
    ============================================================================ */
 
 import { readFileSync } from "node:fs";
-import { texteApp } from "./source-app.mjs";
+import { texteApp, reperesApp } from "./source-app.mjs";
 
 /* Le texte de l'app vient du RECONSTITUEUR, pas de index.html en direct :
    voir outils/source-app.mjs. index.html porte aujourd'hui tout le code dans
@@ -149,7 +149,20 @@ try {
     if (typeof v === "string") dejaTraduit.add(v.trim());
 } catch (e) { console.error("  (data/i18n.js illisible : " + e.message + ")"); }
 
-const ligneDe = (i) => code.slice(0, i).split("\n").length;
+/* ══ LA LIGNE CITEE DOIT DESIGNER LE VRAI FICHIER ═════════════════════════
+   Les commentaires de ce fichier citent « index.html l. 23145 ». Le code de
+   l'app va etre coupe en tranches app/*.js ; des la premiere, une ligne du
+   texte recolle n'est plus une ligne de index.html. reperesApp rend le
+   fichier reel et la ligne dans ce fichier. Tant qu'il n'y a pas de tranche,
+   ligneDe rend le MEME NOMBRE qu'avant : la sortie est inchangee. Quand une
+   tranche existe, elle rend « app/05-chasse.js l. 412 », une chaine, pour que
+   personne ne cherche la ligne 412 de index.html. */
+const _ou = reperesApp();
+const ligneDe = (i) => {
+  const brute = code.slice(0, i).split("\n").length;
+  const r = _ou(brute);
+  return r.fichier === "index.html" ? r.ligne : r.fichier + " l. " + r.ligne;
+};
 
 /* ---- LA FORME QUI COMPTE EST CELLE DE L'EXÉCUTION -------------------------
    Le code source écrit toast("Trac\\u00e9 indisponible") ; à l'exécution, tr()
