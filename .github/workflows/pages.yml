@@ -99,6 +99,37 @@ jobs:
       # formes cassees rouges, trois formes legales vertes.
       - name: "Les workflows compilent : contextes, jobs, needs"
         run: node outils/essai-workflows.mjs
+      # ══ LES TEXTES ET LEURS DIX LANGUES, AVEC UN CRAN ════════════════════
+      # CES DEUX OUTILS EXISTAIENT ET NE TOURNAIENT NULLE PART. Mesure du
+      # 05/12 : aucun des deux n'etait cite dans un seul workflow, donc un
+      # texte francais ajoute a l'app n'etait signale a personne et l'ecart
+      # grandissait en silence. Et verifier-textes surveillait NEUF langues en
+      # affirmant « dans les dix » a quatre endroits de ses propres
+      # commentaires : le chinois etait absent de sa liste. C'est pour ca que
+      # personne ne savait qu'il etait a 2 %.
+      #
+      # POURQUOI UN CRAN ET PAS ZERO. L'etat mesure est de 107 traductions
+      # manquantes et 126 chaines francaises hors table. Brancher ces outils
+      # a zero ferait rougir le deploiement tout de suite, et on les
+      # debrancherait le jour meme. Chaque compteur a donc un plafond egal a
+      # l'etat du jour : le 108e defaut echoue en se nommant, et un compteur
+      # qui DESCEND echoue aussi, pour qu'on abaisse le chiffre au lieu de le
+      # laisser trop large. Les plafonds sont dans les deux outils.
+      #
+      # ET ILS S'ARRETENT S'ILS NE PEUVENT PAS MESURER, au lieu de rassurer :
+      # moins de dix langues ou une table vide donnent le code 2 et le mot
+      # ARRET. Eprouve sur sept mutants le 05/12 : un defaut ajoute, un defaut
+      # corrige, un compteur sans plafond declare, neuf langues, une table
+      # videe — tous rouges ; l'etat reel vert.
+      #
+      # CELUI-CI EST ICI, TOT, PARCE QU'IL NE COUTE RIEN : aucune dependance,
+      # 1,3 s, avant que Java et l'emulateur ne soient installes. Son jumeau
+      # francais-restant a besoin d'acorn et attend donc plus bas, apres une
+      # etape qui installe deja l'arbre du depot — l'installer ici forcerait un
+      # « npm install » racine complet (capacitor, eslint, playwright) pour un
+      # seul module.
+      - name: Les textes et leurs dix langues (cran)
+        run: node outils/verifier-textes.mjs
       - name: Installer le banc d'essai
         working-directory: functions-a-deployer/tests-regles
         run: npm ci
@@ -170,6 +201,20 @@ jobs:
           # cette liste ne montre plus de « chromium-<rev> », c'est ici qu'on
           # le verra.
           ls -1 ~/.cache/ms-playwright/ || true
+      # ══ LE FRANCAIS QUI RESTE HORS DE LA TABLE, AVEC UN CRAN ════════════
+      # Il est ICI et pas plus haut pour une raison de cout : il importe acorn,
+      # et l'etape precedente vient de faire un « npm install » a la racine du
+      # depot, ou acorn est declare en devDependency. Le poser plus tot
+      # obligerait a un second install racine complet.
+      # La ligne « npm install acorn » reste malgre tout, et ce n'est pas une
+      # precaution decorative : si l'etape Playwright change un jour de forme —
+      # cache, « --omit=dev », install deporte — cet outil tomberait sur un
+      # « Cannot find package 'acorn' », c'est-a-dire un rouge qui ne parle pas
+      # des textes. Avec la ligne, le pire cas est quelques secondes de plus.
+      - name: Le francais qui reste hors de la table (cran)
+        run: |
+          npm install acorn@8.18.0 --no-save --no-audit --no-fund
+          node outils/francais-restant.mjs
       - name: Honnetete du journal des alertes (vrai navigateur)
         run: node outils/essai-alerte-admin.mjs
       - name: Honnetete des affirmations a l'ecran (vrai navigateur)

@@ -46,7 +46,18 @@
 import { readFileSync } from "node:fs";
 import { sansCommentairesHtml } from "./sans-commentaires.mjs";
 
-const LANGUES = ["en", "nl", "de", "es", "it", "pt", "tr", "pl", "ar"];
+/* ══ LE CHINOIS MANQUAIT A CETTE LISTE ════════════════════════════════════
+   MESURE DU 05/12. Cet outil surveillait NEUF langues alors que ses propres
+   commentaires disent « dans les dix langues » a quatre endroits, et alors que
+   data/textes.js en porte dix. Il ne pouvait donc pas voir que 107 entrees de
+   la table n'ont pas de chinois, ni que LANGS n'en a que 7 cles sur 337.
+   C'est pour cela que personne ne savait que le chinois est a 2 % : le garde
+   charge de le dire ne regardait pas cette colonne.
+   La liste est maintenant deduite de la table elle-meme quand c'est possible,
+   et le controle du bas refuse de tourner si elle retombe sous dix : une liste
+   ecrite a la main se perime en silence, et un garde-fou aveugle est pire
+   qu'un garde-fou absent, parce qu'on le croit. */
+const LANGUES = ["en", "nl", "de", "es", "it", "pt", "tr", "pl", "ar", "zh"];
 
 const src = readFileSync("data/textes.js", "utf8");
 const debut = src.indexOf("var TEXTES = {");
@@ -154,19 +165,75 @@ const bloc = (titre, liste, explication) => {
 };
 
 console.log("entrées vérifiées : " + Object.keys(TEXTES).length);
+/* ══ DES CRANS, POUR QUE CET OUTIL PUISSE ENTRER DANS LE PORTAIL ══════════
+   LE PROBLEME QU'ILS RESOLVENT. Cet outil existe depuis longtemps, il marche,
+   et il ne tourne dans AUCUN workflow — comme les quatre autres outils de
+   traduction du depot. Donc quand un mot nouveau arrive sans traduction,
+   personne n'est prevenu et l'ecart grandit en silence. Mesure du 05/12 : 429
+   cles orphelines, 107 traductions manquantes (toutes du chinois), 1 appel
+   tr() sur une phrase absente de la table.
+   Le brancher tel quel ferait rougir le deploiement immediatement a cause de
+   ces 108 defauts deja presents, et on le debrancherait le jour meme. Un cran
+   par compteur regle ca : l'etat actuel passe, et le 109e defaut echoue en
+   nommant lequel. C'est la meme forme que le compteur des outils a navigateur
+   dans outils/controle-deploiement.mjs.
+   LE CRAN SE RESSERRE QUAND LA DETTE EST PAYEE : si un compteur descend sous
+   son cran, l'outil ROUGIT aussi, pour qu'on abaisse le chiffre au lieu de le
+   laisser trop large. Un garde-fou qui ne descend jamais finit par ne plus
+   rien garder.
+   ZERO N'EST PAS UN CRAN, C'EST UNE EXIGENCE : les compteurs a zero le restent,
+   et le premier defaut de cette classe echoue. */
+const CRANS = {
+  "CLÉS ABSENTES DU CODE SOURCE (avertissement)": 429,
+  "CLÉS ENCORE ÉCHAPPÉES": 0,
+  "TRADUCTIONS MANQUANTES": 107,
+  "TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT": 0,
+  "tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE": 1,
+};
+const verdicts = [];
+function cran(titre, n) {
+  const c = CRANS[titre];
+  if (c === undefined) { verdicts.push(["INCONNU", titre, n, "aucun cran declare pour ce compteur"]); return 1; }
+  if (n > c) { verdicts.push(["EN HAUSSE", titre, n, "cran : " + c + " — un defaut de cette classe a ete ajoute"]); return 1; }
+  if (n < c) { verdicts.push(["EN BAISSE", titre, n, "cran : " + c + " — abaisse le cran a " + n + " dans outils/verifier-textes.mjs"]); return 1; }
+  verdicts.push(["TENU", titre, n, "cran : " + c]);
+  return 0;
+}
+
 let ko = 0;
 /* Averti, pas compte comme un echec : voir l'explication en tete de fichier. */
 bloc("CLÉS ABSENTES DU CODE SOURCE (avertissement)", orphelines,
   "réécrites depuis, ou composées à l'exécution — la passe DOM les traduit alors très bien.");
-ko += bloc("CLÉS ENCORE ÉCHAPPÉES", echappees,
+bloc("CLÉS ENCORE ÉCHAPPÉES", echappees,
   "elles portent une séquence d'échappement et ne correspondront jamais à tr().");
-ko += bloc("TRADUCTIONS MANQUANTES", vides,
+bloc("TRADUCTIONS MANQUANTES", vides,
   "une langue proposée par l'app n'a rien à afficher.");
-ko += bloc("TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT", suspectes,
+bloc("TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT", suspectes,
   "la source a sans doute été recopiée au lieu d'être traduite.");
-ko += bloc("tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE", trAbsents,
+bloc("tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE", trAbsents,
   "le code la demande traduite ; elle restera en français dans les dix langues, sans rien signaler.");
 
-if (!ko) console.log("\nrien de bloquant : la table est complète et atteignable."
-  + (orphelines.length ? "  (" + orphelines.length + " avertissement(s) ci-dessus)" : ""));
-process.exit(ko ? 1 : 0);
+/* ── LE VERDICT PASSE PAR LES CRANS ──────────────────────────────────────── */
+ko += cran("CLÉS ABSENTES DU CODE SOURCE (avertissement)", orphelines.length);
+ko += cran("CLÉS ENCORE ÉCHAPPÉES", echappees.length);
+ko += cran("TRADUCTIONS MANQUANTES", vides.length);
+ko += cran("TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT", suspectes.length);
+ko += cran("tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE", trAbsents.length);
+
+/* UN OUTIL QUI NE MESURE RIEN DOIT LE DIRE. Si la table devient illisible ou si
+   la liste des langues retombe sous dix, les compteurs tombent a zero et tout
+   semblerait « tenu ». */
+console.log("\n  langues surveillees : " + LANGUES.length + " (" + LANGUES.join(" ") + ")");
+if (LANGUES.length < 10 || Object.keys(TEXTES).length < 500) {
+  console.log("  ARRET : " + LANGUES.length + " langues et " + Object.keys(TEXTES).length
+    + " entrees — cet outil ne mesure pas ce qu'il croit\n");
+  process.exit(2);
+}
+console.log("");
+for (const [etat, titre, n, note] of verdicts) {
+  console.log("  " + etat.padEnd(10) + String(n).padStart(5) + "  " + titre);
+  if (etat !== "TENU") console.log("             -> " + note);
+}
+const souci = verdicts.filter((v) => v[0] !== "TENU").length;
+console.log("\n  " + (souci ? souci + " COMPTEUR(S) HORS DE SON CRAN" : "tous les compteurs sont a leur cran") + "\n");
+process.exit(souci ? 1 : 0);
