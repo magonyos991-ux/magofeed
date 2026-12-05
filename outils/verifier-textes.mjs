@@ -44,6 +44,7 @@
    ============================================================================ */
 
 import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
 import { texteApp } from "./source-app.mjs";
 import { sansCommentairesHtml } from "./sans-commentaires.mjs";
 
@@ -197,6 +198,13 @@ const CRANS = {
   "CLÉS ENCORE ÉCHAPPÉES": 0,
   "TRADUCTIONS MANQUANTES": 107,
   "TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT": 0,
+  /* ZERO, ET IL Y EN AVAIT 337 CE MATIN. Le chinois etait a 7 cles sur 337
+     dans data/i18n.js, et sept autres langues manquaient msgSpotNoStore.
+     Les 330 libellés chinois ont ete ecrits le 05/12/2026 et les sept trous
+     combles : les dix langues sont a 337/337. Le cran est donc a ZERO, et il
+     doit y rester — un libelle ajoute sans sa traduction fera rougir le
+     deploiement en se nommant. */
+  "CLÉS SANS TRADUCTION DANS data/i18n.js (LANGS)": 0,
   "tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE": 1,
 };
 const verdicts = [];
@@ -211,6 +219,67 @@ function cran(titre, n) {
 
 let ko = 0;
 /* Averti, pas compte comme un echec : voir l'explication en tete de fichier. */
+/* ══ L'AUTRE TABLE, QUE PERSONNE NE COMPTAIT ══════════════════════════════
+   MESURE DU 05/12/2026. Magofeed a DEUX tables de traduction :
+     data/textes.js  (TEXTES)  2 352 entrees, le texte francais sert de cle,
+                               lue par tr() et trh() ;
+     data/i18n.js    (LANGS)     337 cles courtes, lues par _tr().
+   Cet outil ne comptait que la premiere. Resultat mesure dans la seconde :
+     en 337/337   nl 337/337   de 336   es 336   it 336   pt 336
+     tr 336       pl 336       ar 336   et   zh  SEPT SUR 337, soit 2 %.
+   Autrement dit : un utilisateur qui choisit le chinois dans le selecteur de
+   langue voit l'interface en FRANCAIS pour 330 libelles sur 337 — y compris
+   « Recherche », « Chercher », « Mes trouvailles ». Le selecteur propose une
+   langue que l'app ne parle pas. L'en-tete de ce fichier l'ecrivait deja en
+   commentaire depuis ce matin ; aucun compteur ne le mesurait, donc rien ne
+   l'empechait d'empirer.
+   _tr() se replie sur le francais puis sur la chaine vide : rien ne casse a
+   l'ecran, et c'est precisement pour ca que personne ne l'a vu. */
+const i18nManquantes = [];
+/* ON COMPTE LES CLES, PAS LES LANGUES, ET CE N'EST PAS UN DETAIL. Mon premier
+   cran portait sur le NOMBRE DE LANGUES incompletes : 8. Avec lui, le chinois
+   pouvait passer de 330 cles manquantes a 10 sans que le chiffre bouge d'un
+   pouce — le cran n'aurait rien mesure du travail reel, ni rien empeche de la
+   degradation inverse. Le total de cles manquantes, lui, suit exactement
+   l'effort : chaque libelle traduit le fait descendre de un. */
+let i18nClesManquantes = 0;
+try {
+  /* ON EXECUTE LE FICHIER DANS UN BAC, PLUTOT QUE DE DECOUPER SON TEXTE.
+     Premiere tentative : decouper de « var LANGS » jusqu'au dernier « }; » du
+     fichier. Elle rendait 88 cles francaises sur 337, parce que data/i18n.js
+     porte aussi des fonctions apres la table. Le garde-fou « moins de 100
+     cles » ci-dessous l'a attrape avant qu'un seul chiffre soit imprime —
+     c'est exactement ce pour quoi il est la. */
+  const bac = { window: {} };
+  createContext(bac);
+  runInContext(readFileSync("data/i18n.js", "utf8"), bac);
+  const LANGS = bac.window.LANGS || bac.LANGS || null;
+  if (LANGS && LANGS.fr) {
+    const cles = Object.keys(LANGS.fr);
+    for (const lg of LANGUES) {
+      const t = LANGS[lg] || {};
+      const absentes = cles.filter((k) => !t[k]);
+      if (absentes.length) {
+        i18nClesManquantes += absentes.length;
+        i18nManquantes.push(lg + " : " + absentes.length + " cle(s) sur " + cles.length
+          + (absentes.length <= 3 ? " (" + absentes.join(", ") + ")" : ""));
+      }
+    }
+    /* UN OUTIL QUI N'A RIEN LU DOIT LE DIRE. */
+    if (cles.length < 100) {
+      console.log("\n  ARRET : data/i18n.js ne rend que " + cles.length
+        + " cles francaises — cet outil ne mesure pas ce qu'il croit\n");
+      process.exit(2);
+    }
+  } else {
+    console.log("\n  ARRET : data/i18n.js illisible (LANGS introuvable)\n");
+    process.exit(2);
+  }
+} catch (e) {
+  console.log("\n  ARRET : data/i18n.js illisible — " + e.message + "\n");
+  process.exit(2);
+}
+
 bloc("CLÉS ABSENTES DU CODE SOURCE (avertissement)", orphelines,
   "réécrites depuis, ou composées à l'exécution — la passe DOM les traduit alors très bien.");
 bloc("CLÉS ENCORE ÉCHAPPÉES", echappees,
@@ -219,6 +288,8 @@ bloc("TRADUCTIONS MANQUANTES", vides,
   "une langue proposée par l'app n'a rien à afficher.");
 bloc("TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT", suspectes,
   "la source a sans doute été recopiée au lieu d'être traduite.");
+bloc("CLÉS SANS TRADUCTION DANS data/i18n.js (LANGS)", i18nManquantes,
+      "chaque ligne est une langue et le nombre de cles qui lui manquent");
 bloc("tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE", trAbsents,
   "le code la demande traduite ; elle restera en français dans les dix langues, sans rien signaler.");
 
@@ -227,6 +298,7 @@ ko += cran("CLÉS ABSENTES DU CODE SOURCE (avertissement)", orphelines.length);
 ko += cran("CLÉS ENCORE ÉCHAPPÉES", echappees.length);
 ko += cran("TRADUCTIONS MANQUANTES", vides.length);
 ko += cran("TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT", suspectes.length);
+ko += cran("CLÉS SANS TRADUCTION DANS data/i18n.js (LANGS)", i18nClesManquantes);
 ko += cran("tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE", trAbsents.length);
 
 /* UN OUTIL QUI NE MESURE RIEN DOIT LE DIRE. Si la table devient illisible ou si

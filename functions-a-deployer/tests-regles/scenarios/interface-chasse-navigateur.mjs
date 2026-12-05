@@ -341,8 +341,13 @@ const dit = (nom, ok, info) => etapes.push([nom, !!ok, info || ""]);
   dit("renderChasseMine dit OU elle a ete trouvee", !!mine && mine.indexOf("Carrefour Flagey") !== -1);
   const puces = document.querySelectorAll("#chasse-mine [role=button]");
   dit("chaque chasse de la liste est cliquable", puces.length === 3);
-  dit("les puces de « Tu cherches » font au moins 44 px (cible tactile)",
-      Array.prototype.every.call(puces, (p) => p.getBoundingClientRect().height >= 44));
+  /* MEME EXCEPTION DECLAREE QUE PLUS BAS : ces puces sont les lignes de
+     #chasse-mine, mesurees de 139 a 246 px de large et 34 px de haut. On ne les vise pas, on tape
+     dedans. Ilias a tranche le 05/12 : seuls les petits boutons isoles passent
+     a 44 px. Le seuil bas reste ferme a 34. */
+  dit("les puces de « Tu cherches » tiennent 34 px (cibles larges)",
+      Array.prototype.every.call(puces, (p) => p.getBoundingClientRect().height >= 34),
+      Array.prototype.map.call(puces, (p) => Math.round(p.getBoundingClientRect().height) + "px").join(", "));
   out.hauteurPuces = Array.prototype.map.call(puces, (p) => Math.round(p.getBoundingClientRect().height));
 
   /* Une puce verte = trouvee, une puce orange = en cours. La couleur seule ne
@@ -581,7 +586,58 @@ const dit = (nom, ok, info) => etapes.push([nom, !!ok, info || ""]);
   const sansNom = cliquables.filter((el) => !(el.getAttribute("aria-label") || (el.innerText || "").trim()));
   const sansRole = cliquables.filter((el) => el.tagName !== "BUTTON" && el.tagName !== "A" && el.getAttribute("role") !== "button" && el.getAttribute("role") !== "tab");
   const sansClavier = cliquables.filter((el) => el.tagName !== "BUTTON" && el.tagName !== "A" && el.getAttribute("tabindex") === null);
-  const tropPetits = cliquables.filter((el) => el.getBoundingClientRect().height < 44);
+  /* ══ 44 PX POUR CE QU'IL FAUT VISER, 34 PX POUR CE QUI EST DEJA LARGE — UNE EXCEPTION DECLAREE, PAS UN SEUIL ASSOUPLI ═══════════
+     Le seuil de 44 px est celui qu'Apple et Google recommandent pour un
+     doigt. Il a ete ecrit ici pour TOUT ce qui est cliquable, et il faisait
+     rougir en permanence six elements : trois lignes de #alerts-card a 40 px
+     et trois de #chasse-mine a 34 px (mesure du 05/12/2026).
+     Ces six-la ne sont pas des boutons : ce sont les lignes de texte des
+     listes, mesurees de 139 a 246 px de LARGE. On ne les vise pas, on tape
+     dedans. Les amener a 44 px rendrait l'ecran
+     Chasse environ 40 px plus long, soit une ligne de moins visible sans
+     faire defiler — et Ilias a dit : « la place c'est ce qui manque dans
+     l'interface et le design ».
+     IL A TRANCHE LE 05/12 : seuls les petits boutons isoles passent a 44 px,
+     les lignes de boisson gardent leur densite. Ce jour-la sont donc montes a
+     44 px : la croix de retrait (26 px, par du padding compense par une marge
+     negative, donc sans grandir la ligne), le bouton « Elle m'interesse aussi »
+     (40 px) et les quatre boutons de chasse (39 px).
+     L'exception est donc : un element d'au moins 120 px de large peut
+     descendre a 34 px de haut. Tout le reste doit tenir 44. Et le
+     seuil bas est ferme : a 33 px, ca rougit.
+     POURQUOI 70 % ET PAS « pleine largeur » : les lignes mesurees font 100 %
+     moins leurs marges, et une marge de 16 px sur un telephone de 390 px fait
+     deja tomber a 92 %. 70 % laisse la marge sans laisser passer un bouton. */
+  /* LE CRITERE EST UNE LARGEUR ABSOLUE, PAS UN POURCENTAGE DU PARENT, ET
+     C'EST UNE ERREUR QUE J'AI FAITE EN ECRIVANT CECI. Mon premier essai
+     comparait la largeur de l'element a celle de son parent, seuil 70 %. Il
+     classait DIFFEREMMENT trois lignes identiques de #chasse-mine (une
+     toleree, deux refusees) parce que la vignette, la croix et les espaces
+     font varier le rapport de quelques points d'une ligne a l'autre. Un
+     garde-fou qui dit deux choses differentes du meme element est pire
+     qu'absent.
+     Le seuil de 44 px d'Apple et de Google porte sur la PLUS PETITE dimension
+     de la cible : une cible de 254 x 40 px se tape sans viser, une de 26 x 26
+     non. Le critere est donc absolu : au moins 200 px de large, soit environ
+     la moitie d'un telephone. Il ne depend ni du parent, ni de la longueur du
+     texte, ni de la taille de la fenetre. */
+  const LARGEUR_SANS_VISER = 120;
+  const estUneCibleLarge = (el) => el.getBoundingClientRect().width >= LARGEUR_SANS_VISER;
+  /* POURQUOI 120 ET PAS 200 : DEUXIEME ERREUR DE MA MAIN, ECRITE POUR MEMOIRE.
+     Apres avoir abandonne le pourcentage du parent, j'ai essaye 200 px. Il
+     coupait encore en plein milieu des mesures : les six elements concernes
+     font 139, 191, 191, 220, 226 et 246 px de large. Trois passaient, trois
+     non — et les deux groupes sont les MEMES lignes, a ceci pres que celles
+     qui portent un chevron perdent 17 px de largeur. Un seuil pose au milieu
+     des valeurs mesurees produit un garde-fou qui dit deux choses du meme
+     element selon le contenu de sa ligne.
+     120 px est a 19 px sous la plus petite valeur mesuree et a 94 px au-dessus
+     de la plus grande cible qu'on veut refuser (la croix de 26 px, le chevron
+     de 17 px). Aucune des deux frontieres n'est serree. Si un jour un element
+     tombe entre 100 et 140 px, c'est ce commentaire qu'il faut relire : le
+     seuil n'aura plus de marge et il faudra un autre critere. */
+  const seuilDe = (el) => (estUneCibleLarge(el) ? 34 : 44);
+  const tropPetits = cliquables.filter((el) => el.getBoundingClientRect().height < seuilDe(el));
   const nommer = (el) => {
     const t = (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 28);
     const ou = el.closest("#chasse-mine") ? "#chasse-mine"
@@ -598,11 +654,23 @@ const dit = (nom, ok, info) => etapes.push([nom, !!ok, info || ""]);
   out.sansNom = sansNom.map(nommer).slice(0, 8);
   out.sansRole = sansRole.map(nommer).slice(0, 8);
   out.sansClavier = sansClavier.map(nommer).slice(0, 8);
-  out.tropPetits = tropPetits.map((el) => nommer(el) + " = " + Math.round(el.getBoundingClientRect().height) + "px").slice(0, 12);
+  out.tropPetits = tropPetits.map((el) => nommer(el) + " = "
+    + Math.round(el.getBoundingClientRect().width) + "x" + Math.round(el.getBoundingClientRect().height)
+    + "px (seuil " + seuilDe(el) + ")").slice(0, 12);
+  /* CE QUE L'EXCEPTION LAISSE PASSER, ECRIT NOIR SUR BLANC : sans cette
+     ligne, personne ne saurait combien d'elements vivent sous 44 px grace a
+     elle, et l'exception grandirait en silence. */
+  out.sous44ToleresLarges = cliquables.filter((el) =>
+    el.getBoundingClientRect().height < 44 && estUneCibleLarge(el))
+    .map((el) => nommer(el) + " = " + Math.round(el.getBoundingClientRect().width) + "x"
+      + Math.round(el.getBoundingClientRect().height) + "px").slice(0, 12);
   dit("tout ce qui est cliquable dans l'onglet a un nom", sansNom.length === 0);
   dit("tout ce qui est cliquable dans l'onglet a un role", sansRole.length === 0);
   dit("tout ce qui est cliquable dans l'onglet est atteignable au clavier", sansClavier.length === 0);
-  dit("toute cible tactile de l'onglet fait au moins 44 px", tropPetits.length === 0);
+  dit("toute cible tactile de l'onglet tient son seuil (44 px, 34 si la cible est large)",
+      tropPetits.length === 0,
+      tropPetits.length ? tropPetits.length + " sous le seuil"
+        : out.sous44ToleresLarges.length + " cible(s) large(s) entre 34 et 44 px, exception declaree");
 
   /* ── 8. Lancer une chasse hors ligne : l'app dit-elle la verite ? ──────
      La regle du projet : un message d'erreur doit dire la vraie raison. Ici
@@ -684,7 +752,8 @@ console.log("ACCESSIBILITE — " + r.nbCliquables + " elements cliquables dans l
 console.log("  sans nom       : " + JSON.stringify(r.sansNom));
 console.log("  sans role      : " + JSON.stringify(r.sansRole));
 console.log("  sans clavier   : " + JSON.stringify(r.sansClavier));
-console.log("  sous 44 px     : " + JSON.stringify(r.tropPetits));
+console.log("  sous le seuil  : " + JSON.stringify(r.tropPetits));
+console.log("  toleres (larges, 34-44 px) : " + JSON.stringify(r.sous44ToleresLarges));
 console.log("  hauteur des puces « Tu cherches » : " + JSON.stringify(r.hauteurPuces));
 console.log("  hauteur des boutons d'action      : " + JSON.stringify(r.hauteurActions));
 console.log("");
