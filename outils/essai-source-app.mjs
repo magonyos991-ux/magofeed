@@ -197,9 +197,17 @@ try {
     codeHorsBloc = (e && e.status) || 0;
   }
   const refuse = horsBloc.indexOf("N'EST PAS UNE FRONTIERE") !== -1;
+  /* UN CODE 2 N'EST PAS UN REFUS : c'est coutures-index qui dit qu'il ne peut
+     PAS mesurer, et la cause la plus probable est qu'acorn n'est pas installe.
+     Mesure du 05/12, run 47557721229 : cet essai avait ete branche dans
+     pages.yml AVANT tout « npm install » racine, et il a fait echouer le
+     deploiement avec « code 2, sortie : (vide) » — un message qui n'aidait
+     personne. Il nomme maintenant la cause. */
+  const raison = codeHorsBloc === 2
+    ? "code 2 : coutures-index n'a pas pu MESURER (acorn est-il installe ? « npm ci » a la racine)"
+    : "code " + codeHorsBloc + ", sortie : " + (horsBloc.replace(/\s+/g, " ").trim() || "(vide)").slice(0, 110);
   dit("coutures-index refuse une ligne qui n'est pas une frontiere", refuse && codeHorsBloc === 1,
-      refuse && codeHorsBloc === 1 ? "code 1, et il nomme les frontieres voisines"
-        : "code " + codeHorsBloc + ", sortie : " + horsBloc.replace(/\s+/g, " ").slice(0, 110));
+      refuse && codeHorsBloc === 1 ? "code 1, et il nomme les frontieres voisines" : raison);
 } finally {
   rmSync(bac, { recursive: true, force: true });
 }
