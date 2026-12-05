@@ -23,6 +23,9 @@ import { join } from "node:path";
 import { RACINE } from "./racine.mjs";
 import { retirerCommentairesJs } from "./sans-commentaires.mjs";
 import { tranchesApp, tranchesNonReconstituables } from "./source-app.mjs";
+import { builtinModules } from "node:module";
+/* Les modules que Node fournit lui-meme : « fs », « path », « node:fs »... */
+const NATIFS = new Set(builtinModules.concat(builtinModules.map((m) => "node:" + m)));
 
 const DOSSIER = "functions-a-deployer";
 /* Le dossier des outils, deduit de la racine, jamais ecrit en dur : voir
@@ -925,6 +928,170 @@ function toutesLesSources(depart, trouvees) {
     : "aucun des " + sources.length + " fichiers .mjs ne lit index.html en direct,"
       + " hors les " + EXCEPTIONS.length + " exceptions declarees ("
       + EXCEPTIONS.join(", ") + ")");
+}
+
+/* ══ UN LECTEUR DE YAML MINIMAL, ET SANS AUCUNE DEPENDANCE ════════════════
+   POURQUOI PAS LE PAQUET « yaml ». Cet outil est la PREMIERE etape du job
+   regles, avant tout « npm install » : lui donner une dependance externe
+   violerait la regle qu'il porte juste en dessous, et le ferait tomber
+   exactement comme essai-source-app est tombe le 05/12/2026.
+   Ce lecteur ne lit donc que la forme que les workflows de ce depot
+   emploient : « jobs: », un job par cle a deux espaces, « steps: », des
+   etapes en « - name: » / « run: », avec les blocs « run: | » multi-lignes.
+   Il rend [{ nom, etapes:[{ nom, run }] }]. Il ne pretend pas lire du YAML en
+   general, et il le dit : si une forme lui echappe, le controle qui l'emploie
+   compte moins d'etapes et rougit sur « TROP PEU ». */
+function lireYamlSimple(texte) {
+  const lignes = texte.split(/\r?\n/);
+  const jobs = [];
+  let dansJobs = false, job = null, etape = null, blocRun = null, indentRun = 0;
+  const finirEtape = () => { if (job && etape) job.etapes.push(etape); etape = null; blocRun = null; };
+  for (const l of lignes) {
+    if (/^jobs:\s*$/.test(l)) { dansJobs = true; continue; }
+    if (!dansJobs) continue;
+    if (/^[A-Za-z_]/.test(l)) { finirEtape(); if (job) jobs.push(job); job = null; dansJobs = false; continue; }
+    /* un bloc « run: | » en cours : tout ce qui est plus indente lui appartient */
+    if (blocRun !== null) {
+      const vide = /^\s*$/.test(l);
+      const indent = l.length - l.replace(/^\s*/, "").length;
+      if (vide || indent > indentRun) { etape.run += "\n" + l; continue; }
+      blocRun = null;
+    }
+    const mJob = l.match(/^  ([A-Za-z0-9_-]+):\s*$/);
+    if (mJob) { finirEtape(); if (job) jobs.push(job); job = { nom: mJob[1], etapes: [] }; continue; }
+    if (!job) continue;
+    const mNom = l.match(/^\s*-\s*name:\s*(.*)$/);
+    if (mNom) { finirEtape(); etape = { nom: mNom[1].replace(/^["']|["']$/g, "").trim(), run: "" }; continue; }
+    const mUses = l.match(/^\s*-\s*uses:\s*(.*)$/);
+    if (mUses) { finirEtape(); etape = { nom: "uses " + mUses[1].trim(), run: "" }; continue; }
+    if (!etape) continue;
+    const mRunBloc = l.match(/^(\s*)run:\s*[|>]\s*$/);
+    if (mRunBloc) { blocRun = true; indentRun = mRunBloc[1].length; continue; }
+    const mRun = l.match(/^\s*run:\s*(.+)$/);
+    if (mRun) { etape.run += "\n" + mRun[1]; continue; }
+  }
+  finirEtape();
+  if (job) jobs.push(job);
+  return jobs;
+}
+
+/* ══ L'ORDRE DES ETAPES EST UNE DEPENDANCE, ET RIEN NE LE REGARDAIT ════════
+   CE QUE CETTE REGLE AURAIT EVITE, ET QUI EST ARRIVE LE 05/12/2026. Le run
+   47557721229 a rendu le deploiement ROUGE. La cause : essai-source-app.mjs
+   avait ete branche en HUITIEME etape du job regles, et son 20e controle
+   lance coutures-index.mjs, qui importe acorn. A cet endroit du job, aucun
+   « npm install » racine n'avait encore eu lieu : l'outil est sorti en code 2
+   (« je n'ai RIEN pu mesurer »), sortie vide, et l'essai a rougi a juste
+   titre. Les sept regles de decoupe comparent des LISTES DE FICHIERS ; aucune
+   ne regardait l'ORDRE des etapes. Or un essai qui LANCE un autre outil
+   herite de ses dependances, et la position d'une etape dans un job est une
+   dependance comme une autre.
+
+   CE QUE CETTE REGLE MESURE. Pour chaque outil lance par une etape de
+   workflow, on suit ses imports DANS LE DEPOT (de maniere transitive) et on
+   releve les paquets EXTERNES — tout ce qui n'est ni « node: » ni un chemin
+   relatif. Si un paquet externe est requis, une etape PRECEDENTE du MEME job
+   doit l'installer : soit nommement (« npm install acorn… »), soit par un
+   « npm ci » ou un « npm install » a la racine qui pose tout l'arbre.
+   Playwright compte comme installe par « npx playwright install » aussi bien
+   que par « npm install playwright ».
+
+   CE QU'ELLE NE MESURE PAS, ecrit pour qu'on ne s'y trompe pas : elle ne
+   regarde pas les dependances d'un paquet externe, ni les outils lances
+   indirectement par un shell (une variable, une boucle). Elle attrape la
+   forme qui a casse le deploiement, pas toutes les formes possibles. */
+{
+  const dossierWf = join(RACINE, ".github", "workflows");
+  let fichiers = [];
+  try { fichiers = readdirSync(dossierWf).filter((x) => /\.ya?ml$/.test(x)); } catch (e) { fichiers = []; }
+
+  /* Les paquets externes dont un outil a besoin, imports du depot suivis. */
+  const cacheBesoins = new Map();
+  function besoinsDe(rel, vus) {
+    if (cacheBesoins.has(rel)) return cacheBesoins.get(rel);
+    const out = new Set();
+    cacheBesoins.set(rel, out);           // coupe les cycles
+    const p = join(RACINE, rel);
+    if (!existsSync(p)) return out;
+    const t = retirerCommentairesJs(readFileSync(p, "utf8"));
+    for (const m of t.matchAll(/(?:^|\n)\s*import\s[^;]*?from\s*["']([^"']+)["']|require\(\s*["']([^"']+)["']\s*\)/g)) {
+      const cible = m[1] || m[2];
+      /* LES MODULES NATIFS, AVEC OU SANS LE PREFIXE « node: ». Plusieurs
+         fichiers du depot ecrivent « from "fs" » ou « require("child_process") »
+         a l'ancienne. Ma premiere version les prenait pour des paquets a
+         installer et accusait controle-deploiement lui-meme d'avoir besoin de
+         « fs ». builtinModules est la liste que Node lui-meme connait. */
+      if (!cible || cible.startsWith("node:") || NATIFS.has(cible)) continue;
+      if (cible.startsWith(".") || cible.startsWith("/")) {
+        /* un fichier du depot : on suit */
+        const abs = cible.startsWith("/") ? cible : join(RACINE, rel, "..", cible);
+        const relSuivant = abs.startsWith(RACINE) ? abs.slice(RACINE.length + 1) : null;
+        if (relSuivant && !vus.has(relSuivant)) { vus.add(relSuivant); for (const b of besoinsDe(relSuivant, vus)) out.add(b); }
+        continue;
+      }
+      /* un paquet externe : on garde son nom de tete (sans le chemin interne) */
+      out.add(cible.startsWith("@") ? cible.split("/").slice(0, 2).join("/") : cible.split("/")[0]);
+    }
+    /* UN OUTIL QUI LANCE UN AUTRE OUTIL HERITE DE SES BESOINS, et c'est
+       precisement le cas qui a casse le deploiement : essai-source-app lance
+       coutures-index, qui importe acorn.
+       ON NE SUIT QUE CE QUI EST VRAIMENT LANCE, et j'ai du m'y reprendre
+       deux fois. Ma premiere version suivait toute chaine finissant par
+       « .mjs » : elle tombait sur « eslint.config.mjs » cite dans un
+       commentaire et reclamait eslint-plugin-html pour la premiere etape. Ma
+       deuxieme exigeait « outils/ » : elle tombait sur
+       « outils/coutures-index.mjs », qui figure dans la LISTE D'EXCEPTIONS de
+       ce fichier, et reclamait acorn. Un nom cite n'est pas un lancement.
+       On ne regarde donc que l'interieur d'un appel execFileSync, spawnSync,
+       execSync ou fork : c'est la seule forme qui lance vraiment. */
+    for (const appel of t.matchAll(/(?:execFileSync|execSync|spawnSync|spawn|execFile|exec|fork)\s*\(([\s\S]{0,240}?)\)/g)) {
+      for (const m of appel[1].matchAll(/["']?([A-Za-z0-9_./-]*outils\/[A-Za-z0-9_-]+\.mjs)["']?/g)) {
+        const essai = "outils/" + m[1].split("outils/").pop();
+        if (/\.config\.mjs$/.test(essai)) continue;
+        if (existsSync(join(RACINE, essai)) && !vus.has(essai)) {
+          vus.add(essai);
+          for (const b of besoinsDe(essai, vus)) out.add(b);
+        }
+      }
+    }
+    return out;
+  }
+
+  const fautes = [];
+  let etapesVues = 0;
+  for (const w of fichiers) {
+    let doc = null;
+    try { doc = lireYamlSimple(readFileSync(join(dossierWf, w), "utf8")); } catch (e) { doc = null; }
+    if (!doc) continue;
+    for (const job of doc) {
+      /* Pour chaque etape, la liste des commandes des etapes PRECEDENTES. */
+      let avant = "";
+      for (const etape of job.etapes) {
+        etapesVues++;
+        const outils = [...etape.run.matchAll(/node\s+((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.mjs)/g)].map((m) => m[1]);
+        for (const o of outils) {
+          for (const paquet of besoinsDe(o, new Set([o]))) {
+            const posePartout = /npm\s+ci\b/.test(avant)
+              || /npm\s+install\s*(?:--[a-z-]+\s*)*$/m.test(avant)
+              || new RegExp("npm\\s+install[^\\n]*\\b" + paquet.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(avant)
+              || (paquet === "playwright" && /npx\s+playwright\s+install/.test(avant));
+            if (!posePartout) {
+              fautes.push(w + " / " + job.nom + " / « " + etape.nom + " » lance " + o
+                + " qui a besoin de « " + paquet + " », qu'aucune etape precedente n'installe");
+            }
+          }
+        }
+        avant += "\n" + etape.run;
+      }
+    }
+  }
+  /* UN CONTROLE QUI N'A RIEN PARCOURU DOIT LE DIRE. */
+  dit(etapesVues >= 20, etapesVues + " etape(s) de workflow parcourue(s) pour l'ordre des dependances"
+    + (etapesVues >= 20 ? "" : " — TROP PEU, ce controle ne mesure pas ce qu'il croit"));
+  dit(fautes.length === 0, fautes.length
+    ? "DEPENDANCE INSTALLEE TROP TARD : " + fautes.slice(0, 4).join(" ; ")
+      + " — c'est exactement la panne du run 47557721229"
+    : "chaque outil lance par un workflow a ses paquets installes par une etape precedente");
 }
 
 /* Un fichier du dossier qui n'est branche nulle part : ce n'est pas une faute,
