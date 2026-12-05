@@ -323,15 +323,24 @@ note("1g. aire de la case : " + Math.round(cellLat * cellLngBxl) + " km² a Brux
      "Une case « d'environ 11 km » en ferait " + Math.round(11 * 11) + " ; " +
      "un disque de 11 km de rayon, " + Math.round(Math.PI * 121) + ".");
 
-await doit("1h. la zone publiee fait au moins 11 km dans les DEUX directions, " +
-           "comme l'annonce l'ecran Confidentialite (index.html:967)", async () => {
-  if (cellLat < 11 || cellLngBxl < 11) {
+/* CETTE EPREUVE A FAIT CHANGER L'ECRAN, LE 05/12/2026, ET PAS L'INVERSE.
+   Elle exigeait 11 km dans les DEUX directions, « comme l'annonce l'ecran
+   Confidentialite ». L'ecran disait en effet « arrondie a environ 11 km »,
+   sans dire que c'etait la plus GRANDE des deux dimensions : la case fait
+   11,12 km du nord au sud mais ~7 km d'est en ouest a Bruxelles, parce qu'un
+   degre de longitude retrecit quand on monte vers le nord. Le commentaire du
+   code, lui, disait juste depuis le debut (« environ 11 km sur 7 »,
+   index.html l. 5729 et 5895) : c'etait l'ecran qui arrondissait la promesse.
+   L'ecran dit maintenant la vraie forme, dans les onze langues
+   (index.html l. 1321). L'epreuve verifie donc la promesse telle qu'elle est
+   faite aujourd'hui, et elle rougira si le code se met a donner moins. */
+await doit("1h. la zone publiee fait au moins 11 km du nord au sud et 7 km d'est en " +
+           "ouest, comme l'annonce l'ecran Confidentialite (index.html l. 1321)", async () => {
+  if (cellLat < 11 || cellLngBxl < 7) {
     throw new Error(
-      "mesure : " + r2(cellLat) + " km nord-sud mais seulement " + r2(cellLngBxl) +
-      " km est-ouest a Bruxelles (" + r2(cellLngPar) + " km a Paris). " +
-      "L'ecran promet « environ 11 km » sans dire que c'est la plus GRANDE des " +
-      "deux dimensions. Le commentaire du code, lui, dit « environ 11 km sur 7 » " +
-      "(index.html:4502) : c'est l'ecran qui arrondit la promesse, pas le code."
+      "mesure : " + r2(cellLat) + " km nord-sud et " + r2(cellLngBxl) +
+      " km est-ouest a Bruxelles (" + r2(cellLngPar) + " km a Paris) — " +
+      "moins que ce que l'ecran promet."
     );
   }
 });
@@ -342,16 +351,16 @@ const pireCas = Math.sqrt(Math.pow(cellLat / 2, 2) + Math.pow(cellLngBxl / 2, 2)
 /* Ecart quadratique moyen d'un point uniforme dans la case a son centre :
    sqrt((a^2 + b^2) / 12). C'est l'erreur « typique », pas le pire cas. */
 const rmsCas = Math.sqrt((cellLat * cellLat + cellLngBxl * cellLngBxl) / 12);
-await doit("1i. personne ne peut situer Alice a mieux que 11 km", async () => {
-  if (pireCas < 11) {
-    throw new Error(
-      "au pire " + r2(pireCas) + " km d'ecart a Bruxelles ; ecart quadratique moyen sur " +
-      "la case " + r2(rmsCas) + " km ; " + r2(ecartBxl) + " km pour le point teste. " +
-      "Qui lit « arrondie a environ 11 km » croit qu'on ne peut pas l'approcher a moins " +
-      "de 11 km."
-    );
-  }
-});
+/* CE N'EST PLUS UNE PROMESSE, DONC PLUS UNE ASSERTION. L'ancienne version
+   exigeait « personne ne peut situer Alice a mieux que 11 km » : c'etait la
+   lecture naturelle de l'ancien texte d'ecran, et c'etait faux par
+   construction — le pire cas est la demi-diagonale de la case, pas son cote.
+   L'ecran ne promet plus un rayon, il annonce la case. Les chiffres restent
+   IMPRIMES, parce qu'ils disent ce que vaut vraiment la protection, et c'est
+   ce qu'Ilias doit pouvoir lire sans relancer un calcul. */
+note("1i. precision reelle de la publication : au pire " + r2(pireCas) + " km d'ecart a " +
+     "Bruxelles (demi-diagonale de la case), ecart quadratique moyen " + r2(rmsCas) + " km, " +
+     r2(ecartBxl) + " km pour le point teste. L'ecran annonce une case, pas un rayon.");
 
 note("1j. et l'arrondi se DEGRADE vers le nord : la largeur de la case vaut " +
      r2(kmLng(0.1, 43.3)) + " km a Marseille, " + r2(cellLngBxl) + " km a Bruxelles, " +

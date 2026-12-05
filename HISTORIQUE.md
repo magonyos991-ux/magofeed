@@ -570,3 +570,14 @@ fil. Les plus récents en bas.
   controle-deploiement.mjs : un outil qui pose magoOnboard sans magoob est
   refusé, en se nommant. La liste des « essais connus pour échouer » de
   CLAUDE.md, fausse sur ses cinq entrées, est remesurée.
+- 2026-12-05 : l'écran Confidentialité disait la vérité de travers. Il
+  annonçait une position de chasse « arrondie à environ 11 km » ; la case fait
+  11,12 km du nord au sud mais ~7 km d'est en ouest à Bruxelles (un degré de
+  longitude rétrécit vers le nord), et on situe donc le compte à 6,58 km au
+  pire. Le commentaire du code disait juste depuis le début (« environ 11 km
+  sur 7 ») : c'était l'écran qui arrondissait la promesse. Texte corrigé dans
+  les onze langues, et l'épreuve 1h de scenarios/vie-privee-et-compte.mjs
+  vérifie maintenant la promesse telle qu'elle est faite. Les deux scénarios
+  d'émulateur ont été relancés pour la première fois depuis longtemps :
+  decouvertes 36/44, vie-privee 73/79 — ce sont des trouvailles réelles, pas
+  des épreuves cassées, et elles sont notées pour un prochain chantier.
