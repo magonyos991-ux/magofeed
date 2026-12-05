@@ -78,7 +78,8 @@ if (!classiques.length) {
   process.exit(2);
 }
 const gros = classiques.sort((a, b) => b.corps.split("\n").length - a.corps.split("\n").length)[0];
-const nbLignes = gros.corps.split("\n").length;
+const lignesBloc = gros.corps.split("\n");
+const nbLignes = lignesBloc.length;
 
 let arbre;
 try {
@@ -198,7 +199,26 @@ function evaluer(k) {
       }
     }
   }
-  return { ok: collisions.length === 0, collisions, ligne: instr[k].ligne, apres: nbLignes - instr[k].ligne + 1 };
+  /* ══ ET LA SYNTAXE, QUE CET OUTIL NE REGARDAIT PAS ══════════════════════
+     CE QU'IL MESURAIT, ET CE QU'IL NE MESURAIT PAS. Cet outil ne verifiait
+     que le HISSAGE : « aucun nom declare apres la coupe n'est lu par du code
+     qui s'execute avant ». C'est necessaire et ce n'est pas suffisant. Une
+     coupe posee AU MILIEU d'une instruction ne produit aucune collision de
+     hissage et casse pourtant les DEUX moitiés : le premier fichier finit sur
+     une accolade ouverte, le second commence sur une accolade fermante.
+     MESURE DU 05/12/2026, sur le vrai fichier : couper a la ligne 30782 du
+     bloc — le « }); » qui ferme l'instruction commencee en 30779 — donne
+     « Unexpected end of input » pour le reste et « Unexpected token '}' »
+     pour la tranche. Zero collision de hissage, et l'app ne demarre plus.
+     On compile donc les deux morceaux. C'est la verite de terrain : un
+     morceau que new Function refuse ne s'executera pas dans un navigateur. */
+  const garde = lignesBloc.slice(0, instr[k].ligne - 1).join("\n");
+  const tranche = lignesBloc.slice(instr[k].ligne - 1).join("\n");
+  let syntaxe = null;
+  try { new Function(garde); } catch (e) { syntaxe = "le RESTE ne compile pas : " + String(e && e.message).split("\n")[0]; }
+  if (!syntaxe) { try { new Function(tranche); } catch (e) { syntaxe = "la TRANCHE ne compile pas : " + String(e && e.message).split("\n")[0]; } }
+  return { ok: collisions.length === 0 && !syntaxe, collisions, syntaxe,
+           ligne: instr[k].ligne, apres: nbLignes - instr[k].ligne + 1 };
 }
 
 /* ── Soit une coupe precise, soit la liste de celles qui tiennent ─────────── */
@@ -207,15 +227,44 @@ if (iArg !== -1) {
   const cible = Number(process.argv[iArg + 1]);
   let k = instr.findIndex((it) => it.ligne >= cible);
   if (k === -1) k = instr.length - 1;
+  /* ══ LA LIGNE DEMANDEE N'EST PAS FORCEMENT UNE FRONTIERE ════════════════
+     CE QUE CETTE BRANCHE FAISAIT, ET POURQUOI C'ETAIT TROMPEUR. Elle recalait
+     la cible sur la frontiere d'instruction SUIVANTE, evaluait CELLE-LA, puis
+     concluait « CETTE COUPE TIENT » et sortait en code 0. Elle repondait donc
+     a une autre question que celle posee. Quelqu'un qui demande la ligne N,
+     lit « CETTE COUPE TIENT » et coupe a N casse l'app : trois relectures
+     independantes du 05/12/2026 ont mesure que, sur 56 lignes annoncees par
+     des plans de decoupe, 19 tombaient DANS une instruction.
+     Maintenant : si la ligne demandee n'est pas un debut d'instruction, c'est
+     ROUGE, et le message nomme les frontieres juste avant et juste apres. */
+  const debuts = instr.map((it) => it.ligne);
+  if (debuts.indexOf(cible) === -1) {
+    const avant = debuts.filter((l) => l < cible).pop();
+    const apres = debuts.find((l) => l > cible);
+    console.log("\n  COUPE DEMANDEE A LA LIGNE " + cible + " DU BLOC\n");
+    console.log("  CETTE LIGNE N'EST PAS UNE FRONTIERE D'INSTRUCTION.");
+    console.log("  Couper ici laisserait une instruction a cheval sur les deux fichiers :");
+    console.log("  le reste finirait sur une accolade ouverte et la tranche commencerait");
+    console.log("  sur une accolade fermante. Aucune collision de hissage, et l'app morte.");
+    console.log("");
+    console.log("  frontiere juste avant : " + (avant === undefined ? "(aucune)" : "ligne " + avant));
+    console.log("  frontiere juste apres : " + (apres === undefined ? "(aucune)" : "ligne " + apres));
+    console.log("\n  relance avec l'une des deux, pas avec " + cible + "\n");
+    process.exit(1);
+  }
   const r = evaluer(k);
   console.log("\n  COUPE DEMANDEE A LA LIGNE " + cible + " DU BLOC");
-  console.log("  frontiere d'instruction la plus proche : ligne " + r.ligne + "\n");
+  console.log("  c'est bien un debut d'instruction de premier niveau\n");
   console.log("  lignes qui partiraient dans le second fichier : " + r.apres);
   console.log("  collisions de hissage : " + r.collisions.length);
   for (const c of r.collisions.slice(0, 20)) {
     console.log("    ligne " + c.ligneLecture + " lit « " + c.nom + " », declare ligne " + c.ligneDeclaration);
   }
-  console.log("\n  " + (r.ok ? "CETTE COUPE TIENT" : r.collisions.length + " COLLISION(S) — CETTE COUPE CASSERAIT L'APP") + "\n");
+  if (r.syntaxe) console.log("  SYNTAXE : " + r.syntaxe);
+  console.log("\n  " + (r.ok
+    ? "CETTE COUPE TIENT (hissage ET syntaxe verifies sur les deux moities)"
+    : (r.syntaxe ? "CETTE COUPE CASSERAIT L'APP : " + r.syntaxe
+                 : r.collisions.length + " COLLISION(S) — CETTE COUPE CASSERAIT L'APP")) + "\n");
   process.exit(r.ok ? 0 : 1);
 }
 

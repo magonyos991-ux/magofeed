@@ -20,6 +20,8 @@
    millisecondes. */
 
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { RACINE } from "./racine.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -168,6 +170,36 @@ try {
       lignes[2] === "PREMIERE" && '<!doctype html>\n<script src="app/a.js"></script>\n<script>\nvar x = 1;\n</script>\n'.split("\n")[2] !== "PREMIERE",
       "index.html l. 3 porte « <script> », la ligne recollee porte « PREMIERE »");
 
+  /* ── 8. L'OUTIL QUI DIT « OU COUPER » DOIT REFUSER UNE NON-FRONTIERE ──
+     MESURE DU 05/12/2026, et c'etait un defaut de ma main. La branche
+     « --ligne N » de outils/coutures-index.mjs recalait la cible sur la
+     frontiere d'instruction SUIVANTE, evaluait CELLE-LA, puis concluait
+     « CETTE COUPE TIENT » et sortait en code 0. Elle repondait donc a une
+     autre question que celle posee : quelqu'un qui demande la ligne 30782,
+     lit « CETTE COUPE TIENT » et coupe la casse les DEUX moities — le reste
+     finit sur une accolade ouverte (« Unexpected end of input ») et la
+     tranche commence sur une accolade fermante (« Unexpected token } »).
+     Trois relectures independantes ont mesure que, sur 56 lignes annoncees
+     par des plans de decoupe, 19 tombaient DANS une instruction.
+     Ce controle le verifie sans dependre d'un numero de ligne precis, qui
+     bougerait a chaque commit : une ligne tres au-dela du bloc n'est jamais
+     une frontiere, et l'outil doit la refuser. */
+  /* Le refus SORT EN CODE 1, et c'est voulu : execFileSync leve alors, et
+     c'est dans l'erreur qu'on lit la sortie. Un essai qui ne l'attraperait pas
+     prendrait le bon comportement pour une panne. */
+  let horsBloc = "", codeHorsBloc = 0;
+  try {
+    horsBloc = execFileSync("node",
+      [join(RACINE, "outils/coutures-index.mjs"), "--ligne", "9999999"],
+      { cwd: RACINE, encoding: "utf8", maxBuffer: 1 << 24 }).toString();
+  } catch (e) {
+    horsBloc = String((e && e.stdout) || "");
+    codeHorsBloc = (e && e.status) || 0;
+  }
+  const refuse = horsBloc.indexOf("N'EST PAS UNE FRONTIERE") !== -1;
+  dit("coutures-index refuse une ligne qui n'est pas une frontiere", refuse && codeHorsBloc === 1,
+      refuse && codeHorsBloc === 1 ? "code 1, et il nomme les frontieres voisines"
+        : "code " + codeHorsBloc + ", sortie : " + horsBloc.replace(/\s+/g, " ").slice(0, 110));
 } finally {
   rmSync(bac, { recursive: true, force: true });
 }
@@ -178,7 +210,7 @@ for (const [nom, ok, info] of etapes) {
   console.log("  " + (ok ? "ok   " : "ECHEC") + " | " + nom + (info ? "   " + info : ""));
 }
 /* UN ESSAI QUI N'A RIEN FAIT DOIT LE DIRE. */
-if (etapes.length < 19) {
+if (etapes.length < 20) {
   console.log("\n  ARRET : " + etapes.length + " controles seulement — cet essai n'a pas tourne en entier\n");
   process.exit(2);
 }
