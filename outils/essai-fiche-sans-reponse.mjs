@@ -135,8 +135,20 @@ async function passage(sansMinuterie) {
   const tot = await lire();
   await pg.waitForTimeout(16000);
   const tard = await lire();
+  /* ET SI LA REPONSE ARRIVE QUAND MEME, APRES LE MESSAGE ? La minuterie ne
+     doit pas avoir coupe l'ecoute. Ma premiere version la coupait : sur un
+     reseau lent, les magasins arrivaient juste apres la minuterie et la fiche
+     restait bloquee sur « la liste n'arrive pas » pour toujours, alors que
+     les donnees etaient la. On emet donc l'evenement tardivement et on exige
+     que la fiche se refasse. */
+  await pg.evaluate(() => {
+    window._fbReady = true; window._fbLoading = false;
+    window.dispatchEvent(new CustomEvent("fbStoresLoaded", { detail: window.STORES || [] }));
+  });
+  await pg.waitForTimeout(1200);
+  const apresCoup = await lire();
   await nav.close();
-  return { etat, tot, tard, refusees, erreurs };
+  return { etat, tot, tard, apresCoup, refusees, erreurs };
 }
 
 const avec = await passage(false);
@@ -160,6 +172,9 @@ dit("a 19 s, l'ecran DIT que la liste n'arrive pas",
 dit("et il propose de reessayer", avec.tard.reessayer, avec.tard.reessayer ? "bouton present" : "aucun bouton");
 dit("il ne pretend PAS qu'il n'y a aucun magasin",
   !/aucun magasin|0 magasin|no shop/i.test(avec.tard.message), "« " + avec.tard.message + " »");
+dit("si la reponse arrive APRES le message, la fiche se refait toute seule",
+  !/n'arrive pas|not coming/i.test(avec.apresCoup.message),
+  "« " + (avec.apresCoup.message || "(liste vide)") + " »");
 dit("aucune erreur JavaScript", avec.erreurs.length === 0,
   avec.erreurs.length + (avec.erreurs[0] ? " : " + avec.erreurs[0].slice(0, 60) : ""));
 /* LE PASSAGE TEMOIN : sans la minuterie, le squelette tourne encore a 19 s. */

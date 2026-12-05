@@ -547,3 +547,15 @@ fil. Les plus récents en bas.
   jamais pretendre qu'il n'y a aucun magasin. Preuve : outils/essai-fiche-sans-
   reponse.mjs (11 controles), qui sert la page une seconde fois avec la
   minuterie repoussee pour montrer le defaut d'avant.
+- 2026-12-05 : correctif du correctif, et il valait la peine. La minuterie
+  du squelette (livrée une heure plus tôt) RETIRAIT l'écoute de
+  fbStoresLoaded en même temps qu'elle affichait son message. Sur un réseau
+  lent, les magasins arrivaient juste après et la fiche restait bloquée sur
+  « la liste n'arrive pas » pour toujours, données en main. Attrapé par
+  essai-retour, qui a fait rougir le portail : vert 10 fois sur 10 avant,
+  rouge 2 fois sur 9 après, vert 10 fois sur 10 une fois corrigé. L'écoute
+  reste maintenant en place et la fiche se refait toute seule ; un douzième
+  contrôle l'éprouve. Au passage : la liste des « essais connus pour
+  échouer » de CLAUDE.md était fausse sur quatre entrées sur cinq, et elle
+  disait de ne pas s'occuper de essai-retour — c'est-à-dire d'ignorer la
+  seule mesure qui ait attrapé cette régression. Liste remesurée.
