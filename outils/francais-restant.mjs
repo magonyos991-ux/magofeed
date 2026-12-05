@@ -310,5 +310,43 @@ if (promesses.size) {
   console.log("\nAPPELS tr()/trh() SANS ENTREE DANS LA TABLE : " + promesses.size);
   for (const c of promesses) console.log("  " + JSON.stringify(c));
 }
-process.exitCode = (vus.length || promesses.size) ? 1 : 0;
+/* ══ DES CRANS, POUR QUE CET OUTIL PUISSE ENTRER DANS LE PORTAIL ══════════
+   Cet outil marche et ne tournait dans AUCUN workflow : quand un texte
+   francais nouveau arrive sans entree dans la table, personne n'est prevenu et
+   l'ecart grandit en silence. Mesure du 05/12 : 126 chaines francaises hors
+   table, et 1 appel tr() sur une phrase absente.
+   Le brancher tel quel ferait rougir le deploiement immediatement et on le
+   debrancherait le jour meme. Un cran par compteur regle ca : l'etat actuel
+   passe, le 127e texte echoue en se nommant. Et si un compteur DESCEND sous son
+   cran, l'outil rougit aussi, pour qu'on abaisse le chiffre plutot que de le
+   laisser trop large.
+   CE QUE CES 126 SONT VRAIMENT, pour qu'on ne croie pas a un detail : ce sont
+   des phrases que l'app affiche et qui ne seront jamais traduites, dans aucune
+   des dix langues. Parmi elles des notifications — « veut devenir ton ami »,
+   « a accepte ta demande », « Recherche impossible — verifie ta connexion ».
+   Un utilisateur chinois ou arabe les recoit en francais. */
+const CRANS = { horsTable: 126, trSansEntree: 1 };
+const etats = [
+  ["chaines francaises hors table", vus.length, CRANS.horsTable],
+  ["appels tr() sans entree dans la table", promesses.size, CRANS.trSansEntree],
+];
+console.log("");
+let souci = 0;
+for (const [titre, n, c] of etats) {
+  let etat = "TENU";
+  if (n > c) { etat = "EN HAUSSE"; souci++; }
+  else if (n < c) { etat = "EN BAISSE"; souci++; }
+  console.log("  " + etat.padEnd(10) + String(n).padStart(5) + "  " + titre + "   (cran : " + c + ")");
+  if (etat === "EN HAUSSE") console.log("             -> un texte de cette classe a ete ajoute ; traduis-le ou ajoute-le a data/textes.js");
+  if (etat === "EN BAISSE") console.log("             -> abaisse le cran a " + n + " dans outils/francais-restant.mjs");
+}
+/* UN OUTIL QUI N'A RIEN LU DOIT LE DIRE : sans blocs analyses, les deux
+   compteurs tombent a zero et tout semblerait « en baisse », donc repare. */
+if (!analyses) {
+  console.log("\n  ARRET : aucun bloc <script> analyse — cet outil n'a RIEN mesure\n");
+  process.exitCode = 2;
+} else {
+  console.log("\n  " + (souci ? souci + " COMPTEUR(S) HORS DE SON CRAN" : "tous les compteurs sont a leur cran") + "\n");
+  process.exitCode = souci ? 1 : 0;
+}
 }
