@@ -257,6 +257,26 @@ var TEXTES = {
   "À reconfirmer": {ar:"بحاجة إلى تأكيد جديد",de:"Neu zu bestätigen",en:"To reconfirm",es:"Por reconfirmar",it:"Da riconfermare",nl:"Opnieuw te bevestigen",pl:"Do ponownego potwierdzenia",pt:"A reconfirmar",tr:"Yeniden onaylanmalı",zh:"待重新确认"},
   "à regarder": {ar:"للاطّلاع",de:"zum Ansehen",en:"to look at",es:"por revisar",it:"da guardare",nl:"om te bekijken",pl:"do przejrzenia",pt:"a ver",tr:"bakılacak",zh:"待查看"},
   "À revoir": {ar:"يحتاج مراجعة",de:"Zu überprüfen",en:"To review",es:"Por revisar",it:"Da rivedere",nl:"Te herzien",pl:"Do przejrzenia",pt:"Por rever",tr:"Gözden geçirilecek",zh:"待复核"},
+  /* DEUX PHRASES DE LA CARTE « TES ALERTES », ECRITES EN DUR JUSQU'AU
+     05/12/2026 : l'etiquette d'etat d'une veille et le fond du
+     glisser-pour-supprimer. L'essai de l'ecran Chasse les voyait rester en
+     francais en anglais ET en arabe, et ce sont deux mots tres visibles.
+
+     IL Y EN AVAIT UNE TROISIEME, « Trouvee », ET ELLE N'EST PAS ICI : elle
+     etait DEJA dans cette table, dans les dix langues. Seul son site d'appel
+     ne passait pas par tr(). J'ai commence par ajouter un doublon, et eslint
+     l'a refuse — « Duplicate key 'Trouvee' », ligne 2251. C'est exactement ce
+     pour quoi la regle no-dupe-keys existe : avec deux entrees pour la meme
+     phrase, c'est la seconde qui gagne, et plus personne ne sait laquelle est
+     lue. La bonne correction etait d'envelopper l'appel, pas de recopier la
+     traduction.
+
+     ET L'ARABE DE « En recherche » ETAIT MAL ORTHOGRAPHIE a l'ecriture :
+     « البحط » au lieu de « البحث », un ta emphatique a la place d'un tha.
+     Une faute dans une langue que personne ici ne relit passe inapercue et
+     s'affiche telle quelle chez l'utilisateur. */
+  "En recherche": {ar:"قيد البحث",de:"Wird gesucht",en:"Searching",es:"En búsqueda",it:"In ricerca",nl:"Wordt gezocht",pl:"W poszukiwaniu",pt:"Em busca",tr:"Aranıyor",zh:"正在寻找"},
+  "Supprimer": {ar:"حذف",de:"Löschen",en:"Delete",es:"Eliminar",it:"Elimina",nl:"Verwijderen",pl:"Usuń",pt:"Eliminar",tr:"Sil",zh:"删除"},
   "À trouver": {ar:"للعثور عليه",de:"Zu finden",en:"To find",es:"Por encontrar",it:"Da trovare",nl:"Te vinden",pl:"Do znalezienia",pt:"A encontrar",tr:"Bulunacak",zh:"待寻找"},
   "À valider": {ar:"للتحقّق",de:"Zu bestätigen",en:"To validate",es:"Por validar",it:"Da validare",nl:"Te valideren",pl:"Do zatwierdzenia",pt:"A validar",tr:"Onaylanacak",zh:"待审核"},
   "À vérifier": {ar:"بحاجة إلى تحقّق",de:"Zu prüfen",en:"To check",es:"Por comprobar",it:"Da verificare",nl:"Te controleren",pl:"Do sprawdzenia",pt:"A verificar",tr:"Kontrol edilmeli",zh:"待核实"},
