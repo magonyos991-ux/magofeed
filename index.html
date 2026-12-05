@@ -8409,6 +8409,25 @@ function setLang(l){
      garde l'original sur chaque noeud, donc rebasculer marche dans les deux
      sens, autant de fois qu'on veut. */
   try{ if(typeof traduirePage==="function")setTimeout(traduirePage,0); }catch(e){}
+  /* DEUX ENDROITS QUE LA PASSE DE TRADUCTION NE PEUT PAS ATTEINDRE, et qui
+     restaient en francais sur un telephone en arabe.
+     MESURE DU 05/12/2026, SUR LE SITE PUBLIE, navigateur en arabe : l'en-tete
+     affichait « Bonsoir, Lynx Eclair 500 » et la ligne des compteurs
+     « 8 du jour · 4450 en tout », alors que curLang valait bien « ar », que
+     LANGS.ar.greeting portait la salutation arabe et que tr() rendait
+     l'arabe. Rappeler les deux fonctions a la main reparait immediatement :
+     c'etait un probleme d'ORDRE, pas de donnees.
+     POURQUOI traduirePage() NE SUFFIT PAS. Elle compare le texte d'un noeud
+     aux entrees de la table. Ces deux-la portent des valeurs DEJA
+     substituees — un pseudo, « 8 », « 4450 » — donc aucune entree ne leur
+     correspond, et elle passe a cote sans rien dire.
+     POURQUOI CA ARRIVAIT. Le tout premier setLang("ar") se contente de
+     demander le fichier de langue et revient (premiere ligne de cette
+     fonction). L'en-tete est dessine la-dessus, en francais. Quand le fichier
+     arrive, setLang refait son travail — mais ne redessinait pas ces deux-la,
+     et rien d'autre ne le faisait avant un retour sur l'accueil. */
+  try{ if(typeof updateGreeting==="function")updateGreeting(); }catch(e){}
+  try{ if(typeof renderTrends==="function")renderTrends(); }catch(e){}
   localStorage.setItem("magolang",l);
   // Couverture etendue : tout element marque data-i18n est traduit
   document.querySelectorAll("[data-i18n]").forEach(function(el){

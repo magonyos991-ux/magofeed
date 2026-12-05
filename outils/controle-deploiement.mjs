@@ -958,6 +958,13 @@ function toutesLesSources(depart, trouvees) {
        aujourd'hui, une tranche app/ demain. Il ne peut donc pas devenir
        aveugle a un deplacement de code. */
     "outils/essai-fiche-sans-reponse.mjs",
+    /* HUITIEME EXCEPTION, meme raison que la septieme : cet essai COPIE les
+       fichiers du depot pour en batir deux sites alleges — celui d'avant le
+       correctif et celui d'apres — puis les sert a un vrai navigateur. Il lui
+       faut donc les fichiers separes, pas l'app recollee. Et comme la
+       septieme, il cherche d'abord son ancre dans texteApp(), donc dans l'app
+       ENTIERE : il ne peut pas devenir aveugle a un deplacement de code. */
+    "outils/essai-entete-traduite.mjs",
   ];
   const fautifs = [];
   const sources = toutesLesSources(RACINE, []);

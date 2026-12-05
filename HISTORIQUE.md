@@ -581,3 +581,14 @@ fil. Les plus récents en bas.
   d'émulateur ont été relancés pour la première fois depuis longtemps :
   decouvertes 36/44, vie-privee 73/79 — ce sont des trouvailles réelles, pas
   des épreuves cassées, et elles sont notées pour un prochain chantier.
+- 2026-12-05 : trouvé en regardant le site PUBLIÉ, pas le dépôt. Un téléphone
+  en arabe affichait un accueil entièrement arabe — sauf deux lignes :
+  l'en-tête (« Bonsoir, Lynx Éclair 500 ») et les compteurs (« 8 du jour ·
+  4450 en tout »). La langue était bien chargée ; c'était un problème d'ordre,
+  setLang ne redessinait pas ces deux-là, et traduirePage ne peut pas les
+  atteindre puisque leur texte porte déjà un pseudo et des chiffres. Deux
+  appels ajoutés dans setLang. Preuve : outils/essai-entete-traduite.mjs
+  (8 contrôles, branché), qui sert le site ALLÉGÉ — un fichier par langue,
+  comme en ligne — et ralentit ce fichier de 700 ms : sans ce retard la course
+  n'existe pas et l'essai serait vert pour rien. Ma première version servait
+  le dépôt tel quel et son témoin était vert : elle ne mesurait rien.
