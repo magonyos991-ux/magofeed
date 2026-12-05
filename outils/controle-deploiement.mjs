@@ -740,7 +740,55 @@ if (liste) {
       const p = join(DOSSIER_OUTILS, n + ".mjs");
       return !existsSync(p) || readFileSync(p, "utf8").indexOf("reperesApp") === -1;
     });
-    /* 4. L'ALLEGEMENT DOIT CONNAITRE app/.
+    /* 4. L'APP INSTALLEE EMBARQUE LE SITE, ET SA LISTE EST ENCORE UNE AUTRE.
+       scripts/assembler-www.mjs copie le site dans www/ pour Capacitor, avec
+       sa PROPRE liste : fichiers = [index.html, app.css, sw.js, ...] et
+       dossiers = ["data", "icons"]. « app » n'y est pas. Une tranche absente
+       de cette liste ne casse pas le site web — elle casse l'app INSTALLEE
+       depuis l'App Store et Google Play, et seulement au prochain build, donc
+       loin de la coupe et sans rapport visible avec elle. */
+    const aw = existsSync(join(RACINE, "scripts/assembler-www.mjs"))
+      ? readFileSync(join(RACINE, "scripts/assembler-www.mjs"), "utf8") : "";
+    const awOk = /dossiers\s*=\s*\[[^\]]*"app"/.test(aw)
+      || balises.every((b) => aw.indexOf(b) !== -1);
+    dit(awOk, awOk
+      ? "l'app installee embarque bien les tranches app/ (assembler-www.mjs)"
+      : "LA TRANCHE N'EST PAS EMBARQUEE DANS L'APP INSTALLEE :"
+        + " scripts/assembler-www.mjs copie dossiers = [\"data\", \"icons\"] et ne"
+        + " connait pas app/ — l'app de l'App Store et de Google Play ne demarrerait"
+        + " plus au prochain build, loin de la coupe et sans rapport visible");
+
+    /* 5. L'EMPREINTE ?v=<commit> DOIT COUVRIR LES TRANCHES.
+       pages.yml estampille les URL avec ?v=<commit> pour que le cache HTTP du
+       navigateur n'ait plus a choisir : « s#(<script src="data/[...].js)"#...# »
+       et le meme pour app.css et pour les entrees de APP_SHELL dans sw.js.
+       AUCUN de ces motifs ne correspond a app/. assembler-www.mjs porte les
+       deux memes motifs pour l'app installee. Une tranche sans empreinte est
+       servie depuis le cache HTTP apres une mise a jour : l'utilisateur
+       continue de faire tourner l'ANCIEN code, et plus rien ne correspond —
+       c'est la panne la plus difficile a comprendre de toutes celles de cette
+       liste, parce que le deploiement est vert et que le site a jour existe. */
+    const estampille = (texte, quoi) => {
+      const lignes = texte.split("\n").filter((l) => l.indexOf("?v=") !== -1);
+      /* « app/ » OU « app\\/ » : dans un motif JavaScript la barre est echappee
+         (app\\/[A-Za-z0-9_.-]+\\.js), dans un sed de pages.yml elle ne l'est pas.
+         Chercher une seule des deux formes a fait rater assembler-www.mjs a
+         l'ecriture de cette regle. */
+      return { ok: lignes.some((l) => l.indexOf("app/") !== -1 || l.indexOf("app\\/") !== -1),
+               n: lignes.length, quoi };
+    };
+    const eWf = estampille(wf, "pages.yml");
+    const eAw = estampille(aw, "scripts/assembler-www.mjs");
+    for (const e of [eWf, eAw]) {
+      dit(e.ok, e.ok
+        ? "l'empreinte ?v= couvre les tranches app/ dans " + e.quoi
+        : "TRANCHE SANS EMPREINTE ?v= dans " + e.quoi + " (" + e.n + " ligne(s) d'estampillage,"
+          + " aucune ne parle de app/) — apres une mise a jour le navigateur servirait la"
+          + " tranche depuis son cache HTTP et l'utilisateur ferait tourner l'ANCIEN code,"
+          + " avec un deploiement vert");
+    }
+
+    /* 6. L'ALLEGEMENT DOIT CONNAITRE app/.
        allegerIndex() ne nettoie QUE les blocs <script> SANS attribut src : une
        tranche partirait donc en ligne avec tous ses commentaires. MESURE DU
        05/12 sur une tranche reelle de 31 185 lignes : 1869 Ko -> 1241 Ko brut,

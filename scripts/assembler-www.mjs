@@ -9,14 +9,28 @@ rmSync("www", { recursive: true, force: true });
 mkdirSync("www", { recursive: true });
 
 const fichiers = ["index.html", "app.css", "sw.js", "manifest.json", "privacy.html", "terms.html"];
-const dossiers = ["data", "icons"];
+/* « app » EST DANS CETTE LISTE AVANT QU'IL EXISTE, ET C'EST VOULU. Le bloc
+   <script> de 31 225 lignes de index.html va etre coupe en tranches app/*.js.
+   Cette liste est la QUATRIEME liste explicite de fichiers du projet, apres
+   les balises de index.html, APP_SHELL de sw.js et les « cp » de pages.yml, et
+   c'est la plus facile a oublier : une tranche absente d'ici ne casse pas le
+   site web, elle casse l'app INSTALLEE depuis l'App Store et Google Play, et
+   seulement au prochain build — donc loin de la coupe et sans rapport visible
+   avec elle. existsSync juste en dessous fait que la ligne ne coute rien tant
+   que le dossier n'existe pas. outils/controle-deploiement.mjs refuse une
+   tranche si ce nom disparait. */
+const dossiers = ["data", "icons", "app"];
 /* Les bouteilles vectorielles servent d'illustrations DANS l'app
    (data/drinkart.js les charge à l'exécution) : sans elles, des fiches
    boissons perdraient leur visuel — différence interdite. */
 const bouteilles = "promo/cards-src/bottles";
 
 for (const f of fichiers) cpSync(f, "www/" + f);
-for (const d of dossiers) if (existsSync(d)) cpSync(d, "www/" + d, { recursive: true });
+/* ON RETIENT CE QUI A VRAIMENT ETE COPIE, pas ce qui etait demande. Le
+   message de fin annoncait « + data, icons, app » meme quand app/ n'existait
+   pas : une ligne qui dit avoir embarque un dossier absent. */
+const copies = [];
+for (const d of dossiers) if (existsSync(d)) { cpSync(d, "www/" + d, { recursive: true }); copies.push(d); }
 if (existsSync(bouteilles)) cpSync(bouteilles, "www/" + bouteilles, { recursive: true });
 
 /* LE NUMERO DE VERSION. Le deploiement Pages remplace « __BUILD_ID__ » par le
@@ -37,9 +51,16 @@ try { build = execSync("git rev-parse --short=7 HEAD", { encoding: "utf8" }).tri
    « ca marche sur le site mais pas dans l'app » qu'on ne veut pas chercher. */
 function estampillerURL(f, src) {
   if (f.endsWith("sw.js"))
-    return src.replace(/^(  "\.\/(?:data\/[A-Za-z0-9_.-]+\.js|app\.css))",/gm, '$1?v=' + build + '",');
+    return src.replace(/^(  "\.\/(?:data\/[A-Za-z0-9_.-]+\.js|app\/[A-Za-z0-9_.-]+\.js|app\.css))",/gm, '$1?v=' + build + '",');
+  /* app/ EST AJOUTE ICI AUSSI, et pour la panne la plus difficile a comprendre
+     de toutes : une tranche sans ?v= est servie depuis le cache HTTP apres une
+     mise a jour. L'utilisateur fait alors tourner l'ANCIEN code d'une partie
+     de l'app avec le NOUVEAU du reste, le deploiement est vert, et le site a
+     jour existe bel et bien. Les motifs ci-dessous distinguent « app/xxx.js »
+     de « app.css » : le point n'est pas une barre. */
   return src
     .replace(/(<script src="data\/[A-Za-z0-9_.-]+\.js)"/g, '$1?v=' + build + '"')
+    .replace(/(<script src="app\/[A-Za-z0-9_.-]+\.js)"/g, '$1?v=' + build + '"')
     .replace(/(<link rel="stylesheet" href="app\.css)"/, '$1?v=' + build + '"');
 }
 for (const f of ["www/index.html", "www/sw.js"]) {
@@ -49,4 +70,4 @@ for (const f of ["www/index.html", "www/sw.js"]) {
   if (apres !== avant) writeFileSync(f, apres);
 }
 
-console.log("www/ assemblé : " + fichiers.length + " fichiers + " + dossiers.join(", ") + " · build " + build);
+console.log("www/ assemblé : " + fichiers.length + " fichiers + " + copies.join(", ") + " · build " + build);
