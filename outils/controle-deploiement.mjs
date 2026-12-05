@@ -661,7 +661,7 @@ if (liste) {
 /* ══ LA DECOUPE DE index.html : TROIS REGLES QUI LA RENDENT SURE ═══════════
    CE QUE ILIAS A DEMANDE, ET POURQUOI C'EST DANGEREUX SANS GARDE-FOU. Une
    amie developpeuse lui a dit ce que n'importe quel developpeur dirait : un
-   fichier de 39 362 lignes avec un bloc <script> de 31 156 lignes doit etre
+   fichier de 39 431 lignes avec un bloc <script> de 31 225 lignes doit etre
    coupe, sinon on ne suit plus les modifications. Elle a raison. La coupe
    elle-meme est sans danger : un <script src> classique s'execute exactement
    la ou il est ecrit, et outils/coutures-index.mjs mesure 1501 frontieres sur

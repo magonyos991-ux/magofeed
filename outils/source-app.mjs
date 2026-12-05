@@ -3,7 +3,7 @@
 /* ══ RENDRE L'APP EN UN SEUL MORCEAU, MEME QUAND ELLE EST EN PLUSIEURS ═════
    POURQUOI CE FICHIER EXISTE, ET CE QU'IL EVITE.
 
-   index.html porte aujourd'hui un bloc <script> de 31 156 lignes. Une amie
+   index.html porte aujourd'hui un bloc <script> de 31 225 lignes (mesure du 05/12/2026). Une amie
    developpeuse a dit a Ilias ce que n'importe quel developpeur dirait : il
    faut le couper en plusieurs fichiers, sinon on ne suit plus les
    modifications et un defaut quelque part fait tout tomber. Elle a raison, et
