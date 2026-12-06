@@ -97,6 +97,7 @@ const bob   = env.authenticatedContext("bob").firestore();
 const carol = env.authenticatedContext("carol").firestore();
 const chef  = env.authenticatedContext("chef").firestore();
 const anon  = env.unauthenticatedContext().firestore();
+const eve   = env.authenticatedContext("eve").firestore();   // la chercheuse qui part (9e-9g)
 
 /* L'administrateur, c'est un document dans /admins (firestore.rules:50). */
 await env.withSecurityRulesDisabled(async (ctx) => {
@@ -750,19 +751,63 @@ await doit("9b. une suppression COMPLETE passe, avec le jeton encore valide : " 
   await deleteDoc(doc(dave, "pushTokens", "dave"));
   const mesVeilles = await getDocs(query(collection(dave, "watches"), where("uid", "==", "dave")));
   for (const d of mesVeilles.docs) await deleteDoc(d.ref);
-  await updateDoc(doc(dave, "hunts", "777"), { "seekers.dave": null });   // index.html:4601 fbLeaveHunt
+  /* deleteField, PAS null : voir 9e. C'est ce que fbDeleteAccount fait depuis
+     le 06/12/2026, et c'est la difference entre « l'entree est marquee partie »
+     et « l'uid n'est plus la ». */
+  await updateDoc(doc(dave, "hunts", "777"), { "seekers.dave": deleteField() });
 });
-await doit("9c. plus rien de Dave n'est lisible", async () => {
+await doit("9c. plus rien de Dave n'est lisible — la CLE comprise", async () => {
   const reste = [];
   if ((await getDoc(doc(anon, "users", "dave"))).exists()) reste.push("users");
   if ((await getDoc(doc(chef, "presence", "dave"))).exists()) reste.push("presence");
   const h = (await getDoc(doc(anon, "hunts", "777"))).data() || {};
-  if ((h.seekers || {}).dave) reste.push("hunts.seekers");
+  /* CE CONTROLE ETAIT TROP FAIBLE, et il etait VERT pour cette raison. Il
+     testait la VALEUR : `(h.seekers||{}).dave`, qui vaut false quand la valeur
+     est null. Or fbLeaveHunt ecrit justement null : la cle restait, donc l'uid
+     d'un compte supprime restait lisible par n'importe qui, sans compte, pour
+     toujours. On teste maintenant la presence de la CLE. */
+  if (Object.prototype.hasOwnProperty.call(h.seekers || {}, "dave")) reste.push("hunts.seekers (la cle, donc l'uid)");
   if (reste.length) throw new Error("il reste : " + reste.join(", "));
 });
-note("9d. la seule difference entre Alice et Dave tient dans la liste refsAEffacer " +
-     "(index.html:1556) : ajouter presence/{uid}, pushTokens/{uid}, les watches du " +
-     "compte et fbLeaveHunt sur ses chasses actives suffit — les regles le permettent " +
-     "deja, il faut juste le faire AVANT que deleteUser() retire l'identite.");
+
+/* 9e — POURQUOI deleteField ET PAS null, mesure plutot que raisonnee. */
+const EVE_CHASSE = "778";
+await doit("9e. null laisse l'uid en clair, deleteField l'emporte", async () => {
+  await fbJoinHunt(eve, "eve", EVE_CHASSE, "Calpis", "🥛", PAR.lat, PAR.lng);
+  await updateDoc(doc(eve, "hunts", EVE_CHASSE), { "seekers.eve": null });
+  const avecNull = (await getDoc(doc(anon, "hunts", EVE_CHASSE))).data().seekers || {};
+  if (!Object.prototype.hasOwnProperty.call(avecNull, "eve")) {
+    throw new Error("null aurait du LAISSER la cle (c'est le defaut qu'on repare)");
+  }
+  await updateDoc(doc(eve, "hunts", EVE_CHASSE), { "seekers.eve": deleteField() });
+  const apres = (await getDoc(doc(anon, "hunts", EVE_CHASSE))).data().seekers || {};
+  if (Object.prototype.hasOwnProperty.call(apres, "eve")) {
+    throw new Error("deleteField n'a pas retire la cle");
+  }
+});
+note("9f. chasse " + EVE_CHASSE + " apres le retrait : plus aucun uid dans seekers, et le document existe toujours");
+
+/* 9g — le cas qui fait peur : Eve etait la SEULE a chasser. On ne doit pas
+   detruire la chasse des autres pour autant, et elle doit rester rejoignable. */
+await doit("9g. meme seule chercheuse, son retrait laisse la chasse rejoignable", async () => {
+  const vide = (await getDoc(doc(anon, "hunts", EVE_CHASSE))).data();
+  if (!vide) throw new Error("la chasse a disparu alors que personne ne l'a effacee");
+  if (Object.keys(vide.seekers || {}).length !== 0) {
+    throw new Error("il reste des chercheurs : " + JSON.stringify(Object.keys(vide.seekers)));
+  }
+  await fbJoinHunt(carol, "carol", EVE_CHASSE, "Calpis", "🥛", PAR.lat, PAR.lng);
+  const reprise = (await getDoc(doc(anon, "hunts", EVE_CHASSE))).data().seekers || {};
+  if (!reprise.carol) throw new Error("Carol n'a pas pu rejoindre une chasse videe");
+});
+note("9h. AUCUNE regle n'a change pour tout ca : les regles autorisaient deja " +
+     "chacun a retirer sa propre cle. fbDeleteAccount (index.html) le fait " +
+     "maintenant pour chaque chasse de drinkWatches, AVANT deleteUser — apres, le " +
+     "jeton est parti et les regles refusent tout. La proposition de depart ouvrait " +
+     "une branche admin dans firestore.rules ; deux verificateurs l'ont refusee, " +
+     "parce que removedKeys() rend un Set dont on ne peut pas nommer l'element : " +
+     "aucune regle ne distingue un compte parti d'un chercheur VIVANT, et la branche " +
+     "aurait laisse l'administrateur effacer la date `at` figee qui sert a payer " +
+     "l'entraide. CE QUI RESTE OUVERT : les entrees des comptes DEJA supprimes, qui " +
+     "demandent une Cloud Function (l'Admin SDK ignore les regles).");
 
 await bilan(env);

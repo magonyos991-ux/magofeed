@@ -1318,13 +1318,15 @@ try{
         <div>
           <div class="t-label" style="margin-bottom:8px">Données que nous collectons</div>
           <div style="font-size:13.5px;line-height:1.7;color:var(--s1)">
-            <b>• Position GPS</b> — utilisée pour trier les magasins par distance et centrer la carte. Elle reste sur ton appareil pour l'affichage ; si tu actives les alertes/notifications de proximité, ta position est enregistrée (base Firebase) afin de te prévenir quand une boisson que tu suis est repérée près de toi. Elle n'est alors lisible que par toi, et pour les « chasses » partagées, qui sont le seul endroit public, elle est volontairement arrondie à une case d'environ 11 km du nord au sud et 7 km d'est en ouest — de quoi savoir dans quelle ville chercher, rien de plus.<br>
+            <b>• Position GPS</b> — utilisée pour trier les magasins par distance et centrer la carte. Elle reste sur ton appareil pour l'affichage ; si tu actives les alertes/notifications de proximité, ta position est enregistrée (base Firebase) afin de te prévenir quand une boisson que tu suis est repérée près de toi. Elle n'est alors lisible que par toi. Le seul endroit où ta POSITION devient publique, ce sont les « chasses » partagées : elle y est volontairement arrondie à une case d'environ 11 km du nord au sud et 7 km d'est en ouest — de quoi savoir dans quelle ville chercher, rien de plus. Ta position n'est pourtant pas la seule chose qui parle de tes déplacements : lis « Trouvailles » et « Profil public » plus bas.<br>
             <b>• Ville d'utilisation</b> — tant que l'application est ouverte et que tu as autorisé la localisation, une position <b>arrondie à environ 1 km</b> est enregistrée avec ton pseudo, pour savoir dans quelles villes Magofeed est utilisé. Cette information n'est lisible que par l'administrateur de Magofeed, elle ne permet pas de remonter à une adresse, et elle disparaît si tu refuses la localisation.<br>
             <b>• Compte</b> — un identifiant anonyme t'est attribué automatiquement à l'ouverture de l'app (Firebase Authentication) pour associer tes points de façon persistante. Si tu choisis de te connecter avec Google, ton nom, ta photo de profil et ton e-mail sont récupérés pour identifier ton compte.<br>
             <b>• Pseudo et statistiques</b> (signalements, confirmations, points) — stockés pour faire fonctionner le système communautaire et le classement.<br>
             <b>• Contributions</b> (confirmation de stock, signalement de rupture ou de contrefaçon) — enregistrées avec l'horodatage et le magasin concerné, sans lien direct avec ton identité civile.<br>
             <b>• Statistiques de recherche anonymes</b> — quand tu ouvres la fiche d'une boisson, l'app enregistre la boisson, une zone arrondie (~1 km) et le fait qu'un magasin confirmé existait ou non. Aucun identifiant, aucune position exacte : ça sert uniquement à savoir quelles boissons manquent où.<br>
             <b>• Demande de certification commerçant</b> — si tu demandes la pastille bleue pour ta boutique, ton <b>nom, ton moyen de contact</b> (téléphone ou e-mail), ton rôle, le mot que tu nous laisses, le <b>numéro d'entreprise</b> et le <b>téléphone du magasin</b>, la langue dans laquelle tu lis l'app, et une <b>photo du code du jour</b> prise dans le magasin sont enregistrés, pour qu'un humain puisse vérifier que tu tiens bien ce magasin. Ces informations ne sont lisibles que par l'administrateur de Magofeed et par toi ; rien n'est publié. La photo est effacée dès la décision prise ; le reste est effacé si tu supprimes ton compte, si tu retires ta demande, ou si la certification est retirée. Le téléphone, le site et la description que tu renseignes ensuite sur ta fiche sont, eux, publics par nature : c'est toi qui choisis de les afficher.<br>
+            <b>• Trouvailles</b> — quand tu déclares une boisson, ton pseudo et le magasin où tu l'as scannée sont enregistrés dans une fiche PUBLIQUE, lisible par n'importe qui, même sans compte Magofeed. Ils y restent si tu supprimes ton compte : la fiche appartient à la communauté, pas à ton profil.<br>
+            <b>• Profil public</b> — ton pseudo, tes points, tes badges et tes cinq derniers gestes (la boisson, le magasin et le jour) sont lisibles par n'importe qui, même sans compte Magofeed. Bloquer quelqu'un ne lui en ferme pas la lecture.<br>
             <b>• Favoris</b> — tes dix premières boissons favorites sont enregistrées avec ton pseudo et apparaissent sur ton <b>profil public</b>, visible depuis le classement. Vide tes favoris pour les retirer.<br>
             <b>• Préférences locales</b> (historique de recherche, thème, langue, sons) — stockées uniquement dans le stockage local de ton navigateur (localStorage), jamais transmises à nos serveurs.
           </div>
@@ -2114,6 +2116,48 @@ window.fbDeleteAccount = async function(motDePasse) {
     var mesDemandes = await getDocs(query(collection(db, "shopClaims"), where("by", "==", uid)));
     mesDemandes.docs.forEach(function(d) { refsAEffacer.push(d.ref); });
   } catch (e) { console.warn("lecture claims:", e); }
+
+  /* ══ LE COMPTE PART, SA POSITION DE CHASSE PART AVEC LUI ═══════════════════
+     CE QUI RESTAIT, MESURE LE 06/12/2026. /hunts est `allow read: if true` :
+     n'importe qui, meme sans compte Magofeed, lit la carte seekers d'une
+     chasse — un uid et une position arrondie par chercheur. Supprimer son
+     compte n'y touchait pas : l'uid et la position d'un compte disparu
+     restaient publics pour toujours, et l'administrateur ne pouvait pas les
+     effacer non plus (la regle d'update n'a aucune branche admin).
+
+     POURQUOI ICI, ET PAS DANS LES REGLES. La proposition de depart ouvrait
+     une branche admin dans firestore.rules. Deux verificateurs l'ont
+     mesuree et refusee : removedKeys() rend un Set dont on ne peut pas
+     nommer l'element, donc AUCUNE regle ne sait distinguer un compte parti
+     d'un chercheur vivant — la branche aurait laisse l'administrateur
+     effacer l'entree d'un chercheur ACTIF, donc la date `at` figee qui sert
+     a payer l'entraide (crediterEntraide la lit pour savoir qui cherchait
+     deja avant). On fait donc le geste au seul moment ou il est sur : la
+     personne elle-meme, avant que son jeton disparaisse.
+
+     POURQUOI deleteField ET PAS null. fbLeaveHunt ecrit `null` : l'entree est
+     « marquee partie » et filtree a la lecture, mais la CLE reste, donc l'uid
+     reste public. deleteField retire la cle entiere. Les regles l'acceptent
+     deja pour son propre uid (mesure : reussi, y compris quand c'est le seul
+     chercheur — la chasse devient vide et reste rejoignable) : aucune regle
+     ne change, donc aucun deploiement serveur.
+
+     POURQUOI AVANT deleteUser. Apres, le jeton est parti et les regles
+     refusent tout. L'ordre n'est pas un detail ici.
+
+     CE QUE CA NE FAIT PAS, et il faut le dire : les entrees des comptes DEJA
+     supprimes restent en base. Les retirer demande un acces administrateur
+     qui ignore les regles — une Cloud Function — et c'est un autre chantier. */
+  try {
+    var mesChasses = (window.drinkWatches || []);
+    for (var ih = 0; ih < mesChasses.length; ih++) {
+      var did = mesChasses[ih] && mesChasses[ih].id;
+      if (did == null) continue;
+      var sortie = {}; sortie["seekers." + uid] = deleteField();
+      try { await updateDoc(doc(db, "hunts", String(did)), sortie); }
+      catch (e5) { console.warn("sortie de chasse " + did + " :", e5); }
+    }
+  } catch (e4) { console.warn("sortie des chasses:", e4); }
 
   try {
     await deleteUser(user);
@@ -38134,7 +38178,13 @@ function renderAmis(){
   if(!amis.length){
     var vide=document.createElement("div");
     vide.innerHTML=msgEtatHTML("mail",tr("Aucun ami pour l'instant"),
-      tr("Un ami t'écrit sans passer par les demandes, et tu vois ses derniers gestes."),
+      tr("Un ami t'écrit sans passer par les demandes."),
+      /* ON NE PRESENTE PLUS COMME UN PRIVILEGE CE QUI EST PUBLIC. La phrase
+         disait « et tu vois ses derniers gestes » : elle laissait croire que
+         l'amitie ouvrait une lecture. Mesure du 06/12/2026 : ces gestes sont
+         lisibles par N'IMPORTE QUI, meme sans compte Magofeed, et bloquer
+         quelqu'un ne lui en ferme pas la lecture. C'est dit dans l'ecran
+         Confidentialite, puce « Profil public ». */
       tr("Trouver un joueur"),"amisNouveau()");
     body.appendChild(vide);
     try{traduirePage();}catch(e){}return;

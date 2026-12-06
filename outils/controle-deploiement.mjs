@@ -965,6 +965,15 @@ function toutesLesSources(depart, trouvees) {
        septieme, il cherche d'abord son ancre dans texteApp(), donc dans l'app
        ENTIERE : il ne peut pas devenir aveugle a un deplacement de code. */
     "outils/essai-entete-traduite.mjs",
+    /* NEUVIEME EXCEPTION, meme raison que la huitieme : cet essai recopie le
+       depot dans un bac jetable, l'allege (un fichier de langue par langue,
+       comme en ligne) et sert le resultat a un vrai navigateur — dont une
+       version ou la phrase fausse est remise, pour le passage temoin. Il lui
+       faut donc les fichiers separes, pas l'app recollee.
+       L'ANGLE MORT EST BOUCHE : ses trois controles de contenu lisent
+       texteApp(), donc l'app ENTIERE, et la lecture directe ne sert qu'a
+       SERVIR la copie du bac. */
+    "outils/essai-vie-privee-ecran.mjs",
   ];
   const fautifs = [];
   const sources = toutesLesSources(RACINE, []);
