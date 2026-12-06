@@ -852,7 +852,25 @@ livré ; je l'écris ici parce que la prochaine session ne doit pas le repayer.
   patience (passage rouge : discoveries, documents, documents, documents, et
   jamais `stores`). Corrigé en **répondant** au canal — 200, corps vide — au
   lieu de le couper : rien ne sort du conteneur, un corps vide ne porte aucun
-  document donc aucun faux magasin n'apparaît (4e rend toujours 783), et
-  l'attente tombe de « une seconde ou jamais » à **0,3–1,5 s**. **Six passages
-  sur six verts**, 22 s, et l'essai est entré dans `pages.yml` — ce qu'un essai
-  rouge une fois sur trois ne pouvait pas faire. `essai-workflows` : 130 → **132**.
+  document donc aucun faux magasin n'apparaît (4e rend toujours 783), et quand
+  4b passe, l'attente est de **0,8 à 1,3 s** là où c'était « une seconde ou
+  jamais ».
+  **MAIS J'AI CONCLU TROP VITE, ET JE ME SUIS CORRIGÉ LE MÊME JOUR.** J'avais
+  écrit ici « six passages sur six verts, et l'essai entre dans `pages.yml` ».
+  Les six passages étaient réels ; la conclusion était fausse. Remesuré après un
+  redémarrage du conteneur : **1 rouge sur 3** machine au repos, **6 rouges sur
+  6** pendant que d'autres travaux tournaient. Le défaut est **sensible à la
+  charge** : sous charge, les 90 s de patience ne suffisent pas. La cause que
+  j'avais trouvée était donc réelle et utile, mais ce n'était **pas la seule**.
+  L'essai est **ressorti de `pages.yml`** le même jour, avec la raison écrite sur
+  place : un essai rouge une fois sur trois dans le gate obligerait Ilias à
+  relancer un déploiement à la main, puisqu'un déploiement Pages en échec ne doit
+  jamais être rejoué. `essai-workflows` : 130 → **131**.
+  **ET IL Y AVAIT PIRE QUE 4b, trouvé en cherchant.** Cet essai construit le SDK
+  Firebase localement avec esbuild ; quand esbuild manque, `preparerSdk()` rend
+  `null` **sans rien dire** et la doublure laisse alors le navigateur
+  **télécharger le vrai SDK** depuis gstatic. L'essai mesure le réseau au lieu de
+  l'app, et se déclare vert ou rouge sans prévenir. C'est exactement ce que le
+  redémarrage a produit : `/tmp/outillage` effacé, esbuild disparu, 4b à 3 rouges
+  sur 3 — et j'ai d'abord cru à une régression de l'app. Il **s'arrête maintenant
+  en code 2** et nomme le remède ; vérifié en cachant esbuild.

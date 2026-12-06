@@ -374,26 +374,22 @@ jobs:
       # verts sur trois. Cout mesure le 06/12 : 9 secondes.
       - name: Un chevron ne peut plus entrer dans un pseudo (vrai navigateur)
         run: node outils/essai-pseudo-propre.mjs
-      # ══ LE DEMARRAGE PASSE BIEN PAR LE CHEMIN LEGER ══════════════════════
-      # CE QU'IL GARDE. Le chargement des magasins au demarrage passe par
-      # fbZoneDemarrage (livre le 05/12/2026 : 1,6 Go de memoire ramenes a
-      # 100 Mo), et le SDK reste le filet. Cet essai joue sept scenes avec une
-      # FAUSSE base Firestore : zone normale, reseau en erreur 500, zone vide,
-      # batchGet en panne, juste sous la limite, au-dela, interrupteur local.
-      # Il exige a chaque fois le bon chemin — et que le SDK soit reellement
-      # sollicite quand c'est a lui de repondre.
-      # POURQUOI IL N'ETAIT PAS DANS CE WORKFLOW JUSQU'A AUJOURD'HUI : son
-      # epreuve 4b etait rouge environ une fois sur trois. C'etait un defaut de
-      # MESURE, pas de l'app, et la cause ecrite dans l'essai etait fausse :
-      # mesure du 06/12, aucune des 32 requetes de canal n'est une poignee de
-      # main nue. La vraie cause est que la coupure faisait reessayer le SDK
-      # avec un delai qui double, et sa cible « stores » pouvait rester
-      # derriere des ecoutes de documents au-dela des 90 s de patience.
-      # Corrige en REPONDANT au canal (200, corps vide) au lieu de le couper :
-      # rien ne sort du conteneur, aucun faux magasin n'apparait, et six
-      # passages sur six sont verts. Cout mesure le 06/12 : 22 secondes.
-      - name: Le demarrage passe par le chemin leger (fausse base Firestore)
-        run: node outils/essai-demarrage-leger.mjs
+      # ══ essai-demarrage-leger N'EST PAS ICI, ET VOICI POURQUOI ═══════════
+      # Je l'ai branche ici le 06/12/2026 en annoncant « six passages sur six
+      # verts », puis je l'ai RETIRE le meme jour. C'etait une serie chanceuse,
+      # pas une mesure : remesure apres un redemarrage du conteneur, il rend
+      # 1 rouge sur 3 avec le SDK local, et 3 rouges sur 3 sans lui.
+      # CE QUI EST VRAI : la cause que j'avais trouvee etait reelle et le
+      # correctif aide — quand 4b passe, l'attente est de 0,8 a 1,3 s au lieu
+      # de « une seconde ou jamais ». Mais ce n'est pas la SEULE cause, et un
+      # essai rouge une fois sur trois dans CE workflow coute cher a Ilias :
+      # un deploiement Pages en echec ne doit JAMAIS etre relance (GitHub le
+      # rend irreparable), il faut en declencher un neuf a la main.
+      # ET IL Y A PIRE QUE 4b, trouve en cherchant : l'essai construit le SDK
+      # Firebase localement avec esbuild, et quand esbuild manque il passe
+      # SILENCIEUSEMENT a un telechargement reel depuis gstatic. Il mesure
+      # alors autre chose sans le dire. Il s'arrete desormais en code 2.
+      # A rebrancher le jour ou il sera vert dix fois de suite, et pas avant.
       - name: Honnetete du journal des alertes (vrai navigateur)
         run: node outils/essai-alerte-admin.mjs
       # ══ LE CHINOIS, ECRAN PAR ECRAN ══════════════════════════════════════

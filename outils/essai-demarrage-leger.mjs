@@ -206,10 +206,24 @@ function creerFausseBase(base, mode) {
          Rien ne sort du conteneur : la reponse est fabriquee ici, comme avant.
          Un corps vide ne porte aucun document, donc aucun faux magasin
          n'apparait — 4e rend toujours « premier lot : 783 », inchange.
-         MESURE APRES : SIX passages sur six, « TOUT EST VERT : 23 epreuves »,
-         et l'attente tombe de « une seconde ou jamais » a 0,3 - 1,5 s. L'essai
-         entier prend 22 s, et il est entre dans pages.yml le meme jour — ce
-         qu'un essai rouge une fois sur trois ne pouvait pas faire. */
+         MESURE APRES, ET LA PREMIERE VERSION DE CE COMMENTAIRE DISAIT TROP
+         FORT. J'avais ecrit « SIX passages sur six verts, et il entre dans
+         pages.yml ». C'etait vrai de ces six passages-la, et faux comme
+         conclusion : remesure le MEME JOUR apres un redemarrage du conteneur,
+         4b rend 1 rouge sur 3 avec le SDK local. L'essai a donc ete RETIRE de
+         pages.yml, et la raison est ecrite sur place dans ce fichier.
+         CE QUI RESTE VRAI, ET QUI EST ACQUIS : la cause trouvee etait reelle,
+         et repondre au canal aide pour de bon — quand 4b passe, l'attente est
+         de 0,8 a 1,3 s, la ou c'etait « une seconde ou jamais ». Mais ce
+         n'etait pas la SEULE cause. Ce qui reste a trouver est ce qui, une
+         fois sur trois, empeche encore la cible « stores » de monter dans une
+         requete en 90 s — et la trace etiquetee par scene, juste en dessous,
+         est l'outil pour le voir : dans le passage rouge mesure, le SDK
+         n'envoyait que des ecoutes de documents nommes.
+         NE PAS REBRANCHER CET ESSAI DANS pages.yml avant de l'avoir vu vert
+         dix fois de suite. Un essai rouge une fois sur trois dans le gate
+         oblige Ilias a declencher un nouveau deploiement a la main, puisqu'un
+         deploiement Pages en echec ne doit jamais etre relance. */
       /* LA TRACE MONTRE CE QUE LE COMPTEUR CHERCHE, pas les 260 premiers
          caracteres d'un en-tete. Mesure du 06/12/2026 : l'ancienne trace
          coupait AVANT le « from », c'est-a-dire exactement la seule partie
@@ -294,6 +308,32 @@ try { nav = await ouvrirNavigateur({}); }
 catch (e) { console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure"); srv.close(); process.exit(2); }
 let sdkDir = null;
 try { sdkDir = await preparerSdk(); } catch (e) { console.warn("SDK local indisponible :", String(e && e.message).slice(0, 120)); }
+/* ══ SANS SDK LOCAL, CET ESSAI NE MESURE PAS CE QU'IL CROIT ════════════════
+   TROUVE LE 06/12/2026, APRES UN REDEMARRAGE DU CONTENEUR. preparerSdk rend
+   null — sans rien afficher — des que esbuild manque ou que le paquet firebase
+   n'est pas installe. La doublure de gstatic fait alors « r.continue() », donc
+   le SDK est TELECHARGE POUR DE VRAI depuis www.gstatic.com. L'essai mesure
+   alors le reseau, pas l'app, et il ne le dit pas.
+   CE QUE CA A COUTE, exactement : apres le redemarrage, /tmp/outillage avait
+   disparu avec esbuild, et l'epreuve 4b est passee a 3 ROUGES SUR 3. J'ai cru
+   a une regression de l'app. Avec esbuild remis, 1 rouge sur 3. L'ecart entre
+   les deux n'avait rien a voir avec l'app.
+   ON S'ARRETE DONC EN CODE 2 — « je n'ai pas pu mesurer » — au lieu de rendre
+   un vert ou un rouge qui ne veut rien dire. Remede nomme a voix haute.
+   NOTE POUR LA CI : esbuild n'y est pas installe, donc cet essai s'y
+   arreterait en code 2. C'est l'une des deux raisons pour lesquelles il a ete
+   RETIRE de pages.yml le meme jour (l'autre est 4b). Pour le rebrancher, il
+   faudra une etape « npm install esbuild » avant lui. */
+if (!sdkDir) {
+  console.log("\n  ARRET : pas de SDK Firebase local, donc cet essai telechargerait le vrai"
+    + " SDK depuis gstatic et mesurerait le reseau au lieu de l'app.\n"
+    + "  Remede : npm install dans functions-a-deployer/tests-regles, puis esbuild"
+    + " joignable — par MAGO_ESBUILD, par « npm install esbuild », ou dans"
+    + " /tmp/outillage/node_modules. On peut aussi pointer MAGO_SDK_DIR sur un"
+    + " dossier deja construit.\n");
+  try { await nav.close(); } catch (e) {}
+  srv.close(); process.exit(2);
+}
 
 /* Ouvre l'app contre une fausse base. options : { coupe: interrupteur local } */
 async function ouvrir(base, mode, options) {
