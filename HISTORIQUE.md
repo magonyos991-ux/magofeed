@@ -592,3 +592,74 @@ fil. Les plus récents en bas.
   comme en ligne — et ralentit ce fichier de 700 ms : sans ce retard la course
   n'existe pas et l'essai serait vert pour rien. Ma première version servait
   le dépôt tel quel et son témoin était vert : elle ne mesurait rien.
+- 2026-12-06 : les huit trouvailles de la veille (découvertes et vie privée)
+  ont été reprises une par une, puis **attaquées par des vérificateurs
+  adverses**. Les huit propositions ont été réfutées au moins une fois, sur
+  mesures — dont deux que j'aurais livrées sans eux. Ce qui a été livré est ce
+  qui ne touche **aucune règle Firestore**, pour une raison qu'un vérificateur
+  a formulée mieux que moi : une règle arrive en production dès que serveur.yml
+  tourne, alors que l'app installée sur un téléphone ne change qu'après un
+  build TestFlight — une règle plus stricte que la plus vieille app ferait
+  taire des contributions en silence.
+  - **Un dessin sur 23 laissait sortir du balisage.** data/drinkart.js porte
+    23 gabarits de canette ; 22 échappent le nom du parfum avant de l'écrire
+    dans le SVG, un seul ne le faisait pas (milkis, qui interpolait FL brut).
+    C'était atteignable malgré nomPropre : un nom écrit en entités HTML ne
+    porte aucun chevron littéral, donc il traverse toute garde qui ne cherche
+    que `<` et `>`, et discoveryIconHTML le **décode** volontairement avant de
+    dessiner, pour réafficher les vieux noms pollués. La balise `<text>` se
+    refermait et un lien s'insérait dans chaque carte. Chaîne mesurée de bout
+    en bout. Preuve : outils/essai-dessins-echappes.mjs (11 contrôles, les 23
+    gabarits avec un nom puis une marque hostiles — 46 essais — et un passage
+    témoin qui retire la garde d'une copie en mémoire).
+  - **Le vote d'une découverte mentait.** voteDisc créditait 2 points et
+    affichait « +2 pts ! » avant d'appeler le serveur ; fbVoteDiscovery avalait
+    le refus dans un catch muet. Quand le serveur disait non, la marque « déjà
+    voté » restait pour toujours et le bouton ne revenait jamais : la voix
+    était perdue sans que personne ne le sache, ni la personne, ni le journal
+    des plantages. Désormais trois états (« Voter », « Vote en cours… »,
+    « ✓ Voté »), rien d'annoncé avant la réponse, et sur refus la voix rendue
+    et la marque **retirée** — un deuxième essai est inoffensif, votedBy
+    n'accepte que la création. On ne nomme **aucune** cause : un vérificateur a
+    mesuré quatre causes distinctes pour un seul permission-denied (déjà voté,
+    fiche sans champ votes, votes non numérique, fiche effacée entre la lecture
+    et l'écriture), et le code ne les distingue pas. Garde-temps de 12 s pour
+    le hors ligne, où le SDK ne tranche jamais. Preuve :
+    outils/essai-vote-decouverte.mjs (27 contrôles dans un vrai navigateur,
+    plus un passage témoin qui remet l'ANCIENNE voteDisc et reproduit le
+    mensonge exact : « +2 pts ! », votes=4, marque posée, bouton disparu —
+    pendant que le serveur refusait).
+  - **Le magasin de « Je sais où ! » était perdu.** Il partait avant que le
+    document existe : les règles lisaient resource.data.by sur un document nul
+    et refusaient, le refus était avalé deux fois, et la mémoire du magasin
+    était déjà effacée. Il part maintenant avec la création. **Et c'est ici que
+    la vérification adverse a changé le correctif** : la proposition voulait
+    supprimer le rattrapage tardif ; un vérificateur a mesuré que ça aurait
+    fait PERDRE le magasin dans les deux états où il arrive aujourd'hui (la
+    fiche existe déjà côté serveur sans être dans la liste locale, qui ne porte
+    que les 150 plus récentes et les 60 plus votées). Le rattrapage est donc
+    gardé, déplacé après la naissance du document, et le magasin n'est oublié
+    que si le serveur a accepté CE magasin.
+  - **Le rescan ne garde plus ce qu'il a annoncé.** addDiscovery finissait par
+    un catch vide. On défait le vote, le nom, la marque et les points, et on le
+    dit. La découverte reste dans la liste locale : on ne jette jamais une
+    contribution.
+  - Deux libellés (« Déjà voté par toi · », « Déjà suggérée par la communauté
+    · ») existaient dans data/textes.js depuis toujours mais, collés à un
+    chiffre, devenaient inatteignables par la passe DOM : ils restaient en
+    français dans les dix autres langues.
+  - scenarios/decouvertes.mjs : **36/44 → 41/48**. Quatre épreuves neuves
+    (8i-8l) mesurent les quatre états où le nouvel ordre peut tomber, des deux
+    côtés : ce que porte le serveur, et si le téléphone a gardé son magasin
+    pour un prochain essai. Et 8a, qui comptait pour un ÉCHEC du banc alors
+    qu'elle mesurait exactement le défaut constaté, est réécrite en
+    reproduction (`doitEchouer`) et passe au vert.
+  - **Ce qui n'a pas été livré, et pourquoi.** La moitié RÈGLES de la
+    trouvaille du rescan est écartée : deux vérificateurs ont mesuré qu'elle
+    laisserait n'importe quel compte connecté — compte anonyme compris, l'app
+    en crée un automatiquement — écrire le nom de la découverte d'un autre,
+    deux fois par document (poser « Produit &lt;id&gt; » remet l'état
+    renommable), sans trace de qui l'a fait, et sans aucun filtre alcool côté
+    serveur : fiche « Leffe Blonde Triple 8,5% » fabriquée, votes=3, donc
+    PRÊTE sous le bouton Promouvoir de l'administrateur. L'épreuve 8e reste
+    donc rouge, et sa note dit tout ça.
