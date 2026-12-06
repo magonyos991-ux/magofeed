@@ -63,7 +63,10 @@ avant d'aller voir quelqu'un. Il a été écrit après la répétition général
   Téléphone, site et description ne sont écrits que par lui ou par toi.
 
 Déploiement : bouton **Serveur** dans GitHub Actions (« tout »). Les règles
-sont vérifiées par 342 épreuves avant chaque déploiement.
+sont vérifiées par le banc d'essai complet avant chaque déploiement. Ce fichier
+annonçait « 342 épreuves » : le banc en rendait 350, et un total figé devient
+faux à la première épreuve ajoutée — il t'aurait interdit un déploiement
+pourtant tout en vert. Le critère est l'absence d'échec, jamais un nombre.
 
 ## Vérifier que tout marche, sans toucher à la production
 

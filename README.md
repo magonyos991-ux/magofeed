@@ -51,9 +51,13 @@ data/
 
 functions-a-deployer/ Les Cloud Functions (Node, europe-west1) + firestore.rules.
                       ⚠ Ce dossier n'est PAS déployé par la CI : voir « Déployer ».
-  tests-regles/       Les épreuves sur émulateur : 280 sur les règles Firestore
-                      (regles.test.mjs) et 15 sur le compte et ses liaisons
-                      (comptes.test.mjs, émulateur Auth).
+  tests-regles/       Les épreuves sur émulateur : les règles Firestore
+                      (regles.test.mjs) et le compte avec ses liaisons
+                      (comptes.test.mjs, émulateur Auth). AUCUN TOTAL N'EST
+                      ÉCRIT ICI, et c'est voulu : il grandit à chaque épreuve
+                      ajoutée, et un chiffre figé finit par interdire de
+                      déployer une app pourtant tout en vert. Le critère est
+                      « sortie en zéro, aucun ECHEC » — voir serveur.yml.
 
 outils/               Scripts de contrôle en ligne de commande (traductions,
                       catalogue, essais navigateur). Aucun n'est nécessaire pour
@@ -187,8 +191,9 @@ publication** ; les autres se lancent à la main.
 npm install eslint@9.15.0 eslint-plugin-html@8.1.2 --no-save
 npx eslint .
 
-# 2. Les 280 épreuves des règles Firestore (il faut Java pour l'émulateur).
-#    Tournent aussi dans la CI, et y bloquent le déploiement.
+# 2. Les épreuves des règles Firestore (il faut Java pour l'émulateur).
+#    Tournent aussi dans la CI, et y bloquent le déploiement. Ce qui compte :
+#    la sortie est en zéro et la dernière ligne ne dit aucun ECHEC. Pas un total.
 cd functions-a-deployer/tests-regles && npm install && npm test
 
 # 3. Le compte Magofeed : les scénarios de liaison, contre l'émulateur Auth.
