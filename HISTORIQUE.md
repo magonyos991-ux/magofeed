@@ -663,3 +663,42 @@ fil. Les plus récents en bas.
     serveur : fiche « Leffe Blonde Triple 8,5% » fabriquée, votes=3, donc
     PRÊTE sous le bouton Promouvoir de l'administrateur. L'épreuve 8e reste
     donc rouge, et sa note dit tout ça.
+  - **Un compte supprimé emporte maintenant sa position de chasse.** `/hunts`
+    est `allow read: if true` : la carte `seekers` porte un uid et une position
+    arrondie par chercheur. Supprimer son compte n'y touchait pas, et
+    l'administrateur ne pouvait pas les effacer non plus. `fbDeleteAccount`
+    retire ses entrées avec `deleteField` — pas `null`, qui laisse la clé donc
+    l'uid en clair — pour chaque chasse de `drinkWatches`, **avant**
+    `deleteUser` : après, le jeton est parti et les règles refusent tout. Là
+    encore la vérification adverse a changé le correctif : la proposition
+    ouvrait une branche admin dans `firestore.rules` ; `removedKeys()` rend un
+    Set dont on ne peut pas nommer l'élément, donc aucune règle ne distingue un
+    compte parti d'un chercheur **vivant**, et la branche aurait laissé
+    l'administrateur effacer la date `at` figée que `crediterEntraide` lit pour
+    payer l'entraide. Reste ouvert : les entrées des comptes **déjà** supprimés,
+    qui demandent une Cloud Function.
+  - **L'écran Confidentialité disait moins que ce que la base publie.** Il
+    affirmait que les chasses partagées sont « le seul endroit public ». Mesure
+    à l'émulateur : faux. `/discoveries` est lisible par tous et porte le pseudo
+    en clair plus les magasins ; `/stores` aussi. Un visiteur **sans aucun
+    compte** remonte donc « Alice » vers « Delhaize Ixelles » et ses
+    coordonnées exactes. Un compte **bloqué** par Alice lit la même chose, et ça
+    reste après suppression du compte. Trois puces corrigées ou ajoutées
+    (Position GPS, Trouvailles, Profil public) dans `index.html` **et**
+    `privacy.html`, avec leurs dix traductions. L'écran Amis ne présente plus
+    « tu vois ses derniers gestes » comme un privilège de l'amitié. Et le
+    commentaire de `firestore.rules` qui disait « agrégées, sans noms » est
+    corrigé : c'est la position qui est arrondie, pas l'identité.
+    Preuve : `outils/essai-vie-privee-ecran.mjs` (19 contrôles, les trois puces
+    à l'écran en français **puis traduites en arabe** sur le site allégé, plus
+    un passage témoin qui remet la phrase fausse).
+  - `scenarios/vie-privee-et-compte.mjs` : **73/79 → 75/81**. Et le contrôle 9c,
+    qui était **vert à tort** parce qu'il testait la *valeur* de `seekers.dave`
+    (donc `null` passait) au lieu de la *clé*, teste maintenant la clé.
+  - **Ce qui attend un déploiement serveur** (une tâche dédiée porte le dessin
+    exact validé par les vérificateurs) : le rescan d'une découverte sans nom,
+    les bornes de taille des découvertes, l'effacement des orphelins par
+    l'administrateur, et la position au mètre dans `hunts`. Les quatre
+    demandent `serveur.yml` avec `quoi=tout`, **et** un build TestFlight
+    d'abord : une règle plus stricte que l'app installée ferait taire des
+    contributions en silence.
