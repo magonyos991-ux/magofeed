@@ -702,3 +702,58 @@ fil. Les plus récents en bas.
     demandent `serveur.yml` avec `quoi=tout`, **et** un build TestFlight
     d'abord : une règle plus stricte que l'app installée ferait taire des
     contributions en silence.
+
+### 06/12/2026 (fin de soirée) — deux chantiers mesurés, deux corrections refusées
+
+Huit agents, deux chantiers, **et les deux correctifs proposés ont été réfutés
+par mesure**. Ce qui suit est donc surtout du savoir acheté cher, pas du code
+livré ; je l'écris ici parce que la prochaine session ne doit pas le repayer.
+
+- **Les bornes de texte des découvertes ne sont PAS « à venir » : elles sont
+  déjà déployées.** `functions-a-deployer/firestore.rules` l.852-858 borne, à la
+  création, `name<=60`, `brand<=40`, `cat<=30`, `byPseudo<=24`. Mesure émulateur :
+  60 unités acceptées, 61 refusées. Et `size()` compte des **unités UTF-16**,
+  mesuré par quatre sondes qui séparent les trois hypothèses (60 « é » acceptés,
+  60 caractères chinois acceptés → ce ne sont pas des octets ; 30 emoji acceptés
+  mais 31 refusés → ce ne sont pas des points de code). À la **mise à jour**, les
+  règles ne bornent **rien** : un `name` de 300 passe.
+  Conséquence vivante : un nom OpenFoodFacts long (mesuré sur une fiche réaliste :
+  203 caractères, et l'app concatène la marque devant le nom, l.13452) est refusé
+  pour toujours, et l'app dit « réessaie ». C'est un cul-de-sac. Tâche 40.
+- **Pourquoi couper le nom en silence serait pire que le défaut.** Trois
+  vérificateurs indépendants, chacun avec sa lunette, ont refusé le correctif, et
+  chacun avec un chiffre : couper avant la fourche anti-doublon emporte les mots
+  de fin qui distinguent une variante, donc **57 découvertes perdues sur 60**
+  (0 sur 60 avant), et `confirmFamilyFormat` relie en prime le code-barres du
+  produit neuf à l'ancienne fiche ; un seul témoin pour deux champs fait dire
+  « nom trop long » alors que le nom n'a pas bougé d'un caractère ; un
+  `maxlength="60"` sur `#dispute-name` rend le champ **effacement-seulement**
+  quand un script y a posé 211 caractères (mesure 3/3, `validity.tooLong` reste
+  faux, et l'indice juste en dessous promet « corrige-le si besoin ») ; et le
+  correctif ne livrait pas son essai : trois dérives posées en même temps
+  laissaient **tout vert**, banc des 350 compris.
+- **La fuite pseudo + magasin a neuf routes, pas deux.** La première analyse en a
+  mesuré trois et recommandé une option ; un vérificateur l'a réfutée en
+  mesurant que cette option laisse **cinq routes ouvertes** — parce que l'uid
+  n'est pas écrit sur un seul document public mais sur cinq (`stores.addedBy`,
+  `photos.par`, `annonces.par`, `hunts.seekers[uid]`, `chasseCodes.par`), et que
+  `/users` reste l'oracle qui rend un pseudo à partir d'un uid. La seule option
+  mesurée qui ferme vraiment coupe cet oracle, donc **ferme le profil public** —
+  et le rendre autrement demande une Cloud Function. C'est une décision d'Ilias.
+  Tâche 43, avec les neuf routes, le coût dans le seul ordre possible, et les
+  **31 crans perdus sur cinq scénarios** du banc, dont deux qui *plantent* au
+  lieu de rougir.
+- **Deux trouvailles que personne ne cherchait.** N'importe qui peut écrire le
+  pseudo d'un autre dans `stores.confirmedBy` : l'app affiche alors « Vu par
+  Alice · hier » pour une boisson qu'Alice n'a jamais vue (tâche 41, et le code
+  le sait déjà : l.21862 refuse de payer les points pour cette raison). Et un
+  chevron peut entrer dans un pseudo, aucune des quatre sources ne passant par
+  `nomPropre` : inoffensif aujourd'hui car **les cinq rendus échappent, vérifiés
+  un par un ce soir**, mais la garde est au rendu et non à l'écriture — la même
+  asymétrie que `data/drinkart.js` l.947 documente (tâche 44).
+- **Livré, lui** : les trois derniers totaux d'épreuves figés du dépôt sont
+  retirés (`COMMERCANT.md` disait « 342 », le README « 280 » deux fois ; le banc
+  rend **350/350**, remesuré). `serveur.yml` et `DEPLOIEMENT-SECURITE.md` avaient
+  déjà retiré le leur en expliquant pourquoi. Et la consigne de `CLAUDE.md` qui
+  demandait de *mettre à jour* ce nombre dans trois fichiers fabriquait le défaut
+  qu'elle croyait éviter : elle dit maintenant de ne le reporter nulle part.
