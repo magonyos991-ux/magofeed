@@ -11,7 +11,21 @@ Magofeed localise des boissons sans alcool rares dans les commerces proches, gr�
 - Branche de production : main. Le site est déployé sur GitHub Pages à chaque push sur main (.github/workflows/pages.yml).
 - index.html (39431 lignes mesurées le 05/12/2026, dont un seul bloc <script> de 31 225 lignes, JavaScript vanilla inline), app.css, data/drinks.js (catalogue, ~4 450 boissons), data/textes.js (traductions : le texte français EST la clé, 10 langues ar de en es it nl pl pt tr zh), data/state.js (clés localStorage), sw.js (service worker).
 - Firebase (SDK modulaire 10.12.2 depuis gstatic) : Auth, Firestore, Functions, Messaging. Règles Firestore et Cloud Functions dans functions-a-deployer/ (région europe-west1).
-- App native iOS/Android via Capacitor 6 : le site est EMBARQUÉ (scripts/assembler-www.mjs). Un correctif poussé sur main n'atteint l'app installée qu'après un build TestFlight (.github/workflows/ios.yml, qui se lance à chaque push sur main mais reste sauté tant que les quatre secrets Apple ne sont pas dans le dépôt).
+- App native iOS/Android via Capacitor 6 : le site est EMBARQUÉ (scripts/assembler-www.mjs). **Mais il n'existe aucune app native installée, nulle part :**
+  mesuré le 06/12/2026 par l'API GitHub, le workflow ios.yml compte **54 runs, 0 réussite, et
+  aucun n'a jamais démarré un seul job** (`/jobs` rend `total_count: 0` sur les 30 derniers,
+  du 28/11 au 05/12). La ligne précédente de ce fichier disait qu'il « reste sauté tant que
+  les quatre secrets Apple ne sont pas dans le dépôt » : **faux deux fois**. Ce sont des
+  échecs, pas des sauts ; et ils tombent AVANT l'étape « Vérifier les secrets », remontée en
+  première position le 29/11 justement pour nommer ce qui manque — donc poser les secrets
+  ne suffirait pas, rien ne les lirait. L'hypothèse compatible avec toutes les données (non
+  confirmée : l'API ne rend ni annotation ni journal pour un run sans job) est que les
+  runners macOS ne sont pas disponibles sur le compte, quelle que soit l'étiquette — macos-15
+  avant le 04/12, macos-26 depuis. Seul Ilias peut lire le motif, en haut du run dans
+  l'onglet Actions. **Conséquence pour les règles Firestore :** le principe « ne jamais poser
+  une règle plus stricte que la plus vieille app installée » reste vrai, mais aujourd'hui il
+  porte sur le cache d'un service worker (quelques jours, renouvelé à la réouverture), pas
+  sur un build TestFlight figé.
 - Un dossier mobile/ (application Expo) a été commencé dans une autre conversation : ne pas y toucher sans décision explicite d'Ilias.
 
 ## Comment on travaille
@@ -42,4 +56,4 @@ Ilias a choisi de couper le bloc de 31 225 lignes « par tranches, sans build »
 - Parcours commerçant complet et traduit en 10 langues (voir COMMERCANT.md).
 - Audit « app puissante » fait et palier A livré : mémoire au chargement des magasins 1,6 Go → 100 Mo (long polling Firestore), fin des rechargements forcés, cache d'images réel, stockage local tolérant, journal des plantages lu dans l'écran Administration, carte sans gel ni pin unique, retour de liste sans reconstruction, splash plus court.
 - Fait le 05/12/2026 : le chargement du démarrage passe par le chemin léger (fbZoneDemarrage), le SDK reste le filet ; preuve dans outils/essai-demarrage-leger.mjs. Prochain gros chantier : migration geohash. Puis : recherche instantanée, fiche qui s'affiche avant de calculer, cache magasins en IndexedDB, tuiles en cache, Leaflet embarqué, persistance locale Firestore.
-- Décisions en attente d'Ilias : secrets Apple dans GitHub pour le build TestFlight ; continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/ ; kombucha et kéfir hors de la liste des mots « alcool » (data/alcool.js).
+- Décisions en attente d'Ilias : **lire le motif d'échec du dernier run iOS** dans l'onglet Actions (voir plus haut : les secrets Apple ne suffiront pas, le workflow ne démarre aucun job) ; continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/ ; kombucha et kéfir hors de la liste des mots « alcool » (data/alcool.js) ; **lancer serveur.yml avec quoi=tout** pour le chantier des quatre trouvailles qui demandent des règles Firestore (voir HISTORIQUE.md, 06/12/2026).
