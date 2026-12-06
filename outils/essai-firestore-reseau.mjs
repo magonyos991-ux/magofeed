@@ -24,7 +24,21 @@
    Le SDK Firebase est charge depuis gstatic (via le proxy de la session) ;
    tout le reste du reseau est coupe pour la scene 2. Les scenes 3 et 4 ne
    touchent pas au reseau exterieur. */
-const { chromium, devices } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* LE NAVIGATEUR SORT DE navigateur.mjs, ET PLUS D'UN CHEMIN ECRIT EN DUR.
+   Cet outil importait Playwright par « /opt/node22/lib/node_modules/
+   playwright/index.js » et lancait « executablePath: /opt/pw-browsers/
+   chromium » : deux chemins qui n'existent que dans le conteneur de
+   developpement. Ailleurs, l'import echoue AVANT la premiere ligne utile — on
+   ne peut donc pas brancher au deploiement un controle qui ne demarre que sur
+   une machine. ouvrirNavigateur essaie les emplacements possibles, ecarte le
+   « headless shell » (qui n'implemente pas l'API des permissions, ce qui avait
+   fait tomber trois controles en CI le 28/11) et dit a voix haute quand il n'a
+   rien trouve. Le proxy et les arguments passent par ses options, qui sont
+   fusionnees telles quelles. */
+import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
+/* devices sort du MEME module que le navigateur : deux endroits qui
+   choisissent Playwright, c'est un de trop. */
+const { devices } = await playwright();
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
@@ -68,7 +82,7 @@ const CACHE_V=(src.match(/const CACHE_DATA_V = "([^"]+)"/)||[])[1]||"";
 v("version du cache magasins lue dans la source", !!CACHE_V, "CACHE_DATA_V="+CACHE_V);
 
 /* ── 2. Cache de 30 h, Firestore coupe ───────────────────────────────────── */
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium",args:["--no-sandbox"],
+const nav=await ouvrirNavigateur({args:["--no-sandbox"],
   proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:"127.0.0.1,localhost"}:undefined});
 const LAT=50.8793, LNG=4.3511;
 const TEMOINS=[

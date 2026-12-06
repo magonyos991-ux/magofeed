@@ -348,6 +348,63 @@ if (liste) {
       + " — soit le workflow nomme un fichier disparu, soit il le lance depuis un dossier"
       + " que ce controle n'a pas releve"
     : "chaque outil lance par un workflow a bien ete trouve et lu");
+
+  /* ══ ET LES OUTILS QUE LES WORKFLOWS NE LANCENT PAS ══════════════════════
+     MESURE DU 06/12/2026. Le controle ci-dessus ne lit que les outils
+     effectivement lances par un workflow, et c'est ainsi qu'il a ete ecrit :
+     « si un fichier lance par un workflow porte un chemin de machine en dur,
+     la mise en ligne s'arrete ici ». Resultat, les autres pourrissaient
+     librement — et HUIT en portaient encore deux chacun ce matin :
+     essai-annonce-affichage, -marque et -outil, essai-firestore-reseau,
+     essai-hors-ligne-probables, essai-nutrition-hors-ligne, essai-vert-merite
+     et repetition-commercant, tous avec « import("/opt/node22/…") » puis
+     « executablePath: "/opt/pw-browsers/chromium" ». Aucun ne tournait dans un
+     workflow, donc aucun n'etait vu.
+     CE QUE CA COUTE, ET CE N'EST PAS THEORIQUE : le jour ou l'un entre dans un
+     workflow, il casse le deploiement — et c'est exactement l'histoire que
+     raconte le commentaire du controle precedent (« quatre fichiers sont
+     entres dans un workflow apres »). Un outil hors CI qu'Ilias lance a la
+     main sur sa propre machine echoue de la meme facon, avant sa premiere
+     ligne utile.
+     ON ETEND DONC LA REGLE A TOUS LES OUTILS .mjs, mais aux deux chemins de
+     MACHINE seulement : process.cwd() reste legitime pour un outil manuel
+     lance depuis le depot, et le signaler partout noierait le controle.
+     SA LIMITE, DITE : il lit le code apres retirerCommentairesJs, qui ne sait
+     pas qu'un « /* » peut vivre dans une chaine de caracteres. Un faux rouge
+     est donc possible ; il nomme le fichier et le motif, ce qui le rend
+     diagnosticable en une lecture. */
+  const MOTIFS_MACHINE = ["/opt" + "/node22", "/opt" + "/pw-browsers"];
+  const horsWf = [];
+  const fautifsHorsWf = [];
+  for (const rel of candidatsMjs()) {
+    if (EXEMPTS.indexOf(rel) !== -1) continue;
+    if (lances.has(rel)) continue;              // deja juge par le controle ci-dessus
+    let src = null;
+    try { src = readFileSync(join(RACINE, rel), "utf8"); } catch (e) { continue; }
+    horsWf.push(rel);
+    const code = retirerCommentairesJs(src);
+    for (const motif of MOTIFS_MACHINE) {
+      if (code.indexOf(motif) !== -1) fautifsHorsWf.push(rel + " : " + motif);
+    }
+  }
+  dit(horsWf.length >= 10, horsWf.length + " outil(s) .mjs hors workflow lu(s)"
+    + (horsWf.length < 10 ? " — trop peu, ce controle ne mesure pas ce qu'il croit" : ""));
+  dit(fautifsHorsWf.length === 0, fautifsHorsWf.length
+    ? "CHEMIN DE MACHINE EN DUR dans un outil hors workflow : " + fautifsHorsWf.join(" ; ")
+      + " — passe par outils/navigateur.mjs, sinon il ne demarre pas ailleurs qu'ici"
+    : "aucun outil hors workflow ne porte de chemin de machine en dur");
+}
+
+/* Tous les outils .mjs du depot, dans les trois dossiers ou ils vivent. Sert
+   au controle des chemins de machine hors workflow, juste au-dessus. */
+function candidatsMjs() {
+  const out = [];
+  for (const base of ["outils", "", "functions-a-deployer/tests-regles/scenarios"]) {
+    let noms = [];
+    try { noms = readdirSync(join(RACINE, base)); } catch (e) { noms = []; }
+    for (const n of noms) if (n.endsWith(".mjs")) out.push(base ? base + "/" + n : n);
+  }
+  return out.sort();
 }
 
 /* ══ UN OUTIL QUI SERT L'APP LUI-MEME NE DOIT PAS SORTIR SUR INTERNET ══════
@@ -543,7 +600,16 @@ if (liste) {
      devenu trop large : un garde-fou qui ne descend jamais finit par ne plus
      rien garder. Qui en convertit un abaisse ce nombre, et le controle rougit
      pour le lui rappeler. */
-  const DETTE_MESUREE = 7;
+  /* ZERO DEPUIS LE 06/12/2026, et ce cran-la ne doit plus jamais remonter.
+     Les HUIT derniers ont ete convertis ce jour-la : essai-annonce-affichage,
+     -marque et -outil, essai-firestore-reseau, essai-hors-ligne-probables,
+     essai-nutrition-hors-ligne, essai-vert-merite et repetition-commercant.
+     Chacun lance desormais ouvrirNavigateur et chacun a ete relance : les huit
+     sont verts. Plus aucun outil de ce depot ne porte « /opt/node22 » ni
+     « /opt/pw-browsers » dans son code — le controle des chemins de machine,
+     plus haut, le verifie maintenant sur les 137 outils hors workflow, et plus
+     seulement sur ceux qu'un workflow lance. */
+  const DETTE_MESUREE = 0;
   /* ══ UNE SEULE EXCEPTION, ET ELLE PORTE SA MESURE ═════════════════════════
      essai-amorcage ne pose pas de route universelle, et il ne DOIT pas en poser
      une : ce qu'il mesure, c'est precisement le demarrage de l'app selon que le
@@ -562,7 +628,26 @@ if (liste) {
      deuxieme outil qui s'en reclamerait fait rougir le deploiement, et si
      celui-ci recevait un jour sa route universelle, il rougirait aussi — pour
      qu'on retire son nom plutot que de le laisser dormir ici. */
-  const EXCEPTION_MESUREE = ["outils/essai-amorcage.mjs"];
+  /* ══ DEUXIEME EXCEPTION, ARRIVEE LE 06/12/2026 ════════════════════════════
+     essai-firestore-reseau coupe l'exterieur PLUS SEVEREMENT que la route
+     universelle que ce controle cherche, mais sous une forme que son motif
+     litteral ne reconnait pas — exactement comme essai-amorcage. Ses trois
+     scenes posent chacune une route a FONCTION :
+       scene 1 : tout est refuse sauf 127.0.0.1 et gstatic.com (c'est le
+                 chargement du SDK qu'elle mesure) ;
+       scene 2 : tout est refuse sauf 127.0.0.1 et github.io, et les deux
+                 doublures qui fabriquent les horaires sont posees AVANT cette
+                 route — correct, puisque son predicat EXCLUT github.io, donc
+                 elle ne prend pas la main sur elles ;
+       scene 3 : tout est refuse sauf 127.0.0.1.
+     Il n'etait pas dans cette liste avant parce qu'il lancait chromium
+     lui-meme : il tombait dans l'autre population, celle de la dette. Sa
+     conversion du 06/12 l'a fait basculer ici, et c'est ce controle qui l'a
+     signale — il a donc fait son travail. Son propre bilan compte ce qu'il a
+     refuse et dit « web : aucune requete vers le site publie ».
+     L'EXCEPTION RESTE VERROUILLEE A DEUX NOMS : un troisieme outil qui s'en
+     reclamerait fait rougir le deploiement. */
+  const EXCEPTION_MESUREE = ["outils/essai-amorcage.mjs", "outils/essai-firestore-reseau.mjs"];
   const sansCoupure = [];
   const dette = [];
   let aNavigateur = 0;
@@ -648,8 +733,9 @@ if (liste) {
   const attendue = EXCEPTION_MESUREE.slice().sort().join(", ");
   const vue = sansCoupure.slice().sort().join(", ");
   dit(vue === attendue, vue === attendue
-    ? "le seul outil sans route universelle est celui dont c'est l'objet (essai-amorcage), et sa"
-      + " connexion part vers l'emulateur local, mesure"
+    ? "les seuls outils sans route universelle LITTERALE sont les deux dont la coupure passe par"
+      + " une route a fonction (essai-amorcage, essai-firestore-reseau), et les deux ont ete"
+      + " mesures : aucune sortie reelle vers la base de production"
     : "LISTE DES OUTILS SANS ROUTE UNIVERSELLE INEXACTE — mesure : [" + (vue || "aucun")
       + "] ; declare : [" + attendue + "]");
   dit(sansCoupure.filter((r) => EXCEPTION_MESUREE.indexOf(r) === -1).length === 0,

@@ -35,6 +35,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+/* LE NAVIGATEUR SORT DE navigateur.mjs, ET PLUS D'UN CHEMIN ECRIT EN DUR.
+   Cet outil importait Playwright par « /opt/node22/lib/node_modules/
+   playwright/index.js » et lancait « executablePath: /opt/pw-browsers/
+   chromium » : deux chemins qui n'existent que dans le conteneur de
+   developpement. Ailleurs, l'import echoue AVANT la premiere ligne utile — on
+   ne peut donc pas brancher au deploiement un controle qui ne demarre que sur
+   une machine. ouvrirNavigateur essaie les emplacements possibles, ecarte le
+   « headless shell » (qui n'implemente pas l'API des permissions, ce qui avait
+   fait tomber trois controles en CI le 28/11) et dit a voix haute quand il n'a
+   rien trouve. Le proxy et les arguments passent par ses options, qui sont
+   fusionnees telles quelles. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const R = path.resolve(ICI, "..");
@@ -94,7 +106,7 @@ async function scene() {
   const SORTIE = process.env.MAGO_SORTIE;
   const requireTests = createRequire(path.join(TESTS, "package.json"));
   const { initializeTestEnvironment } = requireTests("@firebase/rules-unit-testing");
-  const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+
 
   const constats = [];
   const erreursJS = [];
@@ -169,7 +181,7 @@ async function scene() {
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const URL_APP = "http://127.0.0.1:" + srv.address().port + "/index.html";
 
-  const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+  const nav = await ouvrirNavigateur({});
   const videos = [];
 
   async function contexte(pseudo) {

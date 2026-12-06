@@ -41,7 +41,17 @@ import { RACINE } from "./racine.mjs";
 import { texteApp } from "./source-app.mjs";
 
 const R = RACINE;
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* LE NAVIGATEUR SORT DE navigateur.mjs, ET PLUS D'UN CHEMIN ECRIT EN DUR.
+   Cet outil importait Playwright par « /opt/node22/lib/node_modules/
+   playwright/index.js » et lancait « executablePath: /opt/pw-browsers/
+   chromium » : deux chemins qui n'existent que dans le conteneur de
+   developpement. Ailleurs, l'import echoue AVANT la premiere ligne utile — on
+   ne peut donc pas brancher au deploiement un controle qui ne demarre que sur
+   une machine. ouvrirNavigateur essaie les emplacements possibles, ecarte le
+   « headless shell » (qui n'implemente pas l'API des permissions, ce qui avait
+   fait tomber trois controles en CI le 28/11) et dit a voix haute quand il n'a
+   rien trouve. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const srv = createServer(async (q, s) => {
   let u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") u = "/index.html";
@@ -51,7 +61,7 @@ const srv = createServer(async (q, s) => {
 await new Promise((r) => srv.listen(0, r));
 const port = srv.address().port;
 
-const nav = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const nav = await ouvrirNavigateur({});
 const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE",
   geolocation: { latitude: 50.8466, longitude: 4.3528 }, permissions: ["geolocation"] });
 const pg = await ctx.newPage();

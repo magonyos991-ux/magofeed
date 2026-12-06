@@ -14,7 +14,17 @@
    elle-meme, pas ecrites a la main), rechargement, puis la fiche.
 
    MAGO_RACINE=/chemin/du/depot node outils/essai-hors-ligne-probables.mjs */
-const { chromium } = (await import("/opt/node22/lib/node_modules/playwright/index.js")).default;
+/* LE NAVIGATEUR SORT DE navigateur.mjs, ET PLUS D'UN CHEMIN ECRIT EN DUR.
+   Cet outil importait Playwright par « /opt/node22/lib/node_modules/
+   playwright/index.js » et lancait « executablePath: /opt/pw-browsers/
+   chromium » : deux chemins qui n'existent que dans le conteneur de
+   developpement. Ailleurs, l'import echoue AVANT la premiere ligne utile — on
+   ne peut donc pas brancher au deploiement un controle qui ne demarre que sur
+   une machine. ouvrirNavigateur essaie les emplacements possibles, ecarte le
+   « headless shell » (qui n'implemente pas l'API des permissions, ce qui avait
+   fait tomber trois controles en CI le 28/11) et dit a voix haute quand il n'a
+   rien trouve. */
+import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -31,15 +41,28 @@ await new Promise(r=>srv.listen(0,r));
 const port=srv.address().port;
 const url=`http://127.0.0.1:${port}/index.html`;
 
-const nav=await chromium.launch({executablePath:"/opt/pw-browsers/chromium"});
+const nav=await ouvrirNavigateur({});
 const ctx=await nav.newContext({viewport:{width:390,height:844},serviceWorkers:"block",
   geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"],locale:"fr-BE"});
 const pg=await ctx.newPage();
 const erreurs=[];
 pg.on("pageerror",e=>erreurs.push("ERREUR JS : "+String(e.message).slice(0,140)));
 /* Firebase, Firestore et tout l'exterieur sont COUPES : c'est la scene meme
-   (un magasin sans reseau). Leaflet aussi : la carte n'est pas l'objet ici. */
-await pg.route(/gstatic\.com|googleapis\.com|firebase|openfoodfacts\.org|tile\.openstreetmap\.org|basemaps\.cartocdn\.com|cdnjs\.cloudflare\.com|unpkg\.com|overpass-api\.de|nominatim/,r=>r.abort());
+   (un magasin sans reseau). Leaflet aussi : la carte n'est pas l'objet ici.
+   UNE ROUTE UNIVERSELLE, PLUS UNE LISTE DE NOMS. C'etait une liste de neuf
+   familles d'hotes a refuser : gstatic, googleapis, firebase, openfoodfacts,
+   les tuiles, cdnjs, unpkg, overpass et nominatim. Une liste de refus laisse
+   sortir tout ce qui n'y figure pas — et le jour ou l'app appelle un hote de
+   plus, cet essai mesure « hors ligne » avec le reseau a moitie ouvert, sans
+   rien dire. On inverse : seul notre serveur local passe, tout le reste est
+   refuse ET COMPTE, et le compte s'affiche dans le bilan. C'est la forme
+   que controle-deploiement.mjs exige des outils a navigateur, et cet outil
+   etait l'un des deux qu'elle ne couvrait pas. */
+let refusees=0;
+await pg.route("**/*",r=>{
+  if(r.request().url().startsWith(`http://127.0.0.1:${port}/`))return r.continue();
+  refusees++; return r.abort();
+});
 await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(k=>localStorage.setItem(k,"1"));}catch(e){}});
 
 const etapes=[];
@@ -112,7 +135,9 @@ for(const [nom,ok,det] of etapes){
   if(!ok)ko++;
   console.log("   "+(ok?"ok  ":"ECHEC")+"  "+nom.padEnd(62)+" "+det);
 }
-console.log("\n  erreurs JavaScript : "+erreurs.length);
+console.log("\n  requetes exterieures refusees par la coupure : "+refusees
+  +(refusees?"":"  — AUCUNE : la coupure n'a rien eu a refuser, donc elle ne prouve rien ici"));
+console.log("  erreurs JavaScript : "+erreurs.length);
 erreurs.slice(0,4).forEach(e=>console.log("    "+e));
 console.log("\n  "+(ko===0&&erreurs.length===0?"TOUT EST VERT":ko+" CONTROLE(S) EN ECHEC"));
 await nav.close(); srv.close();

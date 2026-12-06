@@ -790,3 +790,30 @@ livré ; je l'écris ici parce que la prochaine session ne doit pas le repayer.
   propre commentaire contenait le motif que le contrôle cherchait, et mon
   témoin n'avait qu'un jeu de gestes, donc il ne pouvait pas reproduire un
   défaut qui n'apparaît que *sans* magasin.
+
+- **Plus aucun outil du dépôt n'est attaché à cette machine — et le garde-fou
+  couvre enfin tout le monde.** Les **huit derniers** portaient encore
+  `import("/opt/node22/…")` puis `executablePath: "/opt/pw-browsers/chromium"` :
+  `essai-annonce-affichage`, `-marque`, `-outil`, `essai-firestore-reseau`,
+  `essai-hors-ligne-probables`, `essai-nutrition-hors-ligne`,
+  `essai-vert-merite`, `repetition-commercant`. Tous passent par
+  `outils/navigateur.mjs`, tous relancés, **les huit sont verts**.
+  **La vraie trouvaille est ailleurs** : le contrôle qui interdit un chemin de
+  machine ne lisait que les outils **lancés par un workflow** — c'est écrit noir
+  sur blanc dans son commentaire. Les autres pouvaient donc pourrir librement,
+  et le jour où l'un entre dans un workflow il casse le déploiement : c'est
+  exactement l'histoire que ce même commentaire raconte (« quatre fichiers sont
+  entrés dans un workflow après »). Le contrôle lit maintenant les **137 outils
+  hors workflow** aussi. Vérifié en posant un faux coupable : il rougit en
+  nommant le fichier et le motif, puis redevient vert une fois le témoin retiré.
+  **Deux conséquences que la conversion a déterrées, et c'est le garde-fou qui
+  les a dites.** `essai-hors-ligne-probables` coupait par une **liste de refus**
+  de neuf familles d'hôtes — une liste laisse sortir tout ce qui n'y figure pas.
+  Inversé en route universelle : seul le serveur local passe, et il refuse et
+  **compte 47 requêtes** qui sortaient avant sans que personne le sache. Et
+  `essai-firestore-reseau` a basculé dans l'autre population : sa coupure passe
+  par une route **à fonction** (tout refusé sauf 127.0.0.1, plus le seul hôte
+  que chaque scène mesure), forme que le motif littéral du contrôle ne reconnaît
+  pas. Il rejoint `essai-amorcage` dans l'exception, avec sa mesure écrite, et
+  l'exception reste verrouillée à deux noms. Le cran de la dette passe de
+  **7 à 0** et ne doit plus remonter.
