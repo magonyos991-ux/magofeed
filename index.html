@@ -1326,7 +1326,7 @@ try{
             <b>• Statistiques de recherche anonymes</b> — quand tu ouvres la fiche d'une boisson, l'app enregistre la boisson, une zone arrondie (~1 km) et le fait qu'un magasin confirmé existait ou non. Aucun identifiant, aucune position exacte : ça sert uniquement à savoir quelles boissons manquent où.<br>
             <b>• Demande de certification commerçant</b> — si tu demandes la pastille bleue pour ta boutique, ton <b>nom, ton moyen de contact</b> (téléphone ou e-mail), ton rôle, le mot que tu nous laisses, le <b>numéro d'entreprise</b> et le <b>téléphone du magasin</b>, la langue dans laquelle tu lis l'app, et une <b>photo du code du jour</b> prise dans le magasin sont enregistrés, pour qu'un humain puisse vérifier que tu tiens bien ce magasin. Ces informations ne sont lisibles que par l'administrateur de Magofeed et par toi ; rien n'est publié. La photo est effacée dès la décision prise ; le reste est effacé si tu supprimes ton compte, si tu retires ta demande, ou si la certification est retirée. Le téléphone, le site et la description que tu renseignes ensuite sur ta fiche sont, eux, publics par nature : c'est toi qui choisis de les afficher.<br>
             <b>• Trouvailles</b> — quand tu déclares une boisson, ton pseudo et le magasin où tu l'as scannée sont enregistrés dans une fiche PUBLIQUE, lisible par n'importe qui, même sans compte Magofeed. Ils y restent si tu supprimes ton compte : la fiche appartient à la communauté, pas à ton profil.<br>
-            <b>• Profil public</b> — ton pseudo, tes points, tes badges et tes cinq derniers gestes (la boisson, le magasin et le jour) sont lisibles par n'importe qui, même sans compte Magofeed. Bloquer quelqu'un ne lui en ferme pas la lecture.<br>
+            <b>• Profil public</b> — ton pseudo, tes points, tes badges et tes cinq derniers gestes (la boisson et le jour) sont lisibles par n'importe qui, même sans compte Magofeed. Bloquer quelqu'un ne lui en ferme pas la lecture. Depuis le 6 décembre 2026 le magasin n'est plus publié avec un geste ; celui des gestes plus anciens reste dans la base jusqu'au nettoyage.<br>
             <b>• Favoris</b> — tes dix premières boissons favorites sont enregistrées avec ton pseudo et apparaissent sur ton <b>profil public</b>, visible depuis le classement. Vide tes favoris pour les retirer.<br>
             <b>• Préférences locales</b> (historique de recherche, thème, langue, sons) — stockées uniquement dans le stockage local de ton navigateur (localStorage), jamais transmises à nos serveurs.
           </div>
@@ -1824,9 +1824,16 @@ window.fbSyncUserStats = function(stats) {
        synchroniser avec lui. Le score officiel est calcule par le serveur a
        partir des contributions reellement enregistrees. */
     /* Derniers gestes PUBLICS : cinq lignes, sans coordonnee — le nom de la
-       boisson et celui du magasin, rien de plus. C'est ce que le profil
-       public montre sous « Ses derniers gestes ». Le jour est celui du geste,
-       pas celui de la synchro. */
+       boisson, rien de plus. C'est ce que le profil public montre sous « Ses
+       derniers gestes ». Le jour est celui du geste, pas celui de la synchro.
+       LE NOM DU MAGASIN NE PART PLUS. Il partait, et /users est lisible par
+       n'importe qui sans aucun compte (firestore.rules l.184) : chaque geste
+       publiait donc « Alice a confirme Fritz-Kola chez Delhaize Ixelles » sur
+       Internet. La regle accepte deja l'absence du champ (gesteValide,
+       firestore.rules l.107 : hasOnly(['t','d','s','j']) et 's' optionnel),
+       donc ce retrait ne demande aucun deploiement serveur et ne peut refuser
+       aucune ecriture, meme sur une app encore en cache. Ce qui est DEJA en
+       base reste a nettoyer : une fonction d'administration le fera. */
     var recent = [];
     try {
       var typeMap = { stock: "confirm", rupture: "rupture", contrefacon: "rupture", nouveau: "disc", scan: "scan" };
@@ -1836,7 +1843,6 @@ window.fbSyncUserStats = function(stats) {
         recent.push({
           t: typeMap[a.type],
           d: String((a.drink && a.drink.name) || "").slice(0, 40),
-          s: String((a.store && a.store.name) || "").slice(0, 40),
           j: String(a.day || jourAuj).slice(0, 10)
         });
       });
@@ -37646,7 +37652,22 @@ function ppMajBoutons(u){
 }
 /* « Ses derniers gestes » : users.recent, cinq lignes au plus, l'icone de
    la boisson si on la connait au catalogue, une phrase par type, une date
-   arrondie. Aucune coordonnee n'existe dans ces donnees. */
+   arrondie. Aucune coordonnee n'existe dans ces donnees.
+   LE MAGASIN N'EST PLUS NOMME, ET g.s N'EST MEME PLUS LU. Mesure du
+   06/12/2026 a l'emulateur : /users est lisible par n'importe qui, SANS
+   AUCUN COMPTE (firestore.rules l.184), et chaque geste portait le NOM du
+   magasin. Un visiteur lisait donc « Alice a confirme Fritz-Kola chez
+   Delhaize Ixelles » sur Internet, pour 169 comptes reels, sans jamais
+   s'inscrire. Un pseudo bloque n'y changeait rien (epreuve A4), une
+   suppression de compte non plus (epreuve A6).
+   On arrete de l'AFFICHER tout de suite, avant meme d'arreter de l'ecrire et
+   de nettoyer la base : les anciens gestes portent encore leur magasin, et
+   ce code ne doit plus le montrer. Les 44 phrases de data/i18n.js ont perdu
+   leur « chez {s} » dans les onze langues — ce qui ferme en passant un
+   defaut mesure : le repli /\s\S+\s\{s\}/ qui retirait ce morceau quand il
+   n'y avait pas de magasin CASSAIT pour 7 chaines sur 44 (4 en turc, ou
+   « {s} » ouvre la phrase, 3 en chinois, ou il n'y a pas d'espace). Elles
+   affichaient « {s} » en clair. */
 function ppGestesHTML(u){
   var recent=Array.isArray(u.recent)?u.recent.slice(0,5):[];
   if(!recent.length)return '<div style="font-size:12.5px;color:var(--s3);padding:6px 0">'+_tr("ppNoGeste")+'</div>';
@@ -37654,10 +37675,11 @@ function ppGestesHTML(u){
   var cles={confirm:"ppGConfirm",rupture:"ppGRupture",scan:"ppGScan",disc:"ppGDisc"};
   return '<div style="background:var(--bg2);border-radius:16px;padding:4px 14px">'+recent.map(function(g){
     if(!g||!cles[g.t])return "";
-    var dn=String(g.d||"").slice(0,40),sn=String(g.s||"").slice(0,40);
+    var dn=String(g.d||"").slice(0,40);
     var d=dn?(DRINKS||[]).find(function(x){return String(x.name||"").toLowerCase()===dn.toLowerCase();}):null;
+    /* Le champ du magasin existe encore dans les vieux documents : on ne le
+       lit plus. */
     var phrase=_tr(cles[g.t]).replace("{d}",'<b>'+sanitize(dn||"?")+'</b>');
-    phrase=sn?phrase.replace("{s}",sanitize(sn)):phrase.replace(/\s\S+\s\{s\}/,"");
     var quand="";
     try{var p=String(g.j||"").split("-");if(p.length===3){quand=msgDepuis(new Date(Number(p[0]),Number(p[1])-1,Number(p[2])).getTime());}}catch(e){}
     var ico=d?'<span class="pp-geste-i" style="background:'+attr(d.light||"var(--bg2)")+'">'+drinkIconHTML(d)+'</span>':

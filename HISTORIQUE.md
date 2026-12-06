@@ -757,3 +757,36 @@ livré ; je l'écris ici parce que la prochaine session ne doit pas le repayer.
   déjà retiré le leur en expliquant pourquoi. Et la consigne de `CLAUDE.md` qui
   demandait de *mettre à jour* ce nombre dans trois fichiers fabriquait le défaut
   qu'elle croyait éviter : elle dit maintenant de ne le reporter nulle part.
+
+- **Première livraison du chantier « fuite pseudo + magasin » : le profil
+  public ne nomme plus le magasin.** Ilias a tranché, question posée avec les
+  trois options et leurs coûts mesurés : *on ferme, et on garde le classement*
+  (un tableau d'honneur des 30 premiers calculé sur le serveur, sans
+  identifiant). Première tranche, **client seul, aucun déploiement serveur** :
+  `fbSyncUserStats` n'écrit plus le nom du magasin dans un geste, et
+  `ppGestesHTML` ne le lit plus du tout — y compris pour les gestes **déjà en
+  base**, que la migration n'a pas encore nettoyés. Les 44 phrases de
+  `data/i18n.js` ont perdu leur « chez {s} » dans les onze langues. Sans
+  déploiement de règles : `gesteValide` (`firestore.rules` l.107) fait déjà
+  `hasOnly(['t','d','s','j'])` avec `'s'` **optionnel**, donc le retrait ne
+  peut refuser aucune écriture, même depuis une app encore en cache.
+  **Le second défaut, trouvé en mesurant le premier** : le repli qui retirait
+  « chez {s} » quand il n'y avait pas de magasin était la regex
+  `/\s\S+\s\{s\}/` — elle suppose un mot entre deux espaces. **7 chaînes sur 44
+  cassaient** : 4 en turc, où « {s} » *ouvre* la phrase, et 3 en chinois, où il
+  n'y a pas d'espace. Elles affichaient « {s} » en clair. Le retrait du magasin
+  les rend sans objet, donc les deux défauts tombent ensemble.
+  Et la puce « Profil public » disait « la boisson, **le magasin** et le jour » :
+  elle dit maintenant ce qui est vrai des deux côtés de la fenêtre — le magasin
+  n'est plus publié, celui des vieux gestes reste en base jusqu'au nettoyage
+  (dix traductions ; au passage une faute polonaise corrigée, « napojój »).
+  Preuve : `outils/essai-gestes-sans-magasin.mjs`, **26 contrôles**, trois
+  passages verts sur trois, branché dans `pages.yml` (`essai-workflows`
+  129/129 → **130/130**). Il appelle la vraie fonction dans un vrai navigateur,
+  sur un geste qui **porte** un magasin puis sur un geste qui n'en a pas, en
+  français, en turc et en chinois — et son passage témoin remet l'ancien corps
+  **et** les anciennes chaînes pour retrouver les deux défauts. Les deux
+  premières versions de cet essai étaient d'ailleurs rouges par ma faute : mon
+  propre commentaire contenait le motif que le contrôle cherchait, et mon
+  témoin n'avait qu'un jeu de gestes, donc il ne pouvait pas reproduire un
+  défaut qui n'apparaît que *sans* magasin.
