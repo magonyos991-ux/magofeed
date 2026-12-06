@@ -13884,6 +13884,32 @@ function desechapper(t){
 function nomPropre(t){
   return desechapper(t).replace(/[<>]/g,"").replace(/\s+/g," ").trim();
 }
+/* UN PSEUDO PROPRE : pas de chevron, pas d'espaces doubles, 24 caracteres.
+   POURQUOI A L'ECRITURE, ET PAS SEULEMENT AU RENDU. Mesure du 06/12/2026 :
+   aucune des quatre sources de magopseudo ne passait par nomPropre — la seule
+   fonction qui retire < et >. Un pseudo pose a
+       <img src=x onerror=alert(1)>Ju
+   produisait byPseudo = « <img src=x onerror=alert », chevron ouvrant INTACT,
+   et les regles Firestore ne verifient que « is string » et « size() <= 24 »
+   (epreuve d'emulateur du meme jour : un byPseudo de 24 caracteres avec un
+   chevron passe).
+   IL N'Y AVAIT PAS DE TROU VIVANT, et je le dis : les cinq rendus de ce pseudo
+   echappent, verifies un par un le 06/12 — vuParHTML, vuParTexte,
+   renderVuesRecentes, renderDiscoveries et le panneau admin font tous
+   sanitize(). Mais une garde posee au RENDU tombe le jour ou un sixieme rendu
+   oublie sanitize, et data/drinkart.js l.947 documente le cas ou cette
+   asymetrie-la a deja morde : un nom ecrit en entites HTML traverse nomPropre
+   sans porter de chevron litteral, puis discoveryIconHTML le REDECODE expres
+   avant de dessiner. On borne donc a l'ecriture, ou ca tient tout seul.
+   L'ORDRE COMPTE : nomPropre desechappe D'ABORD, retire les chevrons ENSUITE
+   (donc « &lt;img » devient « img », pas « <img »), et la coupe a 24 vient en
+   DERNIER — couper avant de nettoyer laisserait un chevron dans les 24.
+   LE PSEUDO EST LE SEUL TEXTE DE L'APP QU'ON NE PEUT PAS REFUSER : il part
+   dans discoveries.byPseudo, stores.confirmedBy, reports, shopClaims et
+   users.pseudo. Il vaut mieux le nettoyer que le rejeter. */
+function pseudoPropre(t){
+  return nomPropre(t).slice(0,24);
+}
 /* sanitize() passe par textContent : il neutralise < et >, mais PAS le
    guillemet. A l'interieur d'un attribut HTML ("value=..."), un guillemet
    referme donc l'attribut et laisse ecrire un gestionnaire d'evenement. Toute
@@ -33688,7 +33714,10 @@ function obGoTo(next){
    coupe a 24 caracteres — c'est ce qui partira avec chaque contribution. */
 function obPseudoSaisi(){
   var e=document.getElementById("ob-pseudo");
-  return (e&&e.value||"").trim().replace(/\s+/g," ").slice(0,24);
+  /* pseudoPropre fait le trim, le repli des espaces ET le retrait des
+     chevrons : le maxlength="24" du champ ne borne que la frappe, pas une
+     valeur posee par script. */
+  return pseudoPropre(e&&e.value||"");
 }
 function obGardePseudo(){
   var v=obPseudoSaisi();
@@ -34027,6 +34056,17 @@ function avatarHTML(av,size){
   return null;
 }
 var userPseudo=localStorage.getItem("magopseudo");
+/* ON NETTOIE CE QUI EST DEJA LA, une fois, au chargement. Les trois sources
+   ci-dessus ferment la porte pour l'avenir ; cette ligne-ci s'occupe des
+   pseudos deja poses, sur cet appareil comme ceux qui reviendront du compte.
+   Sans elle, un pseudo sale continuerait a partir en base indefiniment. */
+if(userPseudo){
+  var _psPropre=pseudoPropre(userPseudo);
+  if(_psPropre!==userPseudo){
+    userPseudo=_psPropre||null;
+    try{ if(userPseudo)localStorage.setItem("magopseudo",userPseudo); }catch(e){}
+  }
+}
 if(!userPseudo){
   userPseudo=generatePseudo();
   try{localStorage.setItem("magopseudo",userPseudo);}catch(e){}
@@ -34053,7 +34093,12 @@ function applyPseudoDisplays(){
 function editPseudo(){
   var current=localStorage.getItem("magopseudo")||userPseudo;var newName=prompt("Ton pseudo :",current);
   if(newName&&newName.trim()){
-    userPseudo=newName.trim().slice(0,24);
+    /* Un prompt() n'accepte aucun maxlength : c'est ici que tout se decide.
+       Et un pseudo qui ne garde RIEN apres nettoyage (« <> », par exemple) ne
+       doit pas remplacer l'ancien en silence — on le dit et on s'arrete. */
+    var propre=pseudoPropre(newName);
+    if(!propre){ toast("Ce pseudo n'est pas utilisable — essaie autre chose"); playSound("err"); return; }
+    userPseudo=propre;
     localStorage.setItem("magopseudo",userPseudo);
     applyPseudoDisplays();
     // Le classement lit le pseudo dans Firestore : on synchronise tout de suite

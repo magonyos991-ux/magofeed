@@ -153,7 +153,13 @@ try{
     try{annoncerSanction(userStats.penalty);}catch(err){}
     // Le pseudo du compte Firestore fait foi : on l'adopte localement pour que
     // le pseudo genere sur ce nouvel appareil n'ecrase pas celui du compte
-    var incomingPseudo=d.pseudo?String(d.pseudo).slice(0,24):null;
+    /* pseudoPropre (index.html, pose a cote de nomPropre) retire les chevrons
+       avant de couper a 24. Le pseudo qui revient de la base peut etre sale :
+       il y a ete ecrit avant que les quatre sources soient bornees, le
+       06/12/2026. Cette tranche s'execute APRES le bloc principal (sa balise
+       est la derniere de index.html), donc la fonction est la. */
+    var incomingPseudo=d.pseudo?pseudoPropre(d.pseudo):null;
+    if(!incomingPseudo)incomingPseudo=null;
     if(incomingPseudo==="Magonyos"&&localStorage.getItem("magoFounder")!=="1")incomingPseudo=null; // heritage de l'ancien defaut : on n'adopte pas
     if(incomingPseudo&&incomingPseudo!==userPseudo){
       userPseudo=incomingPseudo;

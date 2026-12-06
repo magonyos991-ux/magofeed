@@ -152,6 +152,10 @@ function fabriquerBase(nOsm, nCom) {
 const choisir = (f, champs) => { if (!champs) return f; const o = {}; champs.forEach((c) => { if (f[c] !== undefined) o[c] = f[c]; }); return o; };
 
 /* ── La fausse base : runQuery et batchGet, au format du vrai ──────────────── */
+/* QUELLE SCENE PARLE ? Une trace qui ne le dit pas est illisible des que six
+   scenes tournent a la suite : on ne sait pas si la requete qui manque manque
+   a 4b ou a 4f. cas() pose ce nom avant d'ouvrir. */
+let CAS_EN_COURS = "?";
 function creerFausseBase(base, mode) {
   const stats = { runQuery: 0, runQuerySansSelect: 0, batchGet: 0, octets: 0, octetsSansSelect: 0, listen: 0, listenMagasins: 0 };
   async function emettre(route, corps, sansSelect) {
@@ -170,27 +174,55 @@ function creerFausseBase(base, mode) {
       let corps = ""; try { corps = decodeURIComponent(rq.postData() || ""); } catch (e) { corps = rq.postData() || ""; }
       stats.listen++;
       if (/"from":\[\{"collectionId":"stores"\}\]/.test(corps)) stats.listenMagasins++;
-      /* LIMITE CONNUE DE CE COMPTEUR, mesuree le 05/12/2026, et c'est elle qui
-         rend l'epreuve 4b rouge environ une fois sur trois.
-         Le SDK ouvre son canal en DEUX temps : une poignee de main, puis la
-         vraie requete d'ecoute, qui est la seule a porter
-         « "from":[{"collectionId":"stores"}] ». La ligne « route.abort() »
-         juste en dessous coupe les deux sans distinction. Quand le SDK envoie
-         la poignee de main d'abord, elle est coupee, il la reessaie avec un
-         delai qui double, et la requete qui nomme « stores » n'arrive JAMAIS :
-         listenMagasins reste a 0 indefiniment. Quand il envoie la requete
-         complete du premier coup, le compteur monte en une seconde.
-         D'ou le « une seconde ou jamais » visible dans « attente= » : ce n'est
-         pas un essai nerveux, c'est binaire, et ca ne dit RIEN de l'app.
-         CE QUE 4b PROUVE QUAND ELLE EST VERTE reste vrai (sur une zone vide,
-         l'app passe la main au SDK). Quand elle est rouge, elle ne prouve pas
-         le contraire : elle n'a pas pu mesurer.
-         LA REPARER demande de repondre pour de vrai a la poignee de main du
-         canal long, ou de poser dans l'app un temoin observable de l'appel a
-         queryNearbyStores. Les deux sont un chantier a part : ne pas le
-         bricoler en passant. */
-      if (process.env.MAGO_DEBUG) console.log("[canal SDK] " + url.split("?")[0].split("/").slice(-3).join("/") + " " + corps.slice(0, 260).replace(/\s+/g, " "));
-      return route.abort();
+      /* ══ 4b ETAIT ROUGE UNE FOIS SUR TROIS, ET LA CAUSE ECRITE ICI ETAIT
+         FAUSSE. CORRIGE LE 06/12/2026, PAR LA MESURE. ═════════════════════════
+         CE QUE CE COMMENTAIRE DISAIT, et qui est dementi : « le SDK ouvre son
+         canal en DEUX temps : une poignee de main, puis la vraie requete
+         d'ecoute », et la coupure tuait la poignee de main.
+         CE QUE J'AI MESURE, en elargissant la trace ci-dessous pour qu'elle
+         montre le « from » au lieu des 260 premiers caracteres d'un en-tete
+         (l'ancienne trace coupait AVANT la seule partie qui compte) : sur 32
+         requetes de canal, AUCUNE n'est une poignee de main nue. Toutes portent
+         deja un addTarget, et elles se repartissent en trois familles :
+             "from":[{"collectionId":"stores"}]        <- celle que l'on compte
+             "from":[{"collectionId":"discoveries"}]
+             (aucun from)                              <- ecoute de documents nommes
+         Le motif du compteur est donc JUSTE : il a reconnu « stores » 7 fois
+         sur 30 requetes dans un passage complet.
+         LA VRAIE CAUSE, lue dans trois passages de 4b etiquetes par scene :
+             passage 1 : discoveries, documents, STORES      -> vert, 1,3 s
+             passage 2 : discoveries, documents, STORES      -> vert, 0,8 s
+             passage 3 : discoveries, documents, documents,
+                         documents, et jamais stores         -> rouge, 90 s
+         Toutes les requetes etant COUPEES, le SDK reessayait avec un delai qui
+         double, et l'ordre dans lequel ses cibles montent dans une requete
+         depend du minutage. La cible « stores » pouvait donc rester derriere
+         des ecoutes de documents qui se reessayaient, au-dela des 90 s de
+         patience. Ce n'etait pas une poignee de main perdue : c'etait une file
+         d'attente servie dans un ordre que la coupure rendait aleatoire.
+         LE CORRECTIF, ET POURQUOI IL NE COUTE AUCUNE MESURE. On REPOND, 200
+         avec un corps vide, au lieu de couper. Le SDK considere la requete
+         traitee et envoie la suivante sans attendre son delai de reprise.
+         Rien ne sort du conteneur : la reponse est fabriquee ici, comme avant.
+         Un corps vide ne porte aucun document, donc aucun faux magasin
+         n'apparait — 4e rend toujours « premier lot : 783 », inchange.
+         MESURE APRES : SIX passages sur six, « TOUT EST VERT : 23 epreuves »,
+         et l'attente tombe de « une seconde ou jamais » a 0,3 - 1,5 s. L'essai
+         entier prend 22 s, et il est entre dans pages.yml le meme jour — ce
+         qu'un essai rouge une fois sur trois ne pouvait pas faire. */
+      /* LA TRACE MONTRE CE QUE LE COMPTEUR CHERCHE, pas les 260 premiers
+         caracteres d'un en-tete. Mesure du 06/12/2026 : l'ancienne trace
+         coupait AVANT le « from », c'est-a-dire exactement la seule partie
+         qui decide si la requete vise « stores ». */
+      if (process.env.MAGO_DEBUG) {
+        const froms = corps.match(/"from":\[[^\]]*\]/g) || [];
+        console.log("[canal SDK] " + CAS_EN_COURS.slice(0, 3) + " "
+          + (/"from":\[\{"collectionId":"stores"\}\]/.test(corps) ? "COMPTE  " : "ignore  ")
+          + (froms.length ? froms.join(" ") : "(aucun from — ecoute de documents nommes)"));
+      }
+      /* ON REPOND 200 VIDE AU LIEU DE COUPER — essai du 06/12/2026. */
+      return route.fulfill({ status: 200, contentType: "text/plain",
+        headers: { "access-control-allow-origin": "*" }, body: "" });
     }
     if (/:runQuery$/.test(url.split("?")[0])) {
       stats.runQuery++;
@@ -423,18 +455,23 @@ const PETITE = fabriquerBase(300, 40);
 const TROP = fabriquerBase(200, 700);
 const SANS_LIMITE = fabriquerBase(200, 590);
 async function cas(nom, base, mode, options, attendu) {
+  CAS_EN_COURS = nom;
   const h = await ouvrir(base, mode, options);
   await attendre(h.pg, () => !!window._fbDernierChargement, 60000);
   /* Quand on attend le SDK, on attend sa REQUETE au lieu de dormir un temps
-     fixe : comme l'essai lui refuse sa connexion, il reessaie avec un delai
-     exponentiel aleatoire (1 s a 11 s mesures) — d'ou 30 s de patience, et une
-     sortie des qu'elle arrive. */
+     fixe. Depuis le 06/12/2026 la fausse base REPOND au canal (200, corps
+     vide) au lieu de le couper : le SDK n'attend plus son delai de reprise et
+     sa cible « stores » arrive en 0,3 a 1,5 s, mesure sur six passages. La
+     patience reste longue par prudence, mais elle ne sert plus. */
   /* COMBIEN DE TEMPS ON A ATTENDU, ECRIT DANS LE MESSAGE. Sans ca, un echec
      disait « canaux SDK=0 » sans dire si on avait attendu un quart de seconde
      ou une minute, et il n'y avait aucun moyen de savoir si la patience
      manquait ou si l'app n'avait rien tente. Mesure du 05/12 : l'epreuve 4b
      (zone vide) echouait environ une fois sur trois a 30 s de patience, AVANT
-     comme APRES la coupe en tranches — ce n'est donc pas la coupe. */
+     comme APRES la coupe en tranches — ce n'etait donc pas la coupe. REPAREE
+     le 06/12 : la fausse base REPOND au canal au lieu de le couper, et six
+     passages sur six sont verts (voir le commentaire de creerFausseBase, qui
+     corrige aussi la cause que ce fichier donnait, et qui etait fausse). */
   let attenduMs = 0;
   if (attendu.sdk) {
     for (let i = 0; i < 360 && h.fausse.stats.listenMagasins === 0; i++) { await sleep(250); attenduMs += 250; }

@@ -817,3 +817,42 @@ livré ; je l'écris ici parce que la prochaine session ne doit pas le repayer.
   pas. Il rejoint `essai-amorcage` dans l'exception, avec sa mesure écrite, et
   l'exception reste verrouillée à deux noms. Le cran de la dette passe de
   **7 à 0** et ne doit plus remonter.
+
+- **Un chevron ne peut plus entrer dans un pseudo, et la garde est passée du
+  rendu à l'écriture.** Mesure du 06/12 : aucune des **quatre** sources de
+  `magopseudo` ne passait par `nomPropre`, la seule fonction qui retire `<` et
+  `>`. Un pseudo posé à `<img src=x onerror=alert(1)>Ju` produisait
+  `byPseudo = "<img src=x onerror=alert"`, chevron ouvrant **intact**, et les
+  règles Firestore ne vérifient que `is string` et `size() <= 24`.
+  **Il n'y avait pas de trou vivant, et l'essai le dit** : les cinq rendus de ce
+  pseudo échappent, vérifiés un par un. Ce qui change, c'est *où* la garde vit :
+  une garde au rendu tombe le jour où un sixième rendu oublie `sanitize`, et
+  `data/drinkart.js` l.947 documente le cas où cette asymétrie a déjà mordu — un
+  nom en entités HTML traverse `nomPropre` sans chevron littéral, puis
+  `discoveryIconHTML` le **redécode** exprès avant de dessiner. Un seul
+  nettoyeur, `pseudoPropre`, et les quatre portes y passent : la saisie de
+  l'introduction, le `prompt()` du changement de pseudo (aucun `maxlength`
+  possible), le pseudo qui revient **du compte Firestore**, et ce qui est déjà
+  dans le stockage local — nettoyé une fois au chargement, sans quoi les comptes
+  existants auraient continué à publier un chevron indéfiniment. Un pseudo qui
+  ne garde rien après nettoyage ne remplace plus l'ancien en silence : l'app le
+  dit, en dix langues. Preuve : `outils/essai-pseudo-propre.mjs`, **18
+  contrôles**, deux passages témoins qui retrouvent le chevron, trois passages
+  verts sur trois, dans `pages.yml`.
+- **Le dernier rouge connu du dépôt est réparé — et la cause qui y était écrite
+  était fausse.** L'épreuve 4b de `essai-demarrage-leger` était rouge une fois
+  sur trois. Le fichier expliquait que la coupure tuait une « poignée de main »
+  du canal long. **Mesure, en élargissant sa propre trace** (qui coupait avant
+  le `from`, c'est-à-dire avant la seule partie qui décide) : sur 32 requêtes de
+  canal, **aucune n'est une poignée de main nue** — toutes portent déjà un
+  `addTarget`, et le motif du compteur est juste (il reconnaît « stores » 7 fois
+  sur 30). La vraie cause, lue dans trois passages de 4b étiquetés par scène :
+  tout étant **coupé**, le SDK réessayait avec un délai qui double, et sa cible
+  `stores` pouvait rester derrière des écoutes de documents au-delà des 90 s de
+  patience (passage rouge : discoveries, documents, documents, documents, et
+  jamais `stores`). Corrigé en **répondant** au canal — 200, corps vide — au
+  lieu de le couper : rien ne sort du conteneur, un corps vide ne porte aucun
+  document donc aucun faux magasin n'apparaît (4e rend toujours 783), et
+  l'attente tombe de « une seconde ou jamais » à **0,3–1,5 s**. **Six passages
+  sur six verts**, 22 s, et l'essai est entré dans `pages.yml` — ce qu'un essai
+  rouge une fois sur trois ne pouvait pas faire. `essai-workflows` : 130 → **132**.

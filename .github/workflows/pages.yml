@@ -353,6 +353,47 @@ jobs:
       # sur trois. Cout mesure le 06/12 : 11 secondes.
       - name: Le profil public ne nomme plus le magasin (vrai navigateur)
         run: node outils/essai-gestes-sans-magasin.mjs
+      # ══ UN CHEVRON NE PEUT PLUS ENTRER DANS UN PSEUDO ════════════════════
+      # CE QU'IL GARDE. Mesure du 06/12/2026 : aucune des QUATRE sources de la
+      # cle magopseudo ne passait par nomPropre, la seule fonction qui retire
+      # < et >. Sortie exacte de la sonde, pseudo pose a
+      # « <img src=x onerror=alert(1)>Ju » : byPseudo fabrique = « <img src=x
+      # onerror=alert » — 24 caracteres, chevron ouvrant INTACT. Et a
+      # l'emulateur, avec les vraies regles : un byPseudo de 24 caracteres avec
+      # un chevron passe (elles ne verifient que « is string » et la taille).
+      # IL N'Y AVAIT PAS DE TROU VIVANT, et l'essai le dit : les cinq rendus de
+      # ce pseudo echappent, verifies un par un. Le correctif deplace la garde
+      # du RENDU vers l'ECRITURE, parce qu'une garde au rendu tombe le jour ou
+      # un sixieme rendu oublie sanitize — et data/drinkart.js l.947 documente
+      # le cas ou cette asymetrie a deja morde.
+      # L'essai verifie l'ordre (decoder, puis retirer, puis couper a 24), les
+      # quatre portes dont celle qui vient de la BASE et celle qui passe par un
+      # prompt(), le nettoyage d'un pseudo DEJA pose, et qu'un pseudo legitime
+      # avec accents n'est pas touche. Deux passages temoins remettent les
+      # lignes d'avant et retrouvent le chevron. 18 controles, trois passages
+      # verts sur trois. Cout mesure le 06/12 : 9 secondes.
+      - name: Un chevron ne peut plus entrer dans un pseudo (vrai navigateur)
+        run: node outils/essai-pseudo-propre.mjs
+      # ══ LE DEMARRAGE PASSE BIEN PAR LE CHEMIN LEGER ══════════════════════
+      # CE QU'IL GARDE. Le chargement des magasins au demarrage passe par
+      # fbZoneDemarrage (livre le 05/12/2026 : 1,6 Go de memoire ramenes a
+      # 100 Mo), et le SDK reste le filet. Cet essai joue sept scenes avec une
+      # FAUSSE base Firestore : zone normale, reseau en erreur 500, zone vide,
+      # batchGet en panne, juste sous la limite, au-dela, interrupteur local.
+      # Il exige a chaque fois le bon chemin — et que le SDK soit reellement
+      # sollicite quand c'est a lui de repondre.
+      # POURQUOI IL N'ETAIT PAS DANS CE WORKFLOW JUSQU'A AUJOURD'HUI : son
+      # epreuve 4b etait rouge environ une fois sur trois. C'etait un defaut de
+      # MESURE, pas de l'app, et la cause ecrite dans l'essai etait fausse :
+      # mesure du 06/12, aucune des 32 requetes de canal n'est une poignee de
+      # main nue. La vraie cause est que la coupure faisait reessayer le SDK
+      # avec un delai qui double, et sa cible « stores » pouvait rester
+      # derriere des ecoutes de documents au-dela des 90 s de patience.
+      # Corrige en REPONDANT au canal (200, corps vide) au lieu de le couper :
+      # rien ne sort du conteneur, aucun faux magasin n'apparait, et six
+      # passages sur six sont verts. Cout mesure le 06/12 : 22 secondes.
+      - name: Le demarrage passe par le chemin leger (fausse base Firestore)
+        run: node outils/essai-demarrage-leger.mjs
       - name: Honnetete du journal des alertes (vrai navigateur)
         run: node outils/essai-alerte-admin.mjs
       # ══ LE CHINOIS, ECRAN PAR ECRAN ══════════════════════════════════════
