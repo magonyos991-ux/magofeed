@@ -874,3 +874,40 @@ livré ; je l'écris ici parce que la prochaine session ne doit pas le repayer.
   redémarrage a produit : `/tmp/outillage` effacé, esbuild disparu, 4b à 3 rouges
   sur 3 — et j'ai d'abord cru à une régression de l'app. Il **s'arrête maintenant
   en code 2** et nomme le remède ; vérifié en cachant esbuild.
+
+### 06/12/2026 (fin) — deux défauts visibles, trouvés par des vérificateurs qui cherchaient autre chose
+
+Deux manches de conception sur la fuite pseudo + magasin, **six verdicts, six
+réfutations**. Aucun des deux dessins n'est livré, et c'est le bon résultat :
+chacun aurait fait mentir l'app. Mais les vérificateurs ont trouvé au passage
+deux défauts **vivants**, indépendants du chantier, et ceux-là sont livrés.
+
+- **Signaler une rupture laissait la fiche dire « Vu par X · hier »** pour la
+  boisson qu'on venait de déclarer absente. Mesure : des **dix** appelants de
+  `fbConfirmStock`, **neuf** étaient appariés à `_noterObservation` ; le seul qui
+  ne l'était pas est la branche « rupture » de `report()`. Or c'est
+  `_noterObservation` qui pose l'observation sur l'objet magasin **en mémoire**,
+  donc sans elle `vuParInfo` lisait encore la vieille confirmation positive —
+  jusqu'à l'arrivée de l'instantané Firestore. Une ligne. Et le commentaire de
+  `_noterObservation` **affirmait** qu'elle était appelée par tous les chemins de
+  confirmation : c'était faux à cause de cette ligne, et cette phrase non mesurée
+  a fait tomber un dessin entier le même jour. Elle nomme maintenant les dix.
+- **Deux écrans disaient deux choses du même signalement.** Pour un objet de
+  chasse dont le verdict vaut encore `null` — la personne n'a pas répondu
+  « elle y était ? » — `renderAlertsCard` affirmait « **Trouvée** · Delhaize ·
+  400 m · hier », tandis que `renderTrouveesSemaine`, sur la **même** donnée,
+  affichait « vu · hier ». Les commentaires de `renderAlertsCard` disent
+  eux-mêmes que ce point « n'est qu'un SIGNALEMENT ». Corrigé par
+  `_tr("seenWord")` : déjà traduit dans les onze langues, déjà employé par
+  l'autre écran, **zéro texte neuf**.
+- **Le contrôle qui manquait, et c'est le vrai apport.**
+  `outils/essai-observation-honnete.mjs` compte les appelants de
+  `fbConfirmStock` et exige que chacun ait son `_noterObservation` à proximité :
+  un onzième appelant posé sans son observation fera rougir le déploiement en se
+  nommant. Sa limite est dite dans le fichier — il mesure une **proximité** de
+  quarante lignes, choisie parce que le plus éloigné des dix vrais est à
+  trente-deux, mesuré et non deviné. Un découpage par accolades paraîtrait plus
+  précis : c'est ce qu'un dessin réfuté le même jour avait fait, et son découpage
+  tronquait les fonctions à 12 %, 25 %, 57 % et 69 % sans que rien ne le dise.
+  **14 contrôles**, deux passages témoins (un défaut à la fois), trois passages
+  verts sur trois, dans `pages.yml`. `essai-workflows` : 131 → **132**.
