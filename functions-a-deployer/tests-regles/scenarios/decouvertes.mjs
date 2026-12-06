@@ -116,9 +116,54 @@ async function fbVoteDiscovery(db, uid, discoveryId) {
   await batch.commit();
 }
 
-// index.html:5592
+/* LA RECOPIE SUIT L'APP : depuis le 06/12/2026 fbTagDiscoveryStore REND
+   true ou false au lieu d'avaler son refus, pour que l'appelant sache s'il
+   peut oublier le magasin en attente. Si cette recopie ne suivait pas, le banc
+   mesurerait un code que l'app n'a plus — et resterait vert sans rien eprouver
+   du nouveau chemin. */
 async function fbTagDiscoveryStore(db, discId, storeId) {
+  try {
+    await updateDoc(doc(db, "discoveries", String(discId)), { foundIn: arrayUnion(String(storeId)) });
+    return true;
+  } catch (e) { return false; }
+}
+/* La version qui LEVE, pour les epreuves qui veulent voir le refus. */
+async function fbTagDiscoveryStoreStrict(db, discId, storeId) {
   await updateDoc(doc(db, "discoveries", String(discId)), { foundIn: arrayUnion(String(storeId)) });
+}
+
+/* ══ LE PARCOURS « JE SAIS OU ! » TEL QUE L'APP LE JOUE DEPUIS LE 06/12/2026
+   Recopie de la fin de addDiscovery. Trois choses ont change :
+     - le magasin est porte PAR LA CREATION (extraCreation), au lieu d'etre
+       pousse avant elle sur un document qui n'existe pas encore ;
+     - si le document existait DEJA cote serveur, on RATTRAPE par une ecriture
+       separee (fbAddDiscovery n'applique `extra` qu'a la creation) ;
+     - on n'oublie le magasin en attente QUE si le serveur a accepte CE
+       magasin.
+   On rend l'etat final des deux cotes : ce que porte le serveur, et si le
+   telephone a garde son magasin en attente pour un prochain essai. */
+async function parcoursJeSaisOu(db, uid, pseudo, barcode, name, brand, cat, magasin) {
+  const pending = { [String(barcode)]: magasin };
+  const extraCreation = magasin ? { foundIn: [String(magasin)] } : null;
+  const oublier = () => { delete pending[String(barcode)]; };
+  const rattraper = async () => {
+    if (!magasin) return;
+    if (await fbTagDiscoveryStore(db, barcode, magasin)) oublier();
+  };
+  let refuse = null;
+  try {
+    const r = await fbAddDiscovery(db, uid, pseudo, barcode, name, brand, cat, extraCreation);
+    if (magasin) { if (r && r.isNew) oublier(); else await rattraper(); }
+  } catch (e) {
+    refuse = String(e.message || e).slice(0, 40);
+    if (magasin) await rattraper();
+  }
+  const d = (await getDoc(doc(anon, "discoveries", String(barcode)))).data() || {};
+  return {
+    foundIn: d.foundIn ?? null,
+    enAttente: pending[String(barcode)] ?? null,
+    lotRefuse: refuse,
+  };
 }
 
 // index.html:5522
@@ -412,17 +457,22 @@ note("7h. toutes les decouvertes sont telechargees a l'ouverture de l'app " +
    8. LE PARCOURS A DEUX PERSONNES QUI CASSE
    ══════════════════════════════════════════════════════════════════════════ */
 
-/* 8.1 — « Je sais ou ! » au moment du scan.
-   addDiscovery (index.html:17761-17765) appelle fbTagDiscoveryStore AVANT
-   fbAddDiscovery (ligne 17780) : le magasin est pousse sur un document qui
-   n'existe pas encore. C'est ce foundIn qui, a la promotion, ensemence les
-   magasins (index.html:2442). */
+/* 8.1 — « Je sais ou ! » au moment du scan : L'ANCIEN ORDRE, REPRODUIT.
+   Jusqu'au 06/12/2026, addDiscovery appelait fbTagDiscoveryStore AVANT
+   fbAddDiscovery : le magasin etait pousse sur un document qui n'existait pas
+   encore. Les regles lisaient resource.data.by sur un document nul et
+   refusaient (« Null value error »). Le refus etait avale deux fois, et
+   pendingFoundIn etait deja vide : le magasin etait perdu.
+   C'est ce foundIn qui, a la promotion, ensemence les magasins.
+   CETTE EPREUVE EST UNE REPRODUCTION : elle DOIT echouer. Avant, elle etait
+   ecrite comme un « doit », donc elle comptait pour un ECHEC du banc alors
+   qu'elle mesurait exactement ce qu'on venait de constater. Ecrite comme un
+   « doitEchouer », elle devient ce qu'elle est : la preuve du defaut, qui
+   rougira le jour ou quelqu'un remettrait cet ordre-la. */
 const D7 = "5000112637922";
-await doit("8a. le magasin du scan (« Je sais ou » avant l'ajout) arrive sur le serveur", async () => {
-  /* Ordre REEL de addDiscovery : le tag part AVANT la creation, et son echec est
-     avale sur place — index.html:17765 `.catch(function(e){console.warn(e);})`. */
-  try { await fbTagDiscoveryStore(alice, D7, "store-carrefour-liege"); } catch (e) { /* console.warn */ }
-  await fbAddDiscovery(alice, "alice", "Alice", D7, "Schweppes Agrum", "Schweppes", "soda"); // index.html:17780
+await doitEchouer("8a. L'ANCIEN ORDRE (magasin pousse AVANT la creation) perd le magasin", async () => {
+  try { await fbTagDiscoveryStoreStrict(alice, D7, "store-carrefour-liege"); } catch (e) { /* avale, comme l'app d'avant */ }
+  await fbAddDiscovery(alice, "alice", "Alice", D7, "Schweppes Agrum", "Schweppes", "soda");
   const d = (await getDoc(doc(anon, "discoveries", D7))).data();
   if (!d.foundIn || !d.foundIn.length) {
     throw new Error("foundIn absent du document serveur : le magasin ou Alice a vu la boisson est perdu");
@@ -449,7 +499,14 @@ await doit("8e. Bob rescanne et donne enfin le vrai nom : son vote compte et le 
 });
 note("8f. apres le rescan de Bob : votes=" + (await votesDe(D10)) +
      ", name=" + JSON.stringify((await getDoc(doc(anon, "discoveries", D10))).data().name) +
-     " — l'ecran a pourtant affiche « Deja suggeree · vote ajoute +2 pts » (index.html:17743)");
+     " — 8e RESTE ROUGE, et c'est un choix. L'ouvrir demande d'elargir la branche du tiers " +
+     "dans firestore.rules ; deux verificateurs adverses l'ont mesure le 06/12/2026 et l'ont " +
+     "refusee : n'importe quel compte connecte, compte anonyme compris, pourrait alors ecrire " +
+     "le nom de la decouverte d'un autre, DEUX fois par document (poser ‹ Produit <id> › " +
+     "remet l'etat renommable), sans trace de qui l'a fait, et sans aucun filtre alcool cote " +
+     "serveur — fiche ‹ Leffe Blonde Triple 8,5% › fabriquee, votes=3, donc PRETE sous le " +
+     "bouton Promouvoir. Ce qui EST livre, c'est que l'ecran ne mente plus : addDiscovery defait " +
+     "le vote, rend le nom d'avant et retire la marque quand le serveur refuse.");
 
 /* 8.3 — le vote sur une decouverte qui n'est pas (encore) sur le serveur.
    voteDisc (index.html:22069) incremente d'abord l'affichage et dit « +2 pts »,
@@ -457,7 +514,83 @@ note("8f. apres le rescan de Bob : votes=" + (await votesDe(D10)) +
 await doitEchouer("8g. voter pour une decouverte absente du serveur remonte une erreur visible", async () => {
   await fbVoteDiscovery(bob, "bob", "9999999999999");
 });
-note("8h. dans l'app cette erreur est avalee (`catch (e) { console.warn }`, index.html:5686) " +
-     "alors que l'ecran a deja affiche « +2 pts ! » (index.html:22074)");
+note("8h. c'est ce refus que voteDisc avalait : l'ecran affichait « +2 pts ! » sans rien ecrire. " +
+     "Depuis le 06/12/2026 fbVoteDiscovery LAISSE REMONTER l'erreur et voteDisc rend la voix " +
+     "(preuve a l'ecran : outils/essai-vote-decouverte.mjs, 27 controles)");
+
+/* ══════════════════════════════════════════════════════════════════════════
+   8.4. LE NOUVEL ORDRE, DANS LES QUATRE ETATS OU IL PEUT TOMBER
+   Un verificateur adverse a montre que « porter foundIn dans la creation »
+   ne suffit pas : la liste locale des decouvertes ne contient que les 150
+   plus recentes et les 60 plus votees, donc le cas le plus frequent est que
+   la fiche existe DEJA cote serveur sans etre connue du telephone. Dans ce
+   cas fbAddDiscovery part en mise a jour et n'applique PAS `extra`. Si on
+   avait seulement supprime l'ancien rattrapage, on aurait FAIT PERDRE le
+   magasin dans les deux etats ou il arrive aujourd'hui (E3 et E4).
+   On mesure donc les quatre etats, des DEUX cotes : ce que porte le serveur,
+   et si le telephone a garde son magasin pour un prochain essai.
+   ══════════════════════════════════════════════════════════════════════════ */
+const MAG = "store-carrefour-liege";
+
+/* E1 — la fiche n'existe pas encore. Le magasin part AVEC la creation. */
+const E1 = "5411188119128";
+await doit("8i. E1 base vide : le magasin arrive par la CREATION, et le telephone l'oublie", async () => {
+  const r = await parcoursJeSaisOu(alice, "alice", "Alice", E1, "Fritz-Kola", "Fritz", "soda", MAG);
+  if (!r.foundIn || r.foundIn.indexOf(MAG) === -1) throw new Error("foundIn=" + JSON.stringify(r.foundIn));
+  if (r.enAttente !== null) throw new Error("le telephone garde un magasin alors que le serveur l'a pris");
+});
+
+/* E2 — la fiche existe et appartient a QUELQU'UN D'AUTRE. Les regles
+   reservent foundIn a l'auteur : le rattrapage est refuse, et c'est voulu.
+   Ce qui compte, c'est que le telephone GARDE son magasin au lieu de
+   l'effacer en silence comme avant. */
+const E2 = "5411188119135";
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), "discoveries", E2), {
+    name: "Club-Mate", brand: "Loscher", votes: 1, barcode: E2, by: "alice", byPseudo: "Alice",
+  });
+});
+await doit("8j. E2 fiche d'un AUTRE : foundIn reste ferme (voulu), mais le magasin n'est PAS oublie", async () => {
+  const r = await parcoursJeSaisOu(bob, "bob", "Bob", E2, "Club-Mate", "Loscher", "soda", MAG);
+  if (r.foundIn && r.foundIn.indexOf(MAG) !== -1) throw new Error("un tiers a pu ecrire foundIn — les regles ont change ?");
+  if (r.enAttente !== MAG) throw new Error("le magasin a ete oublie alors que le serveur l'a refuse : perdu");
+});
+
+/* E3 — la fiche existe, elle est A MOI, je n'ai pas encore vote. Le lot
+   passe, et le rattrapage pose le magasin. C'est un des deux etats que la
+   suppression du rattrapage aurait casses. */
+const E3 = "5411188119142";
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), "discoveries", E3), {
+    name: "", brand: "", votes: 1, barcode: E3, by: "alice", byPseudo: "Alice",
+  });
+});
+await doit("8k. E3 ma fiche, pas encore votee : le rattrapage pose le magasin", async () => {
+  const r = await parcoursJeSaisOu(alice, "alice", "Alice", E3, "Thomas Henry Tonic", "Thomas Henry", "soda", MAG);
+  if (!r.foundIn || r.foundIn.indexOf(MAG) === -1) throw new Error("foundIn=" + JSON.stringify(r.foundIn));
+  if (r.enAttente !== null) throw new Error("le telephone garde un magasin que le serveur a pris");
+});
+
+/* E4 — la fiche est A MOI et j'ai DEJA vote : le lot entier est refuse par
+   voteHonnete. Le magasin, lui, reste a poser — et il doit arriver quand
+   meme. Deuxieme etat que la suppression du rattrapage aurait casse. */
+const E4 = "5411188119159";
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, "discoveries", E4), {
+    name: "Gerolsteiner", brand: "Gerolsteiner", votes: 1, barcode: E4, by: "alice", byPseudo: "Alice",
+  });
+  await setDoc(doc(db, "discoveries", E4, "votedBy", "alice"), { votedAt: serverTimestamp() });
+});
+await doit("8l. E4 ma fiche, deja votee : le lot est refuse mais le magasin arrive quand meme", async () => {
+  const r = await parcoursJeSaisOu(alice, "alice", "Alice", E4, "Gerolsteiner", "Gerolsteiner", "eau", MAG);
+  if (!r.lotRefuse) throw new Error("le lot aurait du etre refuse (ce compte a deja vote)");
+  if (!r.foundIn || r.foundIn.indexOf(MAG) === -1) throw new Error("foundIn=" + JSON.stringify(r.foundIn));
+  if (r.enAttente !== null) throw new Error("le telephone garde un magasin que le serveur a pris");
+});
+note("8m. recapitulatif des quatre etats avec le NOUVEL ordre : E1 le magasin part avec la " +
+     "creation, E3 et E4 il arrive par le rattrapage, E2 il reste sur le telephone parce que " +
+     "les regles reservent foundIn a l'auteur. Dans AUCUN des quatre il n'est perdu en silence — " +
+     "c'est la difference avec l'ancien ordre, reproduit en 8a.");
 
 await bilan(env);

@@ -7613,9 +7613,22 @@ window.fbLoadDiscoveryPhoto = async function(discId) {
 };
 
 window.fbTagDiscoveryStore = async function(discId, storeId) {
+  /* DEUX DEFAUTS CORRIGES ICI (mesures le 06/12/2026).
+     1) LA CLE. On visait doc(db,"discoveries",String(discId)) : le code-barre
+        BRUT, tel que le decodeur l'avait rendu. fbAddDiscovery ecrit sous la
+        cle NORMALISEE de _refDecouverte (plus bas) — pour un code a zero de
+        tete, 0078000033489 et 078000033489 ne sont pas le meme document, et le
+        magasin partait dans un document fantome.
+     2) LE REFUS AVALE. On rendait undefined quoi qu'il arrive, donc l'appelant
+        effacait sa memoire du magasin meme quand le serveur avait dit non : le
+        seul endroit ou quelqu'un a reellement vu la boisson etait perdu, et la
+        promotion n'ensemencait plus aucun magasin. On rend maintenant true
+        seulement si le serveur a accepte CE magasin. */
   try {
-    await updateDoc(doc(db, "discoveries", String(discId)), { foundIn: arrayUnion(String(storeId)) });
-  } catch (e) { console.warn("Tag discovery store error:", e); }
+    var trouvee = await _refDecouverte(discId);
+    await updateDoc(trouvee.ref, { foundIn: arrayUnion(String(storeId)) });
+    return true;
+  } catch (e) { console.warn("Tag discovery store error:", e); return false; }
 };
 
 /* Garantit une identite avant toute contribution. La connexion anonyme du
@@ -7727,19 +7740,32 @@ window.fbAddDiscovery = async function(barcode, name, brand, cat, extra) {
   }
 };
 window.fbVoteDiscovery = async function(discoveryId) {
-  var user = auth.currentUser;
-  if (!user) { console.warn("Firestore vote error: connexion requise"); return; }
+  /* ON NE DIT PLUS « c'est parti » QUAND LE SERVEUR A DIT NON.
+     Cette fonction avalait son refus : un catch, un console.warn, et rien de
+     rendu. L'ecran, lui, avait deja affiche « +2 pts ! ». Mesure du
+     05/12/2026 : le serveur refusait et le compteur restait a sa valeur, alors
+     que le telephone affichait une voix de plus pour toujours.
+     Elle lisait aussi auth.currentUser directement : un vote donne dans les
+     premieres secondes, avant que la connexion anonyme existe, sortait ici
+     sans rien ecrire. On attend donc le compte comme fbAddDiscovery le fait,
+     et on LAISSE REMONTER l'erreur apres l'avoir journalisee — c'est
+     l'appelant qui doit defaire ce qu'il a annonce. */
+  var user = await ensureAuthed();
   try {
     /* Meme regle que pour la creation : un vote doit tomber sur la fiche qui
        existe, pas sur un document neuf nomme d'apres une autre ecriture du
        meme code — sinon le compteur se partage en deux et aucune des deux
-       moities n'atteint jamais le seuil de promotion. */
+       moities n'atteint jamais le seuil de promotion.
+       La lecture reste DANS le try : c'est la panne la plus frequente
+       (« unavailable », reseau coupe) et le journal des plantages doit la
+       voir, pas seulement le refus de droits. */
     var trouvee = await _refDecouverte(discoveryId);
     var batch = writeBatch(db);
     batch.update(trouvee.ref, { votes: increment(1) });
     batch.set(doc(db, "discoveries", trouvee.cle, "votedBy", user.uid), { votedAt: serverTimestamp() });
     await batch.commit();
-  } catch (e) { console.warn("Firestore vote error:", e); }
+    return true;
+  } catch (e) { console.warn("Firestore vote error:", e); throw e; }
 };
 
 // Tendances : compteur de scans agrégé, un seul doc (clé = id boisson)
@@ -13537,7 +13563,16 @@ function onBarcodeDetected(r){
   } else if(foundDiscovery){
     var alreadyVoted=hasVotedDiscovery(foundDiscovery.id);
     res.className="scan-result found";
-    res.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="font-size:28px">'+discGlyph(26)+'</div><div><div style="font-size:15px;font-weight:700;color:#166534">'+sanitize(foundDiscovery.name)+'</div><div style="font-size:12px;color:#16a34a;margin-top:2px">'+(alreadyVoted?"Déjà voté par toi · ":"Déjà suggérée par la communauté · ")+(foundDiscovery.votes||0)+' vote'+(foundDiscovery.votes>1?"s":"")+'</div></div></div>';
+    /* DEUX CHOSES DANS LA LIGNE DU COMPTE, CI-DESSOUS.
+       data-disc-votes : de quoi retrouver cette ligne apres la reponse du
+       serveur, sans rejouer le scan (voir _majPanneauScanVote). Le panneau
+       etait du HTML fige : apres un vote il gardait l'ancien compte et le
+       bouton « Voter », succes compris.
+       tr() : les deux libelles « Deja vote par toi · » et « Deja suggeree par
+       la communaute · » EXISTENT dans data/textes.js depuis toujours, mais
+       colles a un chiffre ils devenaient inatteignables par la passe DOM —
+       donc ils restaient en francais dans les dix autres langues. */
+    res.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="font-size:28px">'+discGlyph(26)+'</div><div><div style="font-size:15px;font-weight:700;color:#166534">'+sanitize(foundDiscovery.name)+'</div><div style="font-size:12px;color:#16a34a;margin-top:2px" data-disc-votes="'+attr(String(foundDiscovery.id))+'">'+(alreadyVoted?tr("Déjà voté par toi ·"):tr("Déjà suggérée par la communauté ·"))+" "+nbSur(foundDiscovery.votes)+' vote'+(nbSur(foundDiscovery.votes)>1?"s":"")+'</div></div></div>';
     if(alreadyVoted){
       btn.style.display="none";
     } else {
@@ -25590,6 +25625,24 @@ function markVotedDiscovery(id){
   votedDiscoveries.push(String(id));
   ecrire("magoVotedDisc",votedDiscoveries);
 }
+/* POURQUOI DEFAIRE UNE MARQUE. hasVotedDiscovery est la seule memoire d'un
+   vote cote telephone : votedBy n'est lisible que par l'administrateur
+   (firestore.rules), donc l'app ne peut pas verifier aupres du serveur. Si on
+   marque avant d'avoir la reponse et que le serveur refuse, la voix est
+   enfermee dehors POUR TOUJOURS : le bouton ne revient jamais et la personne
+   ne peut plus reessayer. Un deuxieme essai, lui, est inoffensif — la
+   sous-collection votedBy n'autorise que la CREATION, donc le lot entier est
+   refuse et le compteur ne double pas. */
+function unmarkVotedDiscovery(id){
+  var k=votedDiscoveries.indexOf(String(id));
+  if(k<0)return;
+  votedDiscoveries.splice(k,1);
+  ecrire("magoVotedDisc",votedDiscoveries);
+}
+/* Les votes partis et pas encore tranches. Sans cet ensemble, un deuxieme tap
+   pendant l'attente repondait « Tu as deja vote » — un mensonge de plus. */
+var votesEnVol={};
+function voteEnVol(id){return !!votesEnVol[String(id)];}
 /* Apres l'ajout d'une decouverte scannee : proposer la photo tout de suite.
    La photo part chez l'admin (discoveryPhotos) et suivra la boisson si elle
    est promue — la boucle complete, depuis le rayon du magasin. */
@@ -25723,9 +25776,20 @@ function addDiscovery(name,brand,barcode,cat){
      de l'app compare pourtant depuis longtemps en forme utile (codeNu). */
   var already=DISCOVERIES.find(function(d){return codeNu(d.barcode||d.id)===codeNu(barcode);});
   var contribute=false; // n'ecrire dans Firestore (vote +1 / creation) que si c'est reellement du
+  /* LE MAGASIN DE « JE SAIS OU ! » SE LIT AVANT LA FOURCHE.
+     Il n'etait lu que dans la branche creation. Or le cas le plus frequent en
+     pratique est l'autre : la fiche existe deja cote serveur sans etre dans la
+     liste locale (elle ne porte que les 150 plus recentes et les 60 plus
+     votees). Lu ici, il peut partir dans les DEUX chemins. */
+  var pendingStore=pendingFoundIn[String(barcode)]||null;
+  var extraCreation=pendingStore?{foundIn:[String(pendingStore)]}:null;
+  /* De quoi DEFAIRE si le serveur refuse : l'ancien nom, l'ancienne marque.
+     Sans eux, l'ecran garde une correction que la base n'a jamais acceptee. */
+  var nomAvant,marqueAvant;
   if(already){
     // Corrige un nom générique "Produit <code>" laissé par un premier scan sans nom saisi
     if((!already.name||already.name==="Produit "+barcode)&&name&&name!=="Produit "+barcode){
+      nomAvant=already.name;marqueAvant=already.brand;   // pour defaire si le serveur refuse
       already.name=name;if(brand)already.brand=brand;
     }
     if(hasVotedDiscovery(already.id)){
@@ -25754,12 +25818,22 @@ function addDiscovery(name,brand,barcode,cat){
       confirmFamilyFormat(kin,barcode,{type:null,cl:null});
       return;
     }
-    var pendingStore=pendingFoundIn[String(barcode)]||null;
     DISCOVERIES.unshift({id:barcode,name:name,brand:brand,votes:1,barcode:barcode,cat:cat||"",foundIn:pendingStore?[pendingStore]:[],_mienne:true});
-    if(pendingStore){
-      delete pendingFoundIn[String(barcode)];
-      if(window.fbTagDiscoveryStore)window.fbTagDiscoveryStore(barcode,pendingStore).catch(function(e){console.warn(e);});
-    }
+    /* LE MAGASIN PART AVEC LA CREATION, PLUS AVANT ELLE.
+       Il etait pousse ICI par fbTagDiscoveryStore : un updateDoc sur un
+       document que fbAddDiscovery ne cree que plus bas. Les regles lisaient
+       resource.data.by sur un document nul et refusaient l'ecriture
+       (permission-denied, « Null value error »). Le refus etait avale DEUX
+       fois — ici par le .catch, et dans fbTagDiscoveryStore — et
+       pendingFoundIn etait deja vide : le seul magasin ou quelqu'un avait
+       reellement vu la boisson etait perdu, et la promotion n'ensemencait plus
+       aucun magasin. Mesure du 06/12/2026.
+       foundIn est deja autorise A LA CREATION par les regles : on le porte
+       donc dans le document lui-meme (extraCreation, plus haut). Il arrive
+       sous la bonne cle, sans ecriture supplementaire, et sans toucher une
+       seule regle — donc sans deploiement serveur.
+       Et on n'oublie pendingFoundIn qu'une fois le serveur d'accord, tout en
+       bas de cette fonction. */
     markVotedDiscovery(barcode);
     userStats.signals++;userStats.pts+=20;flyPts(20);bumpDaily("photos");
     toast("Ajouté aux découvertes · +20 pts");
@@ -25773,7 +25847,56 @@ function addDiscovery(name,brand,barcode,cat){
   // Partagé avec toute la communauté via Firestore (dédoublonné par code-barre).
   // Uniquement si un vote/une création est réellement dû : sinon (déjà voté) on
   // n'incrémente pas le compteur Firestore à tort.
-  if(contribute&&window.fbAddDiscovery)window.fbAddDiscovery(barcode,name,brand,cat).catch(function(){});
+  if(contribute&&window.fbAddDiscovery){
+    /* ══ ON NE GARDE PLUS CE QU'ON A ANNONCE SI LE SERVEUR A DIT NON ═══════
+       CE QUI SE PASSAIT. Cet appel finissait par « .catch(function(){}) » : un
+       catch VIDE. Le PERMISSION_DENIED disparaissait sans trace, pendant que
+       l'ecran venait d'afficher « ton vote est compte » ou « +20 pts ». Etat
+       serveur mesure le 05/12/2026 apres un rescan : votes=1 et name="" —
+       c'est-a-dire rien de ce que le telephone affichait.
+       CE QU'ON FAIT. On journalise, on defait ce qui a ete annonce, et on le
+       dit. Le nom revient a sa valeur d'avant, la voix est rendue, la marque
+       est retiree pour qu'un nouvel essai soit possible, et les points
+       repartent au compte juste (updateProfileStats resynchronise le serveur).
+       CE QU'ON NE FAIT PAS : effacer la decouverte de la liste locale. Elle a
+       ete nommee, parfois photographiee. On ne jette jamais une contribution :
+       elle reste visible, et le prochain scan du meme code-barre la renvoie. */
+    var oublierMagasin=function(){delete pendingFoundIn[String(barcode)];sauverDecouvertes();};
+    var rattraperMagasin=function(){
+      /* Le document existait DEJA cote serveur alors que la liste locale ne le
+         connaissait pas. fbAddDiscovery part alors en mise a jour et
+         n'applique PAS extra : on pose donc le magasin par une ecriture
+         separee, sur un document qui existe — acceptee pour l'auteur, refusee
+         sans dommage pour un tiers, exactement comme avant ce changement. */
+      if(!pendingStore||!window.fbTagDiscoveryStore)return;
+      window.fbTagDiscoveryStore(barcode,pendingStore).then(function(ok){if(ok)oublierMagasin();});
+    };
+    window.fbAddDiscovery(barcode,name,brand,cat,extraCreation).then(function(r){
+      if(!pendingStore)return;
+      if(r&&r.isNew)oublierMagasin();   // foundIn est parti avec la creation
+      else rattraperMagasin();          // le document etait deja la
+    },function(e){
+      console.warn("addDiscovery refuse :",e);
+      /* Le lot peut etre refuse alors que le document existe (ce compte a deja
+         vote). Le magasin, lui, reste a poser. */
+      rattraperMagasin();
+      if(already){
+        already.votes=Math.max(0,nbSur(already.votes)-1);
+        if(nomAvant!==undefined)already.name=nomAvant;
+        if(marqueAvant!==undefined)already.brand=marqueAvant;
+        unmarkVotedDiscovery(already.id);
+        userStats.pts=Math.max(0,userStats.pts-2);
+        toast(tr("Ton vote n'a pas pu être ajouté — réessaie"));
+      } else {
+        unmarkVotedDiscovery(barcode);
+        userStats.signals=Math.max(0,userStats.signals-1);
+        userStats.pts=Math.max(0,userStats.pts-20);
+        toast(tr("Ta découverte n'a pas pu être envoyée — réessaie"));
+      }
+      playSound("err");
+      sauverDecouvertes();updateProfileStats();renderDiscoveries();
+    });
+  }
 }
 /* Localisation des decouvertes : ou la boisson a ete reperee (magasins des
    scans) + "Je sais ou !" pour l'indiquer soi-meme, depuis chez soi,
@@ -31298,7 +31421,12 @@ function renderDiscoveries(){
       discFoundInHTML(d)+
       '<div style="font-size:11px;font-weight:600;margin-top:5px;color:'+(ready?(_discDark?"#4ade80":"#15803d"):(_discDark?"#e5a93a":"#8a5408"))+'">'+
       (ready?"Pr\u00EAte \u00E0 entrer au catalogue !":votes+"/"+ADMIN_VOTE_THRESHOLD+" votes \u00B7 encore "+missing+" pour le catalogue")+'</div></div>'+
-      (voted?'<span style="font-size:12px;font-weight:700;color:var(--txt2);flex-shrink:0">✓ Voté</span>':'<button class="vote-btn" style="background:var(--s1);color:var(--app-bg);min-height:44px" data-vote="'+attr(String(d.id))+'">'+T.vote+'</button>')+
+      /* Trois etats, pas deux : vote, EN ATTENTE du serveur, et pas encore
+         vote. L'etat d'attente manquait — le bouton restait cliquable et un
+         deuxieme tap repondait « tu as deja vote ». */
+      (voted?'<span style="font-size:12px;font-weight:700;color:var(--txt2);flex-shrink:0">✓ Voté</span>'
+        :(voteEnVol(d.id)?'<span style="font-size:11.5px;font-weight:700;color:var(--s2);flex-shrink:0;max-width:92px;text-align:center;line-height:1.25">'+sanitize(tr("Vote en cours…"))+'</span>'
+          :'<button class="vote-btn" style="background:var(--s1);color:var(--app-bg);min-height:44px" data-vote="'+attr(String(d.id))+'">'+T.vote+'</button>'))+
       /* Une decouverte est un nom, une description et parfois une photo,
          deposes par n'importe quel visiteur connecte. C'est le contenu le plus
          exposé de l'app : il lui faut un moyen d'etre signale. Le nom et la
@@ -31319,13 +31447,77 @@ function renderDiscoveries(){
     b.onclick=function(){ voteDisc(b.getAttribute("data-vote")||""); };
   });
 }
+/* ══ LE PANNEAU DU SCAN EST LA DEUXIEME PORTE DU VOTE ═════════════════════
+   On peut voter depuis la carte de la chasse ET depuis le panneau qui suit un
+   scan (onBarcodeDetected, branche foundDiscovery). Ce panneau est du HTML
+   fige : apres un vote il continuait d'afficher l'ancien compte et de proposer
+   « Voter », succes compris. On le remet d'accord avec ce que le serveur a
+   repondu, sans rejouer le scan — rejouer onBarcodeDetected rejouerait le son,
+   le journal de scan et la recherche. */
+function _majPanneauScanVote(d){
+  var res=document.getElementById("scan-result");
+  if(!res||res.style.display==="none")return;
+  var ligne=res.querySelector("[data-disc-votes]");
+  if(!ligne||ligne.getAttribute("data-disc-votes")!==String(d.id))return;
+  var n=nbSur(d.votes);
+  var vote=hasVotedDiscovery(d.id);
+  ligne.textContent=(vote?tr("Déjà voté par toi ·"):tr("Déjà suggérée par la communauté ·"))
+    +" "+n+" vote"+(n>1?"s":"");
+  var btn=document.getElementById("scan-btn");
+  if(btn&&vote)btn.style.display="none";
+}
+/* ══ UN VOTE N'EST ANNONCE QU'UNE FOIS LE SERVEUR D'ACCORD ════════════════
+   CE QUI SE PASSAIT AVANT, MESURE LE 05/12/2026. voteDisc incrementait le
+   compteur, posait la marque « deja vote », creditait 2 points et affichait
+   « +2 pts ! » — PUIS appelait fbVoteDiscovery, qui avalait son refus. Quand
+   le serveur disait non, l'ecran avait deja tout promis, la marque restait, et
+   le bouton ne revenait jamais : la voix etait perdue sans que personne ne le
+   sache, ni la personne, ni le journal des plantages.
+
+   POURQUOI ON NE DEVINE PAS LA CAUSE DU REFUS. Un verificateur a mesure
+   QUATRE causes distinctes de permission-denied sur ce chemin : ce compte a
+   deja vote, la fiche n'a pas de champ votes, votes n'est pas un nombre, la
+   fiche a ete effacee entre la lecture et l'ecriture. Le code ne les distingue
+   pas. On ne nomme donc AUCUNE cause — « ton vote etait deja compte » serait
+   faux trois fois sur quatre — et on retire TOUJOURS la marque.
+
+   LA GARDE-TEMPS. Hors ligne, le SDK garde l'ecriture en attente et ne repond
+   ni oui ni non. Au bout de 12 s on rend la main en disant « non confirme »,
+   ce qui est exact : l'ecriture peut encore partir plus tard, et un deuxieme
+   essai ne double rien (votedBy n'accepte que la creation). */
 function voteDisc(id){
   var d=DISCOVERIES.find(function(x){return String(x.id)===String(id);});
   if(!d)return;
   if(hasVotedDiscovery(d.id)){toast("Tu as déjà voté pour cette découverte");playSound("err");return;}
-  d.votes=(d.votes||0)+1;markVotedDiscovery(d.id);
-  playSound("win");userStats.pts+=2;bumpStreak();updateProfileStats();renderDiscoveries();toast("+2 pts !");
-  if(window.fbVoteDiscovery)window.fbVoteDiscovery(d.id);
+  if(voteEnVol(d.id)){toast(tr("Vote en cours…"));return;}
+  if(!window.fbVoteDiscovery){
+    /* Firebase pas charge (hors ligne au demarrage, navigateur integre d'une
+       application de messagerie). On comptait le vote en local et on affichait
+       « +2 pts ! » : la voix ne partait nulle part et la marque locale
+       empechait tout nouvel essai. Mieux vaut le dire. */
+    toast(tr("Vote non confirmé — réessaie quand tu auras du réseau"));playSound("err");return;
+  }
+  votesEnVol[String(d.id)]=1;renderDiscoveries();
+  var tranche=false;
+  var rendreLaMain=function(){delete votesEnVol[String(d.id)];renderDiscoveries();_majPanneauScanVote(d);};
+  var minuterie=setTimeout(function(){
+    if(tranche)return;tranche=true;
+    rendreLaMain();
+    toast(tr("Vote non confirmé — réessaie quand tu auras du réseau"));playSound("err");
+  },12000);
+  window.fbVoteDiscovery(d.id).then(function(){
+    if(tranche)return;tranche=true;clearTimeout(minuterie);
+    delete votesEnVol[String(d.id)];
+    d.votes=(d.votes||0)+1;markVotedDiscovery(d.id);
+    userStats.pts+=2;bumpStreak();updateProfileStats();renderDiscoveries();
+    _majPanneauScanVote(d);
+    playSound("win");toast(tr("Vote compté · +2 pts"));
+  },function(e){
+    if(tranche)return;tranche=true;clearTimeout(minuterie);
+    console.warn("vote refuse :",e);
+    rendreLaMain();
+    toast(tr("Ton vote n'a pas pu être ajouté — réessaie"));playSound("err");
+  });
 }
 
 /* ================================

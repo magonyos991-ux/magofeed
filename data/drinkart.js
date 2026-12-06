@@ -941,6 +941,17 @@ ART["jarritos"]=function(d){
 // capitales dessous, gouttes de lait stylisees sur la partie coloree.
 ART["milkis"]=function(d){
   var c=d.color||'#aed6f1', id=d.id;
+  /* ECHAPPEMENT : SEUL GABARIT SUR 23 QUI N'EN AVAIT PAS (mesure du 06/12/2026).
+     Le nom arrive ici DECODE : discoveryIconHTML passe desechapper(d.name)
+     (index.html l.31213), justement pour reafficher les vieux noms pollues.
+     Un document discoveries dont le nom vaut « &lt;/text&gt;&lt;a
+     href=//x.tld&gt;clic » ne porte AUCUN chevron litteral — il traverse donc
+     nomPropre et toute garde qui ne cherche que < et > — mais desechapper le
+     rend a l'etat brut, et la ligne du parfum l'interpolait tel quel : le
+     <text> se refermait et un lien s'inserait dans CHAQUE carte qui affiche
+     cette boisson. Chaine mesuree de bout en bout dans
+     outils/essai-dessins-echappes.mjs. */
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
   // Parfum = nom sans le prefixe de marque
   var fl=String(d.name||'').replace(new RegExp(String(d.brand||'Milkis'),'ig'),'').replace(/milkis/ig,'').replace(/\s+/g,' ').trim()||'Original';
   var FL=fl.toUpperCase();
@@ -1018,7 +1029,7 @@ ART["milkis"]=function(d){
   +'<g transform="rotate(-7 120 140)">'
   +'<text x="120" y="147" text-anchor="middle" font-size="35" font-weight="800" font-style="italic" fill="#2b6cb8" letter-spacing="1" textLength="128" lengthAdjust="spacingAndGlyphs">MILKIS</text>'
   +'<path d="M64,155 Q120,163 176,151" fill="none" stroke="#2b6cb8" stroke-width="3" stroke-linecap="round" opacity="0.9"/>'
-  +'<text x="120" y="179" text-anchor="middle" font-size="'+fs+'" font-weight="700" letter-spacing="'+ls+'" fill="'+flc+'"'+tfit+'>'+FL+'</text>'
+  +'<text x="120" y="179" text-anchor="middle" font-size="'+fs+'" font-weight="700" letter-spacing="'+ls+'" fill="'+flc+'"'+tfit+'>'+esc(FL)+'</text>'
   +'</g>'
   // contour du corps
   +'<path d="'+P+'" fill="none" stroke="#8d979f" stroke-width="2" opacity="0.9"/>'
