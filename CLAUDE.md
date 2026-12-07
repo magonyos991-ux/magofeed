@@ -11,18 +11,30 @@ Magofeed localise des boissons sans alcool rares dans les commerces proches, gr�
 - Branche de production : main. Le site est déployé sur GitHub Pages à chaque push sur main (.github/workflows/pages.yml).
 - index.html (39431 lignes mesurées le 05/12/2026, dont un seul bloc <script> de 31 225 lignes, JavaScript vanilla inline), app.css, data/drinks.js (catalogue, ~4 450 boissons), data/textes.js (traductions : le texte français EST la clé, 10 langues ar de en es it nl pl pt tr zh), data/state.js (clés localStorage), sw.js (service worker).
 - Firebase (SDK modulaire 10.12.2 depuis gstatic) : Auth, Firestore, Functions, Messaging. Règles Firestore et Cloud Functions dans functions-a-deployer/ (région europe-west1).
-- App native iOS/Android via Capacitor 6 : le site est EMBARQUÉ (scripts/assembler-www.mjs). **Mais il n'existe aucune app native installée, nulle part :**
-  mesuré le 06/12/2026 par l'API GitHub, le workflow ios.yml compte **54 runs, 0 réussite, et
-  aucun n'a jamais démarré un seul job** (`/jobs` rend `total_count: 0` sur les 30 derniers,
-  du 28/11 au 05/12). La ligne précédente de ce fichier disait qu'il « reste sauté tant que
-  les quatre secrets Apple ne sont pas dans le dépôt » : **faux deux fois**. Ce sont des
-  échecs, pas des sauts ; et ils tombent AVANT l'étape « Vérifier les secrets », remontée en
-  première position le 29/11 justement pour nommer ce qui manque — donc poser les secrets
-  ne suffirait pas, rien ne les lirait. L'hypothèse compatible avec toutes les données (non
-  confirmée : l'API ne rend ni annotation ni journal pour un run sans job) est que les
-  runners macOS ne sont pas disponibles sur le compte, quelle que soit l'étiquette — macos-15
-  avant le 04/12, macos-26 depuis. Seul Ilias peut lire le motif, en haut du run dans
-  l'onglet Actions. **Conséquence pour les règles Firestore :** le principe « ne jamais poser
+- App native iOS/Android via Capacitor 6 : le site est EMBARQUÉ (scripts/assembler-www.mjs). **Mais il n'existe aucune app native installée, nulle part — et la cause est connue, écrite dans le dépôt, et DÉJÀ CORRIGÉE sur main.**
+  Ilias a ouvert un run le 07/12/2026 et m'a montré l'annotation, que l'API ne rend pas :
+  « Fichier de workflow invalide : .github/workflows/ios.yml#L1 — (Ligne : 86, Colonne : 9)
+  Valeur nommée non reconnue : « secrets » ». Le contexte `secrets` n'existe pas dans un
+  `if:` de job, donc GitHub refusait LE FICHIER ENTIER : aucun job, aucune minute, aucun
+  journal — et même les filtres `branches` et `paths` cessaient de s'appliquer.
+  **Tout cela est écrit depuis le 29/11 dans ios.yml l.124-139, avec le message exact**, et
+  le `if:` fautif y a été retiré le même jour (commit 198061f). Je ne l'avais pas lu, et j'ai
+  écrit ici une hypothèse inventée — « runners macOS indisponibles », « seul Ilias peut lire
+  le motif ». Les deux étaient faux. **Ne pas écrire une cause qu'on n'a pas mesurée : le
+  dépôt l'avait déjà mesurée.**
+  CE QUI RESTE VRAI, mesuré le 07/12 par l'API, runs groupés par branche :
+  `main` 13 runs, le dernier le **28/11 à 15:05**, c'est-à-dire LA VEILLE du correctif ;
+  `claude/video-publicitaire-app-j7cr76` 37 runs, dernier le 29/11 ; et
+  `claude/magofeed-feedback-bd202m` 4 runs, dernier le 05/12 — cette branche-là porte encore
+  la version cassée, et c'est elle qui produit les échecs récents. GitHub valide le fichier
+  **de la branche qui déclenche**, pas celui de main.
+  **DONC : le build n'a jamais été relancé depuis le correctif.** Plus aucun workflow de main
+  ne porte de `secrets.` dans un `if:` vivant (vérifié : les deux occurrences restantes sont
+  des commentaires, dans ios.yml l.125 et pages.yml l.84). Il suffit de lancer ios.yml à la
+  main sur main (`workflow_dispatch`, l.115). L'étape « Vérifier les secrets » est la
+  première du job (l.165) et s'arrête en quelques secondes en nommant ce qui manque ; si les
+  quatre secrets Apple sont posés, le build va jusqu'au dépôt sur TestFlight (~25 min).
+  **Conséquence pour les règles Firestore :** le principe « ne jamais poser
   une règle plus stricte que la plus vieille app installée » reste vrai, mais aujourd'hui il
   porte sur le cache d'un service worker (quelques jours, renouvelé à la réouverture), pas
   sur un build TestFlight figé.
@@ -56,4 +68,4 @@ Ilias a choisi de couper le bloc de 31 225 lignes « par tranches, sans build »
 - Parcours commerçant complet et traduit en 10 langues (voir COMMERCANT.md).
 - Audit « app puissante » fait et palier A livré : mémoire au chargement des magasins 1,6 Go → 100 Mo (long polling Firestore), fin des rechargements forcés, cache d'images réel, stockage local tolérant, journal des plantages lu dans l'écran Administration, carte sans gel ni pin unique, retour de liste sans reconstruction, splash plus court.
 - Fait le 05/12/2026 : le chargement du démarrage passe par le chemin léger (fbZoneDemarrage), le SDK reste le filet ; preuve dans outils/essai-demarrage-leger.mjs. Prochain gros chantier : migration geohash. Puis : recherche instantanée, fiche qui s'affiche avant de calculer, cache magasins en IndexedDB, tuiles en cache, Leaflet embarqué, persistance locale Firestore.
-- Décisions en attente d'Ilias : **lire le motif d'échec du dernier run iOS** dans l'onglet Actions (voir plus haut : les secrets Apple ne suffiront pas, le workflow ne démarre aucun job) ; continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/ ; kombucha et kéfir hors de la liste des mots « alcool » (data/alcool.js) ; **lancer serveur.yml avec quoi=tout** pour le chantier des quatre trouvailles qui demandent des règles Firestore (voir HISTORIQUE.md, 06/12/2026).
+- Décisions en attente d'Ilias : **lancer ios.yml à la main sur main** (le motif d'échec est désormais connu et corrigé depuis le 29/11 ; le build n'a simplement jamais été relancé depuis — voir plus haut) ; continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/ ; kombucha et kéfir hors de la liste des mots « alcool » (data/alcool.js) ; **lancer serveur.yml avec quoi=tout** pour le chantier des quatre trouvailles qui demandent des règles Firestore (voir HISTORIQUE.md, 06/12/2026).
