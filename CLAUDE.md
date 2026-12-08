@@ -28,12 +28,25 @@ Magofeed localise des boissons sans alcool rares dans les commerces proches, gr�
   `claude/magofeed-feedback-bd202m` 4 runs, dernier le 05/12 — cette branche-là porte encore
   la version cassée, et c'est elle qui produit les échecs récents. GitHub valide le fichier
   **de la branche qui déclenche**, pas celui de main.
-  **DONC : le build n'a jamais été relancé depuis le correctif.** Plus aucun workflow de main
-  ne porte de `secrets.` dans un `if:` vivant (vérifié : les deux occurrences restantes sont
-  des commentaires, dans ios.yml l.125 et pages.yml l.84). Il suffit de lancer ios.yml à la
-  main sur main (`workflow_dispatch`, l.115). L'étape « Vérifier les secrets » est la
-  première du job (l.165) et s'arrête en quelques secondes en nommant ce qui manque ; si les
-  quatre secrets Apple sont posés, le build va jusqu'au dépôt sur TestFlight (~25 min).
+  **ET LE 08/12/2026, ILIAS A LANCÉ LE BUILD À LA MAIN SUR main. UN JOB A ENFIN DÉMARRÉ —
+  le premier en 55 tentatives — et la chaîne fonctionne.** Run 48086387043, journal lu :
+  `Cloud: MacCloud`, `Image: macos-26-arm64`, `macOS 26.7.2`, runner « GitHub Actions
+  1000001993 », job de **8 secondes** (14:56:29 → 14:56:37).
+  **LES RUNNERS macOS SONT DONC DISPONIBLES**, et mon ancienne hypothèse est définitivement
+  morte. L'étiquette macos-26 est la bonne.
+  CE QUI MANQUE, ET C'EST TOUT : les **quatre** secrets Apple, tous les quatre absents.
+  Message exact : « Secret(s) absent(s) : APPSTORE_ISSUER_ID APPSTORE_KEY_ID
+  APPSTORE_PRIVATE_KEY APPLE_TEAM_ID ». L'étape « Vérifier les secrets » a fait exactement
+  son travail : elle est passée en premier, a nommé les quatre, et les treize étapes
+  coûteuses ont été **sautées**. Coût réel : 8 secondes de Mac.
+  **IL N'Y A PLUS AUCUN DÉFAUT TECHNIQUE.** Il reste une décision et une dépense qui
+  n'appartiennent qu'à Ilias : un compte Apple Developer (~99 €/an) puis une clé d'API App
+  Store Connect, dont il saisit lui-même les quatre valeurs dans GitHub (Settings → Secrets
+  and variables → Actions). **Ces valeurs ne passent par aucune conversation.** Ce que les
+  99 € achètent et n'achètent pas est détaillé dans l'en-tête de ios.yml l.25-50 — notamment
+  que la PWA posée sur l'écran d'accueil reçoit déjà les notifications gratuitement.
+  MÉNAGE : la branche `claude/magofeed-feedback-bd202m` porte encore la version cassée du
+  fichier et produira un échec à chaque poussée. Qu'elle fusionne main, ou qu'elle disparaisse.
   **Conséquence pour les règles Firestore :** le principe « ne jamais poser
   une règle plus stricte que la plus vieille app installée » reste vrai, mais aujourd'hui il
   porte sur le cache d'un service worker (quelques jours, renouvelé à la réouverture), pas
@@ -68,4 +81,4 @@ Ilias a choisi de couper le bloc de 31 225 lignes « par tranches, sans build »
 - Parcours commerçant complet et traduit en 10 langues (voir COMMERCANT.md).
 - Audit « app puissante » fait et palier A livré : mémoire au chargement des magasins 1,6 Go → 100 Mo (long polling Firestore), fin des rechargements forcés, cache d'images réel, stockage local tolérant, journal des plantages lu dans l'écran Administration, carte sans gel ni pin unique, retour de liste sans reconstruction, splash plus court.
 - Fait le 05/12/2026 : le chargement du démarrage passe par le chemin léger (fbZoneDemarrage), le SDK reste le filet ; preuve dans outils/essai-demarrage-leger.mjs. Prochain gros chantier : migration geohash. Puis : recherche instantanée, fiche qui s'affiche avant de calculer, cache magasins en IndexedDB, tuiles en cache, Leaflet embarqué, persistance locale Firestore.
-- Décisions en attente d'Ilias : **lancer ios.yml à la main sur main** (le motif d'échec est désormais connu et corrigé depuis le 29/11 ; le build n'a simplement jamais été relancé depuis — voir plus haut) ; continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/ ; kombucha et kéfir hors de la liste des mots « alcool » (data/alcool.js) ; **lancer serveur.yml avec quoi=tout** pour le chantier des quatre trouvailles qui demandent des règles Firestore (voir HISTORIQUE.md, 06/12/2026).
+- Décisions en attente d'Ilias : **le build iPhone n'a plus aucun défaut technique** : lancé le 08/12, un job a démarré en 8 s et a nommé ce qui manque — les quatre secrets Apple, tous absents. Reste une décision d'Ilias : un compte Apple Developer (~99 €/an), ou rester sur la PWA, qui reçoit déjà les notifications gratuitement (voir plus haut) ; continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/ ; kombucha et kéfir hors de la liste des mots « alcool » (data/alcool.js) ; **lancer serveur.yml avec quoi=tout** pour le chantier des quatre trouvailles qui demandent des règles Firestore (voir HISTORIQUE.md, 06/12/2026).
