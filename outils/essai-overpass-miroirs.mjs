@@ -212,6 +212,21 @@ verifier("7. Overpass muet ET Overture bredouille : la zone n'est PAS marquee fa
 verifier("7b. nouvel essai dans dix minutes, pas la semaine prochaine",
   z2.etat==="echec", JSON.stringify(z2));
 
+/* ── 7c. UNE ZONE DEJA LUE N'EST PAS UN ECHEC ──────────────────────────────
+   Le defaut que le premier correctif aurait introduit, trouve avant qu'il ne
+   morde. Overture repond « deja: true, ajoutes: 0 » quand la zone a ete lue
+   ce mois-ci : ses commerces sont DANS la base. Lu comme « zero ajout », ca
+   affichait « La recherche des commerces a echoue » pour une zone pourtant
+   lue — et a chaque ouverture, sans fin, puisque la reponse ne changera pas
+   du mois. Avant le correctif Overpass ce chemin ne s'executait jamais ;
+   c'est en l'ouvrant qu'on a ouvert ce trou-la. */
+poser({principal:["sature","sature"],miroir2:["sature","sature"],miroir3:["sature","sature"]});
+const z3=await jouerZone({ok:true,deja:true,ajoutes:0,trouves:51},false);
+verifier("7c. zone deja lue par Overture : on ne crie pas « echec » sur une zone lue",
+  z3.etat==="faite", JSON.stringify(z3));
+verifier("7d. et on ne la relit pas en boucle a chaque ouverture",
+  z3.zonesFaites===1&&z3.echecsNotes===0, JSON.stringify(z3));
+
 /* ── 8. le cas normal n'a pas change ───────────────────────────────────── */
 poser({principal:["commerce"],miroir2:[],miroir3:[]});
 const normal=await pg.evaluate(async(q)=>{

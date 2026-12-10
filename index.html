@@ -26449,11 +26449,23 @@ function autoImportZone(cLat,cLng){
     try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
     window.fbChercherCommercesMonde(cLat,cLng).then(function(r){
       _autoImportBusy=false;
-      if(r&&r.ok&&osmRate&&!(r.ajoutes>0)){
-        /* OSM N'A PAS REPONDU, ET OVERTURE N'A RIEN AJOUTE. On ne sait donc
-           toujours pas ce qu'il y a ici, et on ne marque surtout PAS la zone
-           « faite » pour une semaine : sinon une panne passagere d'Overpass
-           condamnerait le quartier jusqu'au mercredi suivant. Dix minutes. */
+      if(r&&r.ok&&r.deja){
+        /* LA ZONE A DEJA ETE LUE CE MOIS-CI, et le serveur le dit : « deja »
+           avec zero ajout, parce que ses commerces sont deja dans la base.
+           Sans cette branche, la regle d'en dessous lisait « zero ajout »
+           comme « on ne sait rien » et affichait « La recherche des commerces
+           a echoue » — pour une zone pourtant lue, et a chaque ouverture,
+           sans fin. C'est le defaut que le premier correctif d'Overpass
+           aurait introduit a Cancun : avant lui ce chemin ne s'executait
+           jamais. Une zone lue est une zone lue. */
+        _marquerFaite();
+        window._exploreDerniereRecherche={etat:"faite",quand:Date.now(),monde:true,ajoutes:0,deja:true};
+      }else if(r&&r.ok&&osmRate&&!(r.ajoutes>0)){
+        /* OSM N'A PAS REPONDU, ET OVERTURE N'A RIEN TROUVE DE NEUF. On ne
+           sait donc toujours pas ce qu'il y a ici, et on ne marque surtout
+           PAS la zone « faite » pour une semaine : sinon une panne passagere
+           d'Overpass condamnerait le quartier jusqu'au mercredi suivant.
+           Dix minutes. */
         _marquerEchec();
       }else if(r&&r.ok){
         _marquerFaite();

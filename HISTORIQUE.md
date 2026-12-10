@@ -952,3 +952,27 @@ intermittence — et l'app concluait au premier refus.
   à un appel nu, donc elle est déployée et vivante) et que le projet est en
   forfait Blaze. `notifyAdminNewUser` est un déclencheur Firestore : son silence
   n'est pas expliqué. Chantier à part.
+
+### 10/12/2026 (soir) — le correctif d'Overpass ouvrait un trou, bouche avant qu'il ne morde
+
+Ilias remet une capture : Cancún, 20h02, toujours « La recherche des commerces
+a échoué ». En relisant le chemin que le correctif de l'après-midi venait
+d'ouvrir — et qui ne s'exécutait **jamais** avant lui — un cas manquait.
+
+`chercherCommerces` (commerces-monde.js l.261) répond `{ok:true, deja:true,
+ajoutes:0, trouves:N}` quand la zone a déjà été lue ce mois-ci : ses commerces
+**sont** dans la base. Ma règle lisait « zéro ajout » comme « on ne sait
+toujours rien » et affichait « échec » — pour une zone pourtant lue, et à
+chaque ouverture jusqu'à la fin du mois, puisque la réponse ne change plus.
+Une zone lue est une zone lue : elle est désormais marquée faite.
+`essai-overpass-miroirs` : 15 → **17 contrôles**, et les deux nouveaux ont été
+vus rouges avec le correctif retiré, puis verts trois fois sur trois.
+
+**Toujours pas mesuré, toujours pas deviné :** les notifications. Ilias dit
+n'avoir pas été prévenu, et son propre récap affiche « 1 NOUVEAU » le même
+jour — c'est un signal, pas une cause. L'outil qui tranche existe déjà :
+Administration → *Journal des alertes* → **Envoyer une alerte de test**
+(`testerAlerteAdmin`), qui rend les chiffres bruts (combien d'administrateurs,
+combien de jetons, combien de poussées parties, le code d'erreur exact de
+Google). Tant que ces chiffres ne sont pas lus, toute cause avancée serait
+inventée.
