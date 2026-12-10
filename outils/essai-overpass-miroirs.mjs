@@ -227,6 +227,35 @@ verifier("7c. zone deja lue par Overture : on ne crie pas « echec » sur une zo
 verifier("7d. et on ne la relit pas en boucle a chaque ouverture",
   z3.zonesFaites===1&&z3.echecsNotes===0, JSON.stringify(z3));
 
+/* ── 7e. LE PLAFOND NE DOIT PLUS JETER UNE VILLE EN SILENCE ───────────────
+   Overpass coupe sans le dire : « out center 200 » rend 200 commerces et rien
+   n'annonce les autres. Mesure du 10/12/2026 dans la boite de 2,5 km de ce
+   chemin : Cancun 75, mais Bruxelles centre 751 et Paris Chatelet 1657. On
+   verifie donc que la requete partie porte bien 800. */
+let requeteVue="";
+plan={principal:["commerce"],miroir2:[],miroir3:[]}; journal=[];
+/* L'espion est pose en DERNIER, donc examine en premier, et il rend lui-meme
+   la reponse : un r.continue() partirait sur le vrai reseau. Il est retire
+   juste apres, sinon il resterait prioritaire et l'epreuve 8 mesurerait le
+   reseau au lieu de nos serveurs truques (vu rouge en l'ecrivant). */
+const espion=(r)=>{ requeteVue=decodeURIComponent(r.request().url());
+  return r.fulfill({status:200,contentType:"application/json",body:JSON.stringify(UN_COMMERCE)}); };
+await pg.route(/overpass-api\.de/,espion);
+await pg.evaluate(async()=>{
+  const km=2.5,cLat=50.8467,cLng=4.3525;
+  const dLat=km/111,dLng=km/(111*Math.cos(cLat*Math.PI/180));
+  const bbox=(cLat-dLat)+","+(cLng-dLng)+","+(cLat+dLat)+","+(cLng+dLng);
+  const q='[out:json][timeout:40];(node["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+');way["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+'););out center 800;';
+  try{ await overpassJSON(q,8000); }catch(e){}
+});
+verifier("7e. la requete de zone demande 800 commerces, pas 200",
+  /out center 800;/.test(requeteVue)&&!/out center 200;/.test(requeteVue),
+  requeteVue.slice(-40));
+verifier("7f. et le code de l'app porte bien ce plafond",
+  await pg.evaluate(()=>String(autoImportZone).indexOf("out center 800;")!==-1),
+  "autoImportZone");
+await pg.unroute(/overpass-api\.de/,espion);
+
 /* ── 8. le cas normal n'a pas change ───────────────────────────────────── */
 poser({principal:["commerce"],miroir2:[],miroir3:[]});
 const normal=await pg.evaluate(async(q)=>{

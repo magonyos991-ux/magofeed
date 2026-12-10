@@ -26488,7 +26488,20 @@ function autoImportZone(cLat,cLng){
   var km=2.5;
   var dLat=km/111,dLng=km/(111*Math.cos(cLat*Math.PI/180));
   var bbox=(cLat-dLat)+","+(cLng-dLng)+","+(cLat+dLat)+","+(cLng+dLng);
-  var q='[out:json][timeout:40];(node["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+');way["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+'););out center 200;';
+  /* « out center 200 » JETAIT LES TROIS QUARTS D'UNE VILLE, EN SILENCE.
+     Overpass ne previent pas qu'il a coupe : il rend 200 commerces, l'import
+     les ecrit, et la zone est marquee faite POUR UNE SEMAINE — les autres ne
+     reviennent jamais par ce chemin. Mesure du 10/12/2026 dans une boite de
+     2,5 km, celle-la meme : Cancun 75 (rien n'etait coupe), mais BRUXELLES
+     CENTRE 751 et PARIS CHATELET 1657. Dans sa propre ville, le fondateur
+     perdait 551 commerces sur 751 sans qu'aucun ecran ne le dise.
+     800, et pas plus : c'est la valeur que l'autre chemin (autoOsmForArea,
+     la carte qu'on promene) utilise deja en production, fbImportStores ecrit
+     par lots de 400 donc deux lots suffisent, et la reponse reste legere.
+     Mesure du meme jour : 1657 commerces pesaient 715 Ko et 39,7 s — hors de
+     question sur un telephone. Les centres plus denses que 800 se remplissent
+     donc en promenant la carte, cellule par cellule, comme avant. */
+  var q='[out:json][timeout:40];(node["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+');way["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+'););out center 800;';
   overpassJSON(q,40000)
     .then(function(data){
       var els=(data&&data.elements)||[];

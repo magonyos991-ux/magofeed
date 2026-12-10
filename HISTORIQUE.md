@@ -976,3 +976,34 @@ Administration → *Journal des alertes* → **Envoyer une alerte de test**
 combien de jetons, combien de poussées parties, le code d'erreur exact de
 Google). Tant que ces chiffres ne sont pas lus, toute cause avancée serait
 inventée.
+
+### 10/12/2026 (nuit) — « out center 200 » jetait les trois quarts d'une ville, en silence
+
+Cancún marche. Ilias demande alors la seule bonne question : « je sais pas
+s'il y a tous les magasins affichés ». Mesure, dans la boîte de 2,5 km que ce
+chemin interroge :
+
+| | commerces dans 2,5 km |
+|---|---|
+| Cancún centre | **75** |
+| Bruxelles centre | **751** |
+| Paris Châtelet | **1657** (715 Ko, 39,7 s) |
+
+Le plafond était de **200**. Overpass ne prévient pas qu'il a coupé : il rend
+200 commerces, l'import les écrit, et la zone est marquée faite **pour une
+semaine**. Dans sa propre ville, Ilias perdait **551 commerces sur 751** sans
+qu'aucun écran ne le dise — et ce défaut-là est bien plus ancien que la panne
+d'Overpass d'hier.
+
+Porté à **800**, et pas plus : c'est la valeur que l'autre chemin
+(`autoOsmForArea`, la carte qu'on promène) utilise déjà en production,
+`fbImportStores` écrit par lots de 400 donc deux lots suffisent, et 1657
+commerces pesaient 715 Ko pour 39,7 s — hors de question sur un téléphone.
+Les centres plus denses que 800 continuent de se remplir en promenant la
+carte, cellule par cellule.
+
+`essai-overpass-miroirs` : 17 → **19 contrôles**. Au passage, l'épreuve 8 est
+passée rouge en écrivant les deux nouvelles : l'espion posé sur
+`overpass-api.de` restait prioritaire et renvoyait l'épreuve suivante sur le
+vrai réseau. `pg.unroute()` après usage. Un essai qui mesure le réseau au lieu
+du sujet est un essai qui ment ; celui-là l'a dit tout seul.
