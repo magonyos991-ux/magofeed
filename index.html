@@ -23615,8 +23615,7 @@ function enrichStoreHours(s){
     var d=0.0009; // ~100 m
     var bbox=(s.lat-d)+","+(s.lng-d)+","+(s.lat+d)+","+(s.lng+d);
     var q='[out:json][timeout:20];(node["shop"]["opening_hours"]('+bbox+');way["shop"]["opening_hours"]('+bbox+'););out center 30;';
-    fetchWithTimeout("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),25000)
-      .then(function(r){return r.json();})
+    overpassJSON(q,25000)
       .then(function(data){
         var els=(data&&data.elements)||[];
         var moi=normTxt(s.name||"");
@@ -26094,6 +26093,47 @@ var AVATAR_EMOJIS=["","","","","","","","","","","",""];
 ================================ */
 var osmCenter=null; // null = ma position ; sinon {lat,lng,label} d'une ville
 var OSM_SHOP_TYPES="convenience|supermarket|kiosk|beverages|greengrocer|deli|newsagent|frozen_food|health_food|farm|general|food|pastry|confectionery|variety_store|department_store|discount";
+/* UN SEUL SERVEUR OVERPASS, ET PERSONNE DERRIERE LUI.
+   Les quatre chemins qui demandent des commerces a OpenStreetMap tapaient
+   tous sur overpass-api.de, sans recours. Mesure du 09/12/2026 sur Cancun :
+   ce serveur a repondu « 502 — at capacity » QUATRE fois de suite, en 30 ms,
+   puis a rendu les 75 commerces du quartier en 36,8 s — pour un delai
+   d'abandon de 40 s. Le service marche donc, mais par intermittence, et
+   l'app concluait « La recherche des commerces a echoue » des le premier
+   refus. C'est ce qu'Ilias voyait a Cancun : non pas une zone vide, mais une
+   zone jamais lue. Les miroirs existaient deja dans ce fichier (_HZ_MIROIRS,
+   pour les horaires) et ce chemin-ci ne les connaissait pas.
+   Ici : les trois serveurs a la suite, deux tours, une pause entre les deux.
+   Un refus coute 30 a 600 ms (mesure), donc six tentatives ratees coutent
+   moins de deux secondes ; seule une VRAIE reponse est lente, et elle arrive
+   une fois sur les six au lieu d'une fois sur une.
+   Un serveur sature peut repondre 200 avec un texte d'erreur (mesure du
+   09/12 : kumi.systems a rendu « runtime error » en XML, avec un code 200) :
+   on exige donc du JSON, un corps qui commence par « # » ou « < » est un
+   refus — meme regle que _hzPoster vingt mille lignes plus bas. */
+var OVERPASS_MIROIRS=["https://overpass-api.de/api/interpreter",
+                      "https://overpass.kumi.systems/api/interpreter",
+                      "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+function overpassJSON(q,ms){
+  var suffixe="?data="+encodeURIComponent(q);
+  var essais=OVERPASS_MIROIRS.concat(OVERPASS_MIROIRS); // deux tours
+  var dernier=null;
+  function tour(i){
+    if(i>=essais.length)return Promise.reject(dernier||new Error("overpass injoignable"));
+    /* Une pause avant de redemander aux MEMES serveurs : ce qui etait sature
+       a la milliseconde precedente l'est probablement encore. */
+    var pause=(i===OVERPASS_MIROIRS.length)?1200:0;
+    return new Promise(function(ok){setTimeout(ok,pause);}).then(function(){
+      return fetchWithTimeout(essais[i]+suffixe,ms);
+    }).then(function(r){
+      return r.text().then(function(t){
+        if(!r.ok||/^\s*(#|<)/.test(t))throw new Error("refus "+r.status);
+        return JSON.parse(t);
+      });
+    }).catch(function(e){ dernier=e; return tour(i+1); });
+  }
+  return tour(0);
+}
 var osmCandidates=null;
 function osmShopEmoji(t){
   if(t==="supermarket")return "";
@@ -26209,8 +26249,7 @@ function osmAnalyze(){
   var dLat=km/111,dLng=km/(111*Math.cos(cLat*Math.PI/180));
   var bbox=(cLat-dLat)+","+(cLng-dLng)+","+(cLat+dLat)+","+(cLng+dLng);
   var q='[out:json][timeout:60];(node["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+');way["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+'););out center 3000;';
-  fetchWithTimeout("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),55000)
-    .then(function(r){return r.json();})
+  overpassJSON(q,55000)
     .then(function(data){
       var els=(data&&data.elements)||[];
       var seen={};
@@ -26403,14 +26442,20 @@ function autoImportZone(cLat,cLng){
      plus. Desormais : OSM suffit (5 commerces ou plus) -> faite ; Overture a
      repondu -> faite ; tout le reste -> echec note, nouvel essai dans dix
      minutes. */
-  var _relaisMonde=function(nOsm){
+  var _relaisMonde=function(nOsm,osmRate){
     if(nOsm>=5){ _marquerFaite(); _autoImportBusy=false; return; }
     if(!window.fbChercherCommercesMonde){ _marquerEchec(); _autoImportBusy=false; return; }
     window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
     try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
     window.fbChercherCommercesMonde(cLat,cLng).then(function(r){
       _autoImportBusy=false;
-      if(r&&r.ok){
+      if(r&&r.ok&&osmRate&&!(r.ajoutes>0)){
+        /* OSM N'A PAS REPONDU, ET OVERTURE N'A RIEN AJOUTE. On ne sait donc
+           toujours pas ce qu'il y a ici, et on ne marque surtout PAS la zone
+           « faite » pour une semaine : sinon une panne passagere d'Overpass
+           condamnerait le quartier jusqu'au mercredi suivant. Dix minutes. */
+        _marquerEchec();
+      }else if(r&&r.ok){
         _marquerFaite();
         window._exploreDerniereRecherche={etat:"faite",quand:Date.now(),monde:true,ajoutes:r.ajoutes||0};
         if(r.ajoutes>0){
@@ -26432,8 +26477,7 @@ function autoImportZone(cLat,cLng){
   var dLat=km/111,dLng=km/(111*Math.cos(cLat*Math.PI/180));
   var bbox=(cLat-dLat)+","+(cLng-dLng)+","+(cLat+dLat)+","+(cLng+dLng);
   var q='[out:json][timeout:40];(node["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+');way["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+'););out center 200;';
-  fetchWithTimeout("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),40000)
-    .then(function(r){return r.json();})
+  overpassJSON(q,40000)
     .then(function(data){
       var els=(data&&data.elements)||[];
       var seen={};
@@ -26487,7 +26531,16 @@ function autoImportZone(cLat,cLng){
         });
       });
     })
-    .catch(function(e){console.warn("autoImport OSM:",e);_autoImportBusy=false;_marquerEchec();});
+    .catch(function(e){
+      console.warn("autoImport OSM:",e);
+      /* LE SECOURS EXISTAIT ET NE SERVAIT JAMAIS. Overture (74 millions de
+         lieux, sur notre propre serveur) n'etait appele que si OpenStreetMap
+         avait REPONDU moins de cinq commerces. S'il ne repondait pas du tout
+         — le cas de loin le plus frequent, voir overpassJSON — on affichait
+         « echec » sans avoir demande a notre second fournisseur. */
+      try{ _relaisMonde(0,true); }
+      catch(e2){ _autoImportBusy=false; _marquerEchec(); }
+    });
 }
 function osmRunImport(){
   if(!osmCandidates||!osmCandidates.length)return;
@@ -26594,8 +26647,7 @@ function autoOsmForArea(lat,lng,zoom){
     var km=2.5,dLat=km/111,dLng=km/(111*Math.cos(lat*Math.PI/180));
     var bbox=(lat-dLat)+","+(lng-dLng)+","+(lat+dLat)+","+(lng+dLng);
     var q='[out:json][timeout:40];(node["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+');way["shop"~"^('+OSM_SHOP_TYPES+')$"]('+bbox+'););out center 800;';
-    fetchWithTimeout("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),45000)
-      .then(function(r){return r.json();})
+    overpassJSON(q,45000)
       .then(function(data){
         autoOsmMarquerBoite(lat,lng,dLat,dLng,Date.now());
         var els=(data&&data.elements)||[];

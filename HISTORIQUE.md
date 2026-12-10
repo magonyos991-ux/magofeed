@@ -911,3 +911,44 @@ deux défauts **vivants**, indépendants du chantier, et ceux-là sont livrés.
   tronquait les fonctions à 12 %, 25 %, 57 % et 69 % sans que rien ne le dise.
   **14 contrôles**, deux passages témoins (un défaut à la fois), trois passages
   verts sur trois, dans `pages.yml`. `essai-workflows` : 131 → **132**.
+
+### 10/12/2026 — « La recherche des commerces a echoue » : un seul serveur, et aucun secours
+
+Ilias cherche Cancun et lit « La recherche des commerces a échoué ». Son mot :
+« avant le monde entier générait des magasins existant, et maintenant plus
+rien, je ne sais pas ce qui change à chaque fois ». **Rien ne changeait chez
+lui.** Mesure faite le soir du 09/12 depuis un navigateur, avec la requête
+exacte de l'app : Cancún n'est pas vide — OpenStreetMap y connaît **75
+commerces** — mais `overpass-api.de` a répondu « 502 — at capacity » **quatre
+fois de suite, en 30 ms**, puis a rendu ces 75 commerces en **36,8 s**, pour un
+délai d'abandon de 40 s. Les deux miroirs mesurés le même soir étaient eux
+aussi en panne (kumi.systems : « runtime error » en XML **avec un code 200** ;
+maps.mail.ru : 504). Un service extérieur, gratuit et partagé, qui marche par
+intermittence — et l'app concluait au premier refus.
+
+- **Les quatre chemins Overpass ne connaissaient qu'un serveur**, sans recours,
+  alors que ce même fichier portait déjà une liste de miroirs vingt mille
+  lignes plus bas (`_HZ_MIROIRS`, pour les horaires). Nouveau `overpassJSON()` :
+  les trois serveurs à la suite, deux tours, une pause de 1,2 s entre les deux.
+  Un refus coûte 30 à 600 ms (mesuré), donc six tentatives ratées coûtent moins
+  de deux secondes — seule une vraie réponse est lente. Un corps qui commence
+  par `#` ou `<` est un refus, même quand le code HTTP dit 200 : c'est la règle
+  que `_hzPoster` appliquait déjà, et c'est exactement le cas kumi.systems.
+- **Le secours existait et ne servait jamais.** Overture Maps (74 millions de
+  lieux, sur notre propre serveur) n'était appelé que si OpenStreetMap avait
+  *répondu* moins de cinq commerces. S'il ne répondait pas du tout — le cas le
+  plus fréquent — on affichait « échec » sans jamais consulter le second
+  fournisseur. Désormais le `.catch` passe la main à Overture. Et si Overture
+  ne trouve rien non plus, la zone n'est **pas** marquée « faite » pour une
+  semaine : échec noté, nouvel essai dans dix minutes, sinon une panne
+  passagère condamnerait le quartier jusqu'au mercredi suivant.
+- Preuve : `outils/essai-overpass-miroirs.mjs`, **15 contrôles**, deux passages
+  témoins qui rejouent l'ancien code sur les mêmes serveurs truqués et doivent
+  échouer, trois passages verts sur trois, dans `pages.yml`.
+  `essai-workflows` : 132 → **133**.
+- **Ce qui n'est PAS mesuré, et qu'il ne faut pas deviner :** les notifications
+  de nouveaux utilisateurs, qu'Ilias dit ne plus recevoir. Vérifié seulement que
+  les Cloud Functions répondent (`chercherCommerces` rend bien UNAUTHENTICATED
+  à un appel nu, donc elle est déployée et vivante) et que le projet est en
+  forfait Blaze. `notifyAdminNewUser` est un déclencheur Firestore : son silence
+  n'est pas expliqué. Chantier à part.
