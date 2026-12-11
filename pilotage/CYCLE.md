@@ -12,6 +12,9 @@ programmes (outils/moteur/), pas dans le jugement de la session.
 
 ## Les étapes
 1. **Cloner / mettre à jour** le dépôt ; `git fetch --depth=50 origin main`.
+   **Base** : `origin/main` si `pilotage/` y existe ; sinon (le moteur n'est pas encore fusionné)
+   `origin/claude/systeme-autonome`, et lancer la porte avec `MOTEUR_BASE=origin/claude/systeme-autonome`.
+   Installer : `npm install --no-save eslint@9.15.0 eslint-plugin-html@8.1.2 acorn leaflet@1.9.4 leaflet.markercluster@1.5.3 esbuild`.
 2. **Lire** CLAUDE.md, pilotage/LISEZ-MOI.md, PROGRESS.md, FEEDBACK.md.
 3. **Choisir** : `node outils/moteur/choisir.mjs`. Code 3 → noter `journal.mjs fin_cycle resultat=rien raison=...` et **s'arrêter**.
 4. **Ouvrir** : `node outils/moteur/journal.mjs debut_cycle tache=T-xxx`. Créer (ou reprendre) la branche indiquée depuis origin/main.
@@ -30,6 +33,13 @@ Il ouvre la branche `auto/t-xxx` sur GitHub → « Compare & pull request » →
 **fusionne** (= mise en production) ou commente. Son commentaire est recopié dans FEEDBACK.md au cycle suivant.
 Pause / arrêt : changer `pause` ou `arret_total` dans pilotage/moteur.json (crayon sur GitHub).
 
+## Budget, en vrai
+La limite dure est le **planning** lui-même (2 déclenchements par jour). `choisir.mjs` compte aussi les cycles du
+journal, mais chaque cycle écrit sur sa propre branche : ce compteur ne voit pas les autres branches. Ne pas s'y fier seul.
+Le coût en jetons d'un cycle n'est pas lisible depuis la session : on journalise la durée, pas un chiffre inventé.
+Ne jamais lancer deux batteries d'essais en même temps (ports fixes partagés → faux rouges, vu le 11/12).
+
 ## Interruption
-Si un cycle est coupé, la tâche reste `en-cours` : `choisir.mjs` la reprend en priorité au cycle suivant,
-sur la même branche. Rien n'est perdu de ce qui a été poussé.
+Le verrou est la branche `auto/t-xxx` sur GitHub. Branche sans PR = cycle coupé : `choisir.mjs` la reprend en
+priorité, sur la même branche. Branche avec PR = attend Ilias : jamais reprise. Donc **pousser tôt** (dès l'essai
+rouge écrit), pour que la coupure ne perde rien.

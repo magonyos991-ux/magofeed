@@ -104,7 +104,7 @@ c'est utile, sinon ajouter la règle à controle-deploiement.mjs (une seule lign
 ## T-009 · Rendre mesurables ici les essais de carte (Leaflet local)
 - statut: a-faire
 - autonomie: auto
-- priorite: 2
+- priorite: 1
 - tentatives: 0
 - source: batterie du 11/12 — 6 essais « non mesurés » ; essai-carte-doigt passe déjà grâce à sa copie locale
 - branche:
@@ -124,3 +124,16 @@ via un seul module partagé. Installer : `npm install --no-save leaflet@1.9.4 le
 - preuve:
 nutrition-regles (lit un fichier temporaire d'une vieille session : défaut d'essai), carte-demontee, firestore-reseau,
 carte-boisson (délai). Pour chacun : défaut de l'app, de l'essai, ou du conteneur — prouvé, pas supposé.
+
+## T-011 · Parcours de base sans accroc, de bout en bout
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- depend: T-009
+- source: Ilias 11/12 — priorité n°1 « parcours de base fiable »
+- branche:
+- preuve:
+Un essai unique qui joue : ouverture (cache vide puis cache plein) → recherche d'une boisson → fiche → magasin vert le plus
+proche → « Y aller » (tracé) → confirmer en rayon → retour liste. Réseau coupé, base fabriquée. Chaque accroc trouvé
+devient sa propre tâche. Mesurer aussi : temps jusqu'au premier magasin, erreurs JS, éléments cliquables < 44 px.

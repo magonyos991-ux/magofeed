@@ -20,4 +20,4 @@ Magofeed est né de cette frustration personnelle, à Bruxelles, en 2026.
 
 ## [inconnu] — à demander à Ilias
 - Horizon : une ville dense parfaitement couverte d'abord, ou large et clairsemé ?
-- Le succès dans 12 mois, en un chiffre : utilisateurs actifs ? commerçants payants ? dons ?
+- ~~Le succès dans 12 mois~~ → **les revenus** [demandé 11/12]. Reste inconnu : quel montant, et quelle source (dons, commerçants, autre) Ilias vise en premier.

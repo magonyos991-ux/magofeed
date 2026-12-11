@@ -11,6 +11,12 @@ Le moteur autonome **ajoute ici** chaque retour d'Ilias (via la PR ou le Studio)
 - Finir chaque message par : fait / pas fait / ce qu'il doit faire lui-même.
 - 11/12 : veut que l'équipe **anticipe** les bugs au lieu qu'il les découvre en testant chaque bouton.
 
+## Réponses du 11/12/2026 [demandé]
+- Moteur autonome : **allumé, 2 cycles par jour**.
+- Priorité : **parcours de base fiable** avant les stores et la croissance.
+- Animations : pas d'avis tranché — veut **voir des exemples côte à côte** avant de choisir.
+- Succès dans un an mesuré en **revenus** (dons, vérifications payantes, autre).
+
 ## Validé [demandé]
 - Logo M + point or (avec Moha). Space Grotesk, fond crème.
 - Carte façon VTC, pins à 3 niveaux, tracé « Y aller » à pied statique (pas de suivi GPS temps réel).
