@@ -8,13 +8,13 @@ Lu par `outils/moteur/choisir.mjs`. **Format strict** : chaque tâche commence p
 Origine de chaque tâche : `source` (mesure, Ilias, audit). Pas de tâche sans source.
 
 ## T-001 · Suppression de compte : le message « N donnée(s) à retirer » reste en français
-- statut: a-faire
+- statut: a-valider
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: audit 11/12 (mesuré dans le code)
-- branche:
-- preuve:
+- branche: auto/t-001
+- preuve: outils/essai-toast-a-trous.mjs rouge avant (4 épreuves), vert ×3 après ; porte PASSE (pilotage/etat/porte-DERNIERE.json) ; contrôle indépendant REFUSE (service worker non bloqué) puis ACCEPTE
 Dans `deleteAccount()`, `toast("Compte supprimé — "+r.restes+" donnée(s) à retirer, écris-moi")`.
 `tr()` cherche la phrase entière, qui n'existe jamais à cause du nombre : affichée en français
 dans les 9 autres langues, sur l'écran le plus sensible (RGPD). `francais-restant.mjs` ne le voit
