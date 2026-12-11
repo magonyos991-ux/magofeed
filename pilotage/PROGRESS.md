@@ -7,6 +7,13 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - Avant : 0/5 mesurés ici. Après : 5/5 mesurés, 4 verts. essai-retour rouge sur 3 contrôles Firebase (gstatic bloqué ici) → T-010.
 - Branche `auto/t-009`, porte PASSE, contrôle ACCEPTE. Aucun changement de l'app elle-même : rien à voir sur l'iPhone.
 
+## 11/12/2026, soir — tout est en ligne
+- Ilias a demandé que je fusionne moi-même : PR #28 (moteur), #29 (T-001), #30 (T-009, premier cycle planifié réel,
+  20h36) fusionnées dans main en avance rapide (a626746). Porte contre main : PASSE 26/28 ; déploiement GitHub Pages : succès.
+- Les cycles partent désormais de main (pilotage/ y est).
+- Direction d'animation validée (pop sans vibration ; zones denses = points discrets + piles) → T-012, T-013.
+- En attente : la veille catalogue hebdo pousse encore directement sur main ; la modifier demande l'accord explicite d'Ilias.
+
 ## 11/12/2026 — mise en place du système autonome
 **Fait (mesuré)**
 - Mémoire permanente `pilotage/` (ce dossier) ; CLAUDE.md pointe dessus.
@@ -23,6 +30,5 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 **Pas fait**
 - Cycles planifiés : attendent le oui d'Ilias (consomment son quota d'abonnement).
 - Captures avant/après (T-003), Studio (T-007).
-- Rien n'est sur main : tout attend la fusion par Ilias.
 
 **Décisions attendues d'Ilias** : voir DECISIONS.md « En attente ».
