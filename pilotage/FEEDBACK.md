@@ -1,0 +1,34 @@
+# FEEDBACK — ce qu'Ilias valide, refuse, corrige
+
+Sert aussi de MEMORY.md (préférences du créateur). Ajouter en haut de chaque section, daté.
+Le moteur autonome **ajoute ici** chaque retour d'Ilias (via la PR ou le Studio), mot pour mot.
+
+## Comment il veut qu'on travaille [demandé]
+- Français, phrases courtes, concret. Pas de théorie.
+- Il n'est pas développeur : **décider seul le technique**, ne demander que pour argent, clés, marque, stores, données réelles.
+- Livrer **fini**, pas par petits bouts ; **proposer**, pas seulement exécuter. (24/07 : « tu fais tout ce que je dis parfaitement mais tu ne proposes pas… fais tout d'un coup »)
+- **Ne plus jamais dire « c'est fiable »** sans preuve (26/07, après deux semaines de « ça marche » démentis). Le verdict vient de son iPhone.
+- Finir chaque message par : fait / pas fait / ce qu'il doit faire lui-même.
+- 11/12 : veut que l'équipe **anticipe** les bugs au lieu qu'il les découvre en testant chaque bouton.
+
+## Validé [demandé]
+- Logo M + point or (avec Moha). Space Grotesk, fond crème.
+- Carte façon VTC, pins à 3 niveaux, tracé « Y aller » à pied statique (pas de suivi GPS temps réel).
+- Cafés glacés au catalogue (OUI, 24/07). Snacks/restos à emporter acceptés comme lieux.
+- Aller vers les stores (contre l'avis de patienter).
+- Découpe de index.html « par tranches, sans build » (05/12).
+
+## Refusé [demandé]
+- Import ville par ville (22/07) → un seul outil monde.
+- Émojis dans l'interface ; monogrammes à la place des logos.
+- Outils placés à un endroit illogique (« la pièce ne colle pas »).
+- Faire de la pub tant que l'app a des défauts visibles (10/12, accord).
+
+## Frustrations récurrentes (= ce que le système doit attraper avant lui)
+- Une fonction marche chez moi, casse ailleurs (cache, position figée, magasins « que le sud »).
+- Un correctif livré **non mis en ligne** ou écrasé par une autre session (collisions 27/07, 29/07).
+- « Je ne sais pas ce qui change à chaque fois » (10/12) → chaque cycle doit dire en une ligne ce qui a changé.
+- Notifications de nouveaux utilisateurs qui ne lui arrivent plus (10/12, **non expliqué**).
+
+## [inconnu] — goûts pas encore connus
+Animations (sobres ou expressives ?), densité d'information, ton des textes, place de la gamification.

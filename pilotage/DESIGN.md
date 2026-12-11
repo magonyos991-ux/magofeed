@@ -1,0 +1,26 @@
+# DESIGN
+
+Valeurs **lues dans app.css le 11/12/2026**, pas recopiées d'un souvenir.
+
+## Identité
+- Logo : « M » arrondi sur fond noir, point doré #c69a57. Validé par Moha (ami designer), qui conseille **3 couleurs maximum**. [demandé]
+- Police : **Space Grotesk** partout (font-family:inherit ailleurs).
+- Fond clair `--app-bg:#f4f2ee` (crème), texte `--s1:#1a1714`. Fond sombre `#151210`.
+- Action principale `--cta-bg:#e67e22` (orange). Statuts : ok `#166534`, alerte `#92400e`, danger `#b91c1c`.
+- Rayons : app 46px, cartes 20px, champs 15px, puces en pilule.
+- Thèmes : clair / sombre / auto. [demandé]
+
+## Ce qu'Ilias veut [demandé]
+- **Zéro émoji dans l'interface** (puces, réglages, icônes). De **vrais logos** de marques, pas des monogrammes.
+- Carte « façon appli VTC » : tuiles CARTO clair/sombre, pins avec initiale d'enseigne, animation d'apparition, point bleu pulsant.
+- Carte **honnête à 3 niveaux** : vert coché = l'a ; « ? » orange = possible ; rouge ✕ = ne l'a pas. Légende toujours visible (les boutons zoom ont été déplacés pour ne pas la cacher).
+- Tout bouton doit être **à sa place logique** (ex. outil photos déplacé de la fiche boisson vers la fiche magasin : « la pièce ne colle pas »).
+- iPhone d'abord : encoche, safe-area, boutons ≥ 44 px.
+
+## Écarts connus à vérifier [déduit]
+- Émojis : **mesuré le 11/12, aucun émoji pictographique dans index.html** ; seuls restent des symboles typographiques (✓ ×37, ✕ ×37, ★ ×13, ⛶ ×4, ☆ ×3). Conforme. (Une première version de ce fichier affirmait le contraire de mémoire : c'était faux.)
+- Nombre de couleurs réellement utilisées > 3 (orange CTA + or + vert/ambre/rouge de statut) : les couleurs de statut comptent-elles ? [inconnu]
+
+## Méthode
+- Toute direction artistique nouvelle = **maquettes côte à côte** présentées à Ilias, jamais un changement direct.
+- Régression visuelle : captures Playwright 390×844 clair + sombre, comparées à celles du dernier commit de main (outils/moteur/, à venir).

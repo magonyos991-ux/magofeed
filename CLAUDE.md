@@ -6,6 +6,9 @@ L'histoire du projet (ce qui a été fait, pourquoi, où on en est) est dans HIS
 ## Qui tu aides
 Ilias, fondateur de Magofeed, à Bruxelles. Seul, non professionnel, francophone. Il délègue les décisions techniques et veut des résultats visibles sur son iPhone. Réponds en français, phrases courtes, sans jargon inutile. Quand une décision change vraiment le produit (réécriture, argent, App Store), pose UNE question précise avec une recommandation ; sinon, décide et avance. En finissant, dis ce qui est fait, ce qui ne l'est pas et pourquoi, les essais lancés avec leur résultat exact (avant et après), et ce qu'Ilias doit faire lui-même. Pas de promesse de travail non fait.
 
+## Le pilotage et le moteur autonome (depuis le 11/12/2026)
+Le dossier `pilotage/` est la mémoire permanente du projet (vision, goûts d'Ilias, backlog, critères de qualité, état). Lis `pilotage/LISEZ-MOI.md` après ce fichier. Un cycle autonome suit `pilotage/CYCLE.md` : une tâche du backlog, une branche `auto/*`, un essai rouge puis vert, `node outils/moteur/porte.mjs`, un contrôle par un sous-agent qui n'a pas vu le travail, et une PR. **Le moteur ne pousse jamais main** : Ilias fusionne. Pause et arrêt : `pilotage/moteur.json`.
+
 ## L'app
 Magofeed localise des boissons sans alcool rares dans les commerces proches, grâce à la communauté (signalements, prix, photos, chasse aux boissons, commerçants certifiés).
 - Branche de production : main. Le site est déployé sur GitHub Pages à chaque push sur main (.github/workflows/pages.yml).

@@ -1,0 +1,92 @@
+/* PORTE QUALITE : le controleur independant du moteur autonome.
+   Elle juge la branche courante contre origin/main et rend un verdict
+   PASSE ou REFUSE, ecrit dans pilotage/etat/porte-DERNIERE.json.
+
+   Elle ne fait confiance a personne, pas meme a la session qui l'appelle :
+   une branche refusee ne doit jamais etre poussee comme « prete ».
+
+   Ce qu'elle verifie, dans cet ordre (du moins cher au plus cher) :
+   1. on n'est pas sur main ;
+   2. aucun fichier interdit n'est touche (moteur.json « jamais_toucher ») ;
+   3. aucun marqueur de conflit, aucun secret, aucun nom de modele d'IA ajoute
+      (regle de CLAUDE.md) ;
+   4. ESLint, controle-deploiement, verifier-textes, francais-restant,
+      controle-avant-mise-en-ligne : les controles « avant de livrer » de CLAUDE.md ;
+   5. la batterie des essais du deploiement. Un essai rouge est REJOUE sur
+      origin/main : s'il y est rouge aussi, c'est un defaut preexistant (note,
+      pas bloquant) ; s'il y est vert, c'est une REGRESSION (bloquant).
+   Usage : node outils/moteur/porte.mjs [--rapide]   (--rapide saute l'etape 5) */
+import { execSync, spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const R = process.env.MAGO_RACINE || join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const cfg = JSON.parse(readFileSync(join(R, "pilotage", "moteur.json"), "utf8"));
+const sh = (c, o = {}) => execSync(c, { cwd: R, encoding: "utf8", maxBuffer: 1 << 28, ...o }).trim();
+const etapes = [];
+const noter = (nom, ok, detail = "") => { etapes.push({ nom, ok, detail: String(detail).slice(0, 1500) }); console.log(`${ok ? "ok   " : "NON  "} ${nom}${detail ? " — " + String(detail).split("\n")[0].slice(0, 160) : ""}`); };
+const lancer = (args, env = {}) => { const r = spawnSync(process.execPath, args, { cwd: R, encoding: "utf8", env: { ...process.env, MAGO_RACINE: R, ...env }, maxBuffer: 1 << 27, timeout: 600000 }); return { ok: r.status === 0, sortie: ((r.stdout || "") + (r.stderr || "")).trim() }; };
+
+const branche = sh("git rev-parse --abbrev-ref HEAD");
+noter("pas sur main", branche !== "main" && branche !== "HEAD", branche);
+
+/* La base est origin/main. MOTEUR_BASE permet de juger une branche partie
+   d'une autre (ex. tant que le moteur lui-meme n'est pas fusionne dans main). */
+let base = process.env.MOTEUR_BASE || "origin/main";
+try { sh("git rev-parse --verify " + base); } catch { base = "main"; }
+const fichiers = sh(`git diff --name-only ${base}...HEAD`).split("\n").filter(Boolean)
+  .concat(sh("git diff --name-only HEAD").split("\n").filter(Boolean));
+const touches = [...new Set(fichiers)];
+const interdits = touches.filter(f => cfg.jamais_toucher.some(p => f === p || f.startsWith(p)));
+noter("aucun fichier interdit touche", interdits.length === 0, interdits.join(", ") || `${touches.length} fichier(s) modifie(s)`);
+
+const ajouts = sh(`git diff ${base}...HEAD -U0`) + "\n" + sh("git diff HEAD -U0");
+const lignesAjoutees = ajouts.split("\n").filter(l => l.startsWith("+") && !l.startsWith("+++"));
+const conflits = lignesAjoutees.filter(l => /^\+(<{7}|>{7})( |$)/.test(l));
+noter("aucun marqueur de conflit", conflits.length === 0, conflits.length ? conflits.length + " marqueur(s)" : "");
+const SECRETS = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bsk_(live|test)_[0-9a-zA-Z]{10,}/, /\bxkeysib-[0-9a-f]{20,}/, /"private_key"\s*:/, /\bAKIA[0-9A-Z]{16}\b/, /\bghp_[0-9A-Za-z]{30,}/, /\bsk-ant-[0-9A-Za-z-]{20,}/];
+const fuites = lignesAjoutees.filter(l => SECRETS.some(re => re.test(l)));
+noter("aucun secret ajoute", fuites.length === 0, fuites.length ? fuites.length + " ligne(s) suspecte(s) — contenu non affiche" : "");
+/* CLAUDE.md : « Jamais de nom de modele d'IA dans un commit, un commentaire ou
+   un fichier du depot. » Le nom de l'assistant seul n'est pas un nom de modele. */
+const MODELE = /\b(claude-(opus|sonnet|haiku|fable)[-\w.]*|(Opus|Sonnet|Haiku|Fable|Mythos) \d|GPT-\d)/;
+const modeles = lignesAjoutees.filter(l => MODELE.test(l));
+const commits = sh(`git log ${base}..HEAD --format=%B`);
+noter("aucun nom de modele d'IA ajoute", modeles.length === 0 && !MODELE.test(commits), modeles[0] || (MODELE.test(commits) ? "dans un message de commit" : ""));
+
+const eslint = join(R, "node_modules", ".bin", "eslint");
+if (existsSync(eslint)) { const r = spawnSync(eslint, ["."], { cwd: R, encoding: "utf8", maxBuffer: 1 << 26 }); noter("ESLint", r.status === 0, (r.stdout || "").trim().split("\n").slice(-3).join(" ")); }
+else noter("ESLint", false, "eslint absent : npm install eslint@9.15.0 eslint-plugin-html@8.1.2 --no-save");
+for (const o of ["controle-deploiement", "verifier-textes", "francais-restant", "controle-avant-mise-en-ligne"]) {
+  const r = lancer([join("outils", o + ".mjs")]);
+  noter(o, r.ok, r.sortie.split("\n").slice(-2).join(" "));
+}
+
+if (!process.argv.includes("--rapide")) {
+  const sortie = join(R, "pilotage", "etat", "batterie-branche.json");
+  lancer([join("outils", "moteur", "batterie.mjs"), "--sortie=" + sortie]);
+  const bat = JSON.parse(readFileSync(sortie, "utf8"));
+  const regressions = [], preexistants = [];
+  if (bat.rouges.length) {
+    /* Rejouer les rouges sur main, dans un arbre a part, pour classer. */
+    const arbre = "/tmp/porte-main-" + process.pid;
+    try {
+      sh(`git worktree add --detach ${arbre} ${base}`);
+      sh(`ln -s ${join(R, "node_modules")} ${join(arbre, "node_modules")}`, { stdio: "ignore" });
+      for (const e of bat.rouges) {
+        const r = spawnSync(process.execPath, [join("outils", e + ".mjs")], { cwd: arbre, encoding: "utf8", env: { ...process.env, MAGO_RACINE: arbre }, timeout: 300000 });
+        (r.status === 0 ? regressions : preexistants).push(e);
+      }
+    } finally { try { sh(`git worktree remove --force ${arbre}`); } catch { rmSync(arbre, { recursive: true, force: true }); } }
+  }
+  noter(`batterie du deploiement (${bat.verts}/${bat.total} verts)`, regressions.length === 0,
+    (regressions.length ? "REGRESSION : " + regressions.join(", ") + ". " : "") + (preexistants.length ? "rouge aussi sur main (preexistant) : " + preexistants.join(", ") : ""));
+}
+
+const verdict = etapes.every(e => e.ok) ? "PASSE" : "REFUSE";
+const rapport = { date: new Date().toISOString(), branche, base, verdict, fichiers: touches, etapes };
+mkdirSync(join(R, "pilotage", "etat"), { recursive: true });
+writeFileSync(join(R, "pilotage", "etat", "porte-DERNIERE.json"), JSON.stringify(rapport, null, 1));
+console.log(`\nVERDICT : ${verdict}`);
+process.exit(verdict === "PASSE" ? 0 : 1);
