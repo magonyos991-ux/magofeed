@@ -14,7 +14,11 @@ Le moteur autonome **ajoute ici** chaque retour d'Ilias (via la PR ou le Studio)
 ## Réponses du 11/12/2026 [demandé]
 - Moteur autonome : **allumé, 2 cycles par jour**.
 - Priorité : **parcours de base fiable** avant les stores et la croissance.
-- Animations : pas d'avis tranché — veut **voir des exemples côte à côte** avant de choisir.
+- Animations (11/12, après les maquettes) : **« expressif me plaît bien, mais faudrait pas que ça vibre trop »**.
+  Il veut que les choses **apparaissent soudainement en gardant la même énergie** : un pop franc, pas de chute ni de
+  rebonds en série. Et il pense aux **zones bondées** : des pins posés les uns sur les autres seraient moches.
+  Proposition faite : maquette « Expressif, sans vibration » (arrivée totale 0,25 s quel que soit le nombre ;
+  magasins collés regroupés en bulles numérotées). En attente de son verdict.
 - Succès dans un an mesuré en **revenus** (dons, vérifications payantes, autre).
 
 ## Validé [demandé]
