@@ -20,3 +20,6 @@ Format : date — décision — pourquoi — qui. Le détail est dans HISTORIQUE
 4. Lancer serveur.yml quoi=tout (4 trouvailles qui attendent des règles Firestore, voir HISTORIQUE 06/12).
 5. Ménage : la branche `claude/magofeed-feedback-bd202m` porte un ios.yml cassé qui échoue à chaque push.
 6. Choisir un style d'animation (maquettes présentées le 11/12).
+7. **La tâche planifiée « Magofeed — veille catalogue hebdo » (lundi 6h36) pousse directement sur main** depuis la branche
+   claude/video-publicitaire-app-j7cr76 : mise en ligne sans validation, contraire à la règle du 11/12. Proposé : la faire
+   ouvrir une PR comme le moteur. En attente du oui d'Ilias (on ne modifie pas une tâche à lui sans accord).
