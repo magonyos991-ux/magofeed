@@ -137,3 +137,28 @@ carte-boisson (délai). Pour chacun : défaut de l'app, de l'essai, ou du conten
 Un essai unique qui joue : ouverture (cache vide puis cache plein) → recherche d'une boisson → fiche → magasin vert le plus
 proche → « Y aller » (tracé) → confirmer en rayon → retour liste. Réseau coupé, base fabriquée. Chaque accroc trouvé
 devient sa propre tâche. Mesurer aussi : temps jusqu'au premier magasin, erreurs JS, éléments cliquables < 44 px.
+
+## T-012 · Animation « pop » validée : l'appliquer aux pins de la carte
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- depend: T-009
+- source: Ilias 11/12 — maquette « Expressif, sans vibration » : « oui c'est bon »
+- branche:
+- preuve:
+Pins (carte explore, carte fiche boisson, picker) : un seul pop, échelle 0 → 1,12 → 1 en ~260 ms, sans chute, rebond
+répété ni rotation ; arrivée d'un groupe étalée sur 0,25 s au total quel que soit le nombre. Respecter
+`prefers-reduced-motion` (aucune animation). NE PAS toucher au regroupement des zones denses : son style attend le choix
+d'Ilias (A/B/C). Preuve : essai qui mesure la durée totale d'arrivée de 300 pins (< 0,3 s) et l'absence d'animation en
+mouvement réduit ; capture avant/après.
+
+## T-013 · Zones denses : remplacer les bulles à chiffre
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 2
+- tentatives: 0
+- source: Ilias 11/12 — bulles numérotées « grave moche »
+- branche:
+- preuve:
+Attend son choix entre A (points discrets, recommandé), B (piles), C (halos) sur la maquette « Zone bondée ».

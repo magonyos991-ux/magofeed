@@ -18,7 +18,9 @@ Le moteur autonome **ajoute ici** chaque retour d'Ilias (via la PR ou le Studio)
   Il veut que les choses **apparaissent soudainement en gardant la même énergie** : un pop franc, pas de chute ni de
   rebonds en série. Et il pense aux **zones bondées** : des pins posés les uns sur les autres seraient moches.
   Proposition faite : maquette « Expressif, sans vibration » (arrivée totale 0,25 s quel que soit le nombre ;
-  magasins collés regroupés en bulles numérotées). En attente de son verdict.
+  magasins collés regroupés en bulles numérotées). **Verdict : « oui c'est bon » pour le pop.**
+- Bulles noires numérotées pour les zones denses : **« je trouve ça grave moche »** (refusé). Trois options proposées
+  sans bulle (A points discrets — recommandée, B piles, C halos). En attente de son choix.
 - Succès dans un an mesuré en **revenus** (dons, vérifications payantes, autre).
 
 ## Validé [demandé]

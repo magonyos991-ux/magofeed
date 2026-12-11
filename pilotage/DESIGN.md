@@ -17,10 +17,10 @@ Valeurs **lues dans app.css le 11/12/2026**, pas recopiées d'un souvenir.
 - Tout bouton doit être **à sa place logique** (ex. outil photos déplacé de la fiche boisson vers la fiche magasin : « la pièce ne colle pas »).
 - iPhone d'abord : encoche, safe-area, boutons ≥ 44 px.
 
-## Animations [demandé 11/12, direction choisie, détail en validation]
+## Animations [demandé 11/12 — pop validé, zone dense en attente]
 - Expressif mais **sans vibration** : un seul pop (échelle 0 → 1,12 → 1, ~260 ms), aucune chute, aucun rebond répété, aucune rotation.
 - Arrivée d'un groupe de pins : **0,25 s au total**, quel que soit leur nombre.
-- Zone dense : jamais de pin posé sur un autre — regroupement en bulles numérotées (la carte utilise déjà MarkerCluster).
+- Zone dense : jamais de pin posé sur un autre. **Pas de bulle noire à chiffre** (refusée le 11/12). Forme à choisir parmi : points discrets, piles, halos.
 
 ## Écarts connus à vérifier [déduit]
 - Émojis : **mesuré le 11/12, aucun émoji pictographique dans index.html** ; seuls restent des symboles typographiques (✓ ×37, ✕ ×37, ★ ×13, ⛶ ×4, ☆ ×3). Conforme. (Une première version de ce fichier affirmait le contraire de mémoire : c'était faux.)
