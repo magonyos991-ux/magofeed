@@ -1,6 +1,6 @@
 /* PORTE QUALITE : le controleur independant du moteur autonome.
    Elle juge la branche courante contre origin/main et rend un verdict
-   PASSE ou REFUSE, ecrit dans pilotage/etat/porte-DERNIERE.json.
+   PASSE ou REFUSE, ecrit dans pilotage/etat/porte-<branche>.json.
 
    Elle ne fait confiance a personne, pas meme a la session qui l'appelle :
    une branche refusee ne doit jamais etre poussee comme « prete ».
@@ -29,6 +29,7 @@ const noter = (nom, ok, detail = "") => { etapes.push({ nom, ok, detail: String(
 const lancer = (args, env = {}) => { const r = spawnSync(process.execPath, args, { cwd: R, encoding: "utf8", env: { ...process.env, MAGO_RACINE: R, ...env }, maxBuffer: 1 << 27, timeout: 600000 }); return { ok: r.status === 0, sortie: ((r.stdout || "") + (r.stderr || "")).trim() }; };
 
 const branche = sh("git rev-parse --abbrev-ref HEAD");
+const nomPreuve = branche.replace(/[^A-Za-z0-9._-]+/g, "-");
 noter("pas sur main", branche !== "main" && branche !== "HEAD", branche);
 
 /* La base est origin/main. MOTEUR_BASE permet de juger une branche partie
@@ -73,7 +74,10 @@ for (const o of ["controle-deploiement", "verifier-textes", "francais-restant", 
 }
 
 if (!process.argv.includes("--rapide")) {
-  const sortie = join(R, "pilotage", "etat", "batterie-branche.json");
+  /* Une preuve PAR BRANCHE, jamais un fichier « DERNIERE » partage : deux
+     branches qui l'ecrivaient toutes les deux conflictaient a chaque fusion
+     (vu le 11/12 en fusionnant T-001 et T-009). */
+  const sortie = join(R, "pilotage", "etat", "batterie-" + nomPreuve + ".json");
   lancer([join("outils", "moteur", "batterie.mjs"), "--sortie=" + sortie]);
   const bat = JSON.parse(readFileSync(sortie, "utf8"));
   const regressions = [], preexistants = [], nonMesures = [...(bat.nonMesures || [])];
@@ -101,6 +105,6 @@ if (!process.argv.includes("--rapide")) {
 const verdict = etapes.every(e => e.ok) ? "PASSE" : "REFUSE";
 const rapport = { date: new Date().toISOString(), branche, base, verdict, fichiers: touches, etapes };
 mkdirSync(join(R, "pilotage", "etat"), { recursive: true });
-writeFileSync(join(R, "pilotage", "etat", "porte-DERNIERE.json"), JSON.stringify(rapport, null, 1));
+writeFileSync(join(R, "pilotage", "etat", "porte-" + nomPreuve + ".json"), JSON.stringify(rapport, null, 1));
 console.log(`\nVERDICT : ${verdict}`);
 process.exit(verdict === "PASSE" ? 0 : 1);

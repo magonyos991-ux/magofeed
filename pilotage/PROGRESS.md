@@ -2,6 +2,11 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 11/12/2026 (soir) — cycle T-009 : la carte devient mesurable par le moteur
+- **Changé** : les cinq essais de carte lisent Leaflet dans node_modules (bonne version seulement) avant cdnjs.
+- Avant : 0/5 mesurés ici. Après : 5/5 mesurés, 4 verts. essai-retour rouge sur 3 contrôles Firebase (gstatic bloqué ici) → T-010.
+- Branche `auto/t-009`, porte PASSE, contrôle ACCEPTE. Aucun changement de l'app elle-même : rien à voir sur l'iPhone.
+
 ## 11/12/2026 — mise en place du système autonome
 **Fait (mesuré)**
 - Mémoire permanente `pilotage/` (ce dossier) ; CLAUDE.md pointe dessus.

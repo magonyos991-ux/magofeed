@@ -44,6 +44,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { lireLeaflet } from "./leaflet-local.mjs";
 
 const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
@@ -53,18 +54,14 @@ const CDN=[
   ["/x/cluster.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js","text/javascript"],
   ["/x/cluster.css","https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css","text/css"]
 ];
-const cache={};
-for(const [chemin,url] of CDN){
-  /* CODE 2 ET NON 1. Ce telechargement se fait cote Node, avant le navigateur :
-     la coupure du navigateur ne le concerne pas. Mais un CDN injoignable ne dit
-     rien de l'application — il dit « je n'ai pas pu mesurer », et un 1 le
-     ferait passer pour un defaut mesure. Le rejet de fetch est attrape pour la
-     meme raison : non attrape, il sortait aussi en 1. */
-  let r=null;
-  try{ r=await fetch(url); }catch(e){ r=null; }
-  if(!r||!r.ok){console.error("  ECHEC : impossible de telecharger "+url+" ("+(r?r.status:"reseau injoignable")+") — ce passage n'a RIEN mesure");process.exit(2);}
-  cache[chemin]=await r.text();
-}
+/* LEAFLET : la copie de node_modules d'abord, cdnjs ensuite (outils/leaflet-local.mjs).
+   Le telechargement direct depuis cdnjs sortait en « non mesure » dans tout conteneur
+   qui ne voit pas cdnjs, dont celui du moteur autonome (mesure du 11/12/2026).
+   CODE 2, PAS 1, si ni l'une ni l'autre : un Leaflet introuvable ne dit rien de
+   l'application, il dit « je n'ai pas pu mesurer ». */
+let cache;
+try{ cache=await lireLeaflet(CDN); }
+catch(e){console.error("  ARRET : "+String(e&&e.message).slice(0,220)+" — cet essai n'a RIEN mesure");process.exit(2);}
 const srv=createServer(async(q,s)=>{
   let u=decodeURIComponent(q.url.split("?")[0]); if(u==="/")u="/index.html";
   const t=CDN.find(c=>c[0]===u);

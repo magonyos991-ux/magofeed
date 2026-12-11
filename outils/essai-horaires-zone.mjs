@@ -56,6 +56,7 @@ import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { lireLeaflet } from "./leaflet-local.mjs";
 
 const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
@@ -64,18 +65,14 @@ const CDN=[
   ["/x/leaflet.css","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css","text/css"],
   ["/x/cluster.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js","text/javascript"]
 ];
-const cache={};
-for(const [chemin,url] of CDN){
-  /* CODE 2, PAS 1. Ce telechargement se fait cote Node, avant le navigateur :
-     la coupure ne le concerne pas, et un CDN injoignable ne dit rien de
-     l'application. Il dit « je n'ai pas pu mesurer ». Le fetch nu sortait
-     aussi en code 1 par rejet non attrape : il est attrape. */
-  let r;
-  try{r=await fetch(url);}
-  catch(e){console.error("ARRET : "+url+" injoignable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");process.exit(2);}
-  if(!r.ok){console.error("ARRET : impossible de telecharger "+url+" ("+r.status+") — cet essai n'a RIEN mesure");process.exit(2);}
-  cache[chemin]=await r.text();
-}
+/* LEAFLET : la copie de node_modules d'abord, cdnjs ensuite (outils/leaflet-local.mjs).
+   Le telechargement direct depuis cdnjs sortait en « non mesure » dans tout conteneur
+   qui ne voit pas cdnjs, dont celui du moteur autonome (mesure du 11/12/2026).
+   CODE 2, PAS 1, si ni l'une ni l'autre : un Leaflet introuvable ne dit rien de
+   l'application, il dit « je n'ai pas pu mesurer ». */
+let cache;
+try{ cache=await lireLeaflet(CDN); }
+catch(e){console.error("  ARRET : "+String(e&&e.message).slice(0,220)+" — cet essai n'a RIEN mesure");process.exit(2);}
 const TSV=readFileSync(join(R,"outils/donnees-essai/overpass-paris-horaires.tsv"),"utf8");
 const LIGNES=TSV.split("\n").filter(l=>l.split("\t").length>=5).map(l=>{const c=l.split("\t");return {tp:c[0],id:c[1],la:+c[2],lo:+c[3]};});
 /* ══ UN JEU DE DONNEES VIDE RENDRAIT TROIS CONTROLES VERTS SANS RIEN MESURER

@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { lireLeaflet } from "./leaflet-local.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
 
 const R=RACINE;
@@ -23,21 +24,14 @@ const CDN=[
   ["/x/leaflet.css","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css","text/css"],
   ["/x/cluster.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js","text/javascript"]
 ];
-/* CE TELECHARGEMENT EST COTE NODE, HORS DU NAVIGATEUR : la coupure posee plus
-   bas ne le concerne pas, et c'est voulu — ce sont les VRAIS octets de Leaflet
-   et du greffon, que notre propre serveur resservira ensuite en local.
-   SORTIE 2 ET NON 1 : un CDN injoignable ne dit rien de l'application. Aucun
-   des six controles n'a alors ete execute : c'est une mesure absente, pas un
-   defaut mesure, et 1 la faisait lire comme « la carte tombe en tas de pins ».
-   Le fetch qui LEVE (DNS, proxy) sortait meme en 1 sans un mot. */
-const cache={};
-for(const [chemin,url] of CDN){
-  let r;
-  try{ r=await fetch(url); }
-  catch(e){console.error("  ARRET : "+url+" injoignable ("+String(e&&e.message).slice(0,90)+") — cet essai n'a RIEN mesure");process.exit(2);}
-  if(!r.ok){console.error("  ARRET : impossible de telecharger "+url+" ("+r.status+") — cet essai n'a RIEN mesure");process.exit(2);}
-  cache[chemin]=await r.text();
-}
+/* LEAFLET : la copie de node_modules d'abord, cdnjs ensuite (outils/leaflet-local.mjs).
+   Le telechargement direct depuis cdnjs sortait en « non mesure » dans tout conteneur
+   qui ne voit pas cdnjs, dont celui du moteur autonome (mesure du 11/12/2026).
+   CODE 2, PAS 1, si ni l'une ni l'autre : un Leaflet introuvable ne dit rien de
+   l'application, il dit « je n'ai pas pu mesurer ». */
+let cache;
+try{ cache=await lireLeaflet(CDN); }
+catch(e){console.error("  ARRET : "+String(e&&e.message).slice(0,220)+" — cet essai n'a RIEN mesure");process.exit(2);}
 const srv=createServer(async(q,s)=>{
   let u=decodeURIComponent(q.url.split("?")[0]); if(u==="/")u="/index.html";
   const t=CDN.find(c=>c[0]===u);

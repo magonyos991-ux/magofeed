@@ -8,13 +8,13 @@ Lu par `outils/moteur/choisir.mjs`. **Format strict** : chaque tâche commence p
 Origine de chaque tâche : `source` (mesure, Ilias, audit). Pas de tâche sans source.
 
 ## T-001 · Suppression de compte : le message « N donnée(s) à retirer » reste en français
-- statut: a-valider
+- statut: fait
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: audit 11/12 (mesuré dans le code)
 - branche: auto/t-001
-- preuve: outils/essai-toast-a-trous.mjs rouge avant (4 épreuves), vert ×3 après ; porte PASSE (pilotage/etat/porte-DERNIERE.json) ; contrôle indépendant REFUSE (service worker non bloqué) puis ACCEPTE
+- preuve: outils/essai-toast-a-trous.mjs rouge avant (4 épreuves), vert ×3 après ; porte PASSE (pilotage/etat/porte-auto-t-001.json) ; contrôle indépendant REFUSE (service worker non bloqué) puis ACCEPTE
 Dans `deleteAccount()`, `toast("Compte supprimé — "+r.restes+" donnée(s) à retirer, écris-moi")`.
 `tr()` cherche la phrase entière, qui n'existe jamais à cause du nombre : affichée en français
 dans les 9 autres langues, sur l'écran le plus sensible (RGPD). `francais-restant.mjs` ne le voit
@@ -87,7 +87,7 @@ l'exécution sur la vraie base reste une décision d'Ilias.
 - source: demande Ilias 11/12 §12 — « ne privilégie pas le tableau de bord au détriment des agents »
 - branche:
 - preuve:
-Seulement après une semaine de cycles réels. Lit pilotage/etat/journal.jsonl, BACKLOG, porte-DERNIERE.json.
+Seulement après une semaine de cycles réels. Lit pilotage/etat/journal.jsonl, BACKLOG, pilotage/etat/porte-*.json.
 
 ## T-008 · 32 essais laissent naître le service worker, que page.route ne voit pas
 - statut: a-faire
@@ -102,13 +102,13 @@ Seulement après une semaine de cycles réels. Lit pilotage/etat/journal.jsonl, 
 c'est utile, sinon ajouter la règle à controle-deploiement.mjs (une seule ligne, vraie par construction).
 
 ## T-009 · Rendre mesurables ici les essais de carte (Leaflet local)
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: batterie du 11/12 — 6 essais « non mesurés » ; essai-carte-doigt passe déjà grâce à sa copie locale
-- branche:
-- preuve:
+- branche: auto/t-009
+- preuve: outils/essai-leaflet-local.mjs rouge avant (6 échecs), vert après (14/14). Batterie des 5 essais : avant 0/5 mesurés (NON_MESURE, 0 s) ; après 5/5 mesurés, 4 verts (carte-fiche, carte-fond, carte-regroupement, horaires-zone). essai-retour mesure maintenant et rend 3 échecs : Firebase (gstatic) est bloqué dans ce conteneur → à expliquer dans T-010. Porte PASSE, contrôle indépendant ACCEPTE.
 Le moteur tourne dans un conteneur sans cdnjs : sans ça, il ne voit pas la carte, cœur de l'app. Reprendre le repli
 de essai-carte-doigt (node_modules/leaflet) dans carte-fiche, carte-fond, carte-regroupement, horaires-zone, retour,
 via un seul module partagé. Installer : `npm install --no-save leaflet@1.9.4 leaflet.markercluster@1.5.3 esbuild`.
@@ -123,7 +123,8 @@ via un seul module partagé. Installer : `npm install --no-save leaflet@1.9.4 le
 - branche:
 - preuve:
 nutrition-regles (lit un fichier temporaire d'une vieille session : défaut d'essai), carte-demontee, firestore-reseau,
-carte-boisson (délai). Pour chacun : défaut de l'app, de l'essai, ou du conteneur — prouvé, pas supposé.
+carte-boisson (délai). Ajouté par T-009 : essai-retour, désormais mesuré, rend 3 échecs liés à Firebase
+(« aucun compte créé », « module Firebase a tourné ») — gstatic est refusé par le proxy de ce conteneur. Pour chacun : défaut de l'app, de l'essai, ou du conteneur — prouvé, pas supposé.
 
 ## T-011 · Parcours de base sans accroc, de bout en bout
 - statut: a-faire

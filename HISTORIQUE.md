@@ -1023,3 +1023,7 @@ a d'abord REFUSÉ (le service worker échappait à la coupure réseau de
 l'essai), puis ACCEPTÉ. Le cycle a aussi révélé trois défauts du moteur
 lui-même, corrigés avant la livraison. Batterie complète du jour :
 61 essais, 46 verts, les 15 autres classés dans pilotage/TESTS.md.
+
+**11/12/2026 — moteur autonome, T-009.** Les cinq essais de carte téléchargeaient Leaflet depuis cdnjs, injoignable
+dans le conteneur du moteur : 0/5 mesurés. Un module partagé (outils/leaflet-local.mjs) lit d'abord node_modules, en
+1.9.4 / 1.5.3 seulement ; preuve outils/essai-leaflet-local.mjs. Après : 5/5 mesurés, 4 verts ; essai-retour bute sur gstatic (T-010).

@@ -28,6 +28,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { lireLeaflet } from "./leaflet-local.mjs";
 
 const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
@@ -36,27 +37,14 @@ const CDN=[
   ["/x/leaflet.css","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css","text/css"],
   ["/x/cluster.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js","text/javascript"]
 ];
-const cache={};
-for(const [chemin,url] of CDN){
-  /* CODE 2, PAS CODE 1. Ce telechargement part de Node, donc hors de la
-     coupure posee sur le navigateur, et il depend de cdnjs. S'il echoue,
-     l'essai n'a RIEN mesure : c'est un code 2 (« je n'ai pas pu mesurer »),
-     pas un code 1 (« j'ai mesure et c'est faux »). Les deux font echouer
-     l'etape du workflow, mais un seul dit la verite dans le journal — et c'est
-     ce journal qu'on lit a six heures du matin quand la mise en ligne est
-     bloquee. Un refus reseau levait en plus une exception non rattrapee : code
-     1 et pile illisible, pour un simple CDN injoignable. */
-  let r;
-  try { r = await fetch(url); }
-  catch (e) {
-    console.error("  ARRET : " + url + " injoignable (" + String(e && e.message).slice(0, 70)
-      + ") — cet essai n'a RIEN mesure");
-    process.exit(2);
-  }
-  if(!r.ok){console.error("  ARRET : impossible de telecharger "+url+" ("+r.status
-    +") — cet essai n'a RIEN mesure");process.exit(2);}
-  cache[chemin]=await r.text();
-}
+/* LEAFLET : la copie de node_modules d'abord, cdnjs ensuite (outils/leaflet-local.mjs).
+   Le telechargement direct depuis cdnjs sortait en « non mesure » dans tout conteneur
+   qui ne voit pas cdnjs, dont celui du moteur autonome (mesure du 11/12/2026).
+   CODE 2, PAS 1, si ni l'une ni l'autre : un Leaflet introuvable ne dit rien de
+   l'application, il dit « je n'ai pas pu mesurer ». */
+let cache;
+try{ cache=await lireLeaflet(CDN); }
+catch(e){console.error("  ARRET : "+String(e&&e.message).slice(0,220)+" — cet essai n'a RIEN mesure");process.exit(2);}
 const srv=createServer(async(q,s)=>{
   let u=decodeURIComponent(q.url.split("?")[0]); if(u==="/")u="/index.html";
   const t=CDN.find(c=>c[0]===u);
