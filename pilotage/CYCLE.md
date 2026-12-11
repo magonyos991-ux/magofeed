@@ -22,15 +22,19 @@ programmes (outils/moteur/), pas dans le jugement de la session.
 5. **Comprendre** : lire le code concerné via `texteApp()` / `reperesApp()` (règle de CLAUDE.md), et lire l'historique de la fonction avant de la changer.
 6. **Prouver le défaut d'abord** : écrire ou compléter un `outils/essai-*.mjs` qui échoue AVANT le correctif. Sans essai rouge, pas de correctif.
 7. **Corriger**, au style du fichier (ES5, commentaires en français qui disent pourquoi, textes traduits dans les 10 langues).
-8. **Porte** : `node outils/moteur/porte.mjs`. REFUSE → corriger et relancer (3 fois au plus dans le cycle).
-9. **Contrôle indépendant** : lancer un sous-agent qui n'a PAS vu le travail, avec seulement : la tâche, le diff, CLAUDE.md. Il répond ACCEPTE ou REFUSE avec raisons. REFUSE → retour à 7, ou abandon.
-   Écrire son verdict dans `pilotage/etat/controle-<branche>.json` : `{"verdict":"ACCEPTE","commit":"<git rev-parse HEAD jugé>","raisons":"…"}` (`<branche>` = nom de branche, `/` remplacé par `-`).
-10. **Sauvegarder** : commit en français qui explique le pourquoi (aucun nom de modèle d'IA), push de la branche `auto/t-xxx`.
+8. **Sauvegarder d'abord** : commit en français qui explique le pourquoi (aucun nom de modèle d'IA), push de la branche.
+   La porte et le contrôle jugent un code COMMITÉ ; sinon livrer.mjs refusera (« arbre non commité » / « le code a changé »).
+9. **Porte** : `node outils/moteur/porte.mjs` (complète). REFUSE → corriger, commiter, relancer (3 fois au plus dans le cycle).
+10. **Contrôle indépendant** : un sous-agent qui n'a PAS vu le travail reçoit la tâche, le diff, CLAUDE.md (et les captures
+    avant/après si c'est visuel). Il répond ACCEPTE ou REFUSE avec raisons. REFUSE → retour à 7.
+    Écrire son verdict dans `pilotage/etat/controle-<branche>.json` : `{"verdict":"ACCEPTE","commit":"<sortie de git rev-parse HEAD, 40 caractères>","raisons":"…"}`
+    (`<branche>` = nom de branche, `/` remplacé par `-`). Le sous-agent travaille dans une COPIE jetable (`git worktree add`) et ne pousse jamais.
 11. **Mettre en ligne** (depuis le 11/12/2026 au soir, Ilias veut que le moteur fasse « tout solo ») : `node outils/moteur/livrer.mjs`.
     Il refuse sans porte PASSE complète + contrôle ACCEPTE sur ce code-là, ou si main a avancé (alors : fusionner origin/main, relancer porte et contrôle).
     Il avance main en avance rapide et suit le déploiement. Si `fusion_auto` est false dans moteur.json : ouvrir une PR à la place.
-    Ensuite : BACKLOG (statut `fait`, preuve), PROGRESS, 2-3 lignes en bas de HISTORIQUE.md, `journal.mjs fin_cycle tache=T-xxx resultat=en-ligne`,
-    commit et livraison de ces notes par le même chemin (ou au cycle suivant).
+    Avant d'appeler livrer : BACKLOG (statut `fait`, preuve), PROGRESS, 2-3 lignes en bas de HISTORIQUE.md — dans le même commit
+    que le code, AVANT la porte (étape 8), pour que tout parte ensemble. Après : `journal.mjs fin_cycle tache=T-xxx resultat=en-ligne`.
+    livrer.mjs supprime la branche `auto/*` une fois en ligne (sinon choisir.mjs la croirait coupée et la reprendrait).
     **Résumé final pour Ilias** : ce qui a changé, en une phrase qu'il comprend, avec une capture avant/après si c'est visible.
     Déploiement en échec : ne jamais relancer le même run ; corriger sur une nouvelle branche, ou revenir en arrière par `git revert` livré de la même façon.
 12. **Échec** (porte ou contrôle toujours rouges) : `tentatives: +1`, cause écrite dans la tâche, statut `a-faire` (ou `bloque` à 3), `journal.mjs fin_cycle resultat=echec`. Passer à autre chose au cycle suivant.

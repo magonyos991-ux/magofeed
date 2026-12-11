@@ -64,7 +64,7 @@ if (!process.argv.includes("--hors-ligne")) {
   } catch (e) { sortir(3, { travail: false, raison: "verrou illisible (GitHub injoignable) : " + String(e.message).slice(0, 120) }); }
 }
 const brancheDe = t => cfg.branche_prefixe + t.id.toLowerCase();
-const coupees = taches.filter(t => branchesAuto.has(brancheDe(t)) && !branchesAvecPR.has(brancheDe(t)) && t.autonomie === "auto" && t.tentatives < cfg.tentatives_max_par_tache);
+const coupees = taches.filter(t => t.statut !== "fait" && branchesAuto.has(brancheDe(t)) && !branchesAvecPR.has(brancheDe(t)) && t.autonomie === "auto" && t.tentatives < cfg.tentatives_max_par_tache);
 for (const t of taches) if (branchesAuto.has(brancheDe(t)) && t.statut === "a-faire") t.statut = branchesAvecPR.has(brancheDe(t)) ? "a-valider" : "en-cours";
 const faites = new Set(taches.filter(t => t.statut === "fait").map(t => t.id));
 const candidates = taches.filter(t =>

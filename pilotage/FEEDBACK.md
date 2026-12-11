@@ -1,7 +1,7 @@
 # FEEDBACK — ce qu'Ilias valide, refuse, corrige
 
 Sert aussi de MEMORY.md (préférences du créateur). Ajouter en haut de chaque section, daté.
-Le moteur autonome **ajoute ici** chaque retour d'Ilias (via la PR ou le Studio), mot pour mot.
+Le moteur autonome **ajoute ici** chaque retour d'Ilias (message, commentaire, PR ou Studio), mot pour mot.
 
 ## Comment il veut qu'on travaille [demandé]
 - Français, phrases courtes, concret. Pas de théorie.

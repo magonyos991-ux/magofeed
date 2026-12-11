@@ -12,7 +12,10 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
   20h36) fusionnées dans main en avance rapide (a626746). Porte contre main : PASSE 26/28 ; déploiement GitHub Pages : succès.
 - Les cycles partent désormais de main (pilotage/ y est).
 - Direction d'animation validée (pop sans vibration ; zones denses = points discrets + piles) → T-012, T-013.
-- En attente : la veille catalogue hebdo pousse encore directement sur main ; la modifier demande l'accord explicite d'Ilias.
+- 22h31 : Ilias veut « tout solo ». Mise en ligne automatique par livrer.mjs (porte PASSE + contrôle ACCEPTE sur le même code).
+  Le contrôle indépendant a d'abord REFUSÉ livrer.mjs (5 défauts, dont 2 contournements prouvés) : tous corrigés avant livraison.
+- La veille catalogue hebdo passe désormais par la porte et livrer.mjs (modifiée avec l'accord d'Ilias).
+- Six tâches de design ajoutées (T-014 accueil en premier).
 
 ## 11/12/2026 — mise en place du système autonome
 **Fait (mesuré)**

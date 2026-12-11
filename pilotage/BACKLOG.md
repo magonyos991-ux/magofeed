@@ -2,7 +2,7 @@
 
 Lu par `outils/moteur/choisir.mjs`. **Format strict** : chaque tâche commence par
 `## T-NNN · titre` puis des lignes `- champ: valeur`.
-- `statut` : a-faire | en-cours | a-valider (branche poussée, attend Ilias) | fait | bloque | attente-ilias
+- `statut` : a-faire | en-cours | a-valider (branche poussée, PR ouverte : seulement si fusion_auto est désactivé) | fait | bloque | attente-ilias
 - `autonomie` : auto (le moteur peut la prendre) | ilias (jamais prise seule)
 - `priorite` : 1 (urgent) … 5 ; `tentatives` : échecs déjà subis ; `depend` : ids séparés par des virgules
 Origine de chaque tâche : `source` (mesure, Ilias, audit). Pas de tâche sans source.

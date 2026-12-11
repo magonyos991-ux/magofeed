@@ -48,7 +48,11 @@ if (!base) { console.log("\nVERDICT : REFUSE"); process.exit(1); }
 const fichiers = sh(`git diff --name-only ${base}...HEAD`).split("\n").filter(Boolean)
   .concat(sh("git diff --name-only HEAD").split("\n").filter(Boolean));
 const touches = [...new Set(fichiers)];
-const interdits = touches.filter(f => cfg.jamais_toucher.some(p => f === p || f.startsWith(p)));
+/* La liste des chemins interdits vient de la BASE, pas de la branche : une
+   branche ne peut pas se retirer elle-meme un interdit. */
+let jamais = cfg.jamais_toucher;
+try { jamais = JSON.parse(sh("git show " + base + ":pilotage/moteur.json")).jamais_toucher || jamais; } catch { /* base sans moteur.json : la copie locale */ }
+const interdits = touches.filter(f => jamais.some(p => f === p || f.startsWith(p)));
 noter("aucun fichier interdit touche", interdits.length === 0, interdits.join(", ") || `${touches.length} fichier(s) modifie(s)`);
 
 const ajouts = sh(`git diff ${base}...HEAD -U0`) + "\n" + sh("git diff HEAD -U0");
@@ -103,7 +107,7 @@ if (!process.argv.includes("--rapide")) {
 }
 
 const verdict = etapes.every(e => e.ok) ? "PASSE" : "REFUSE";
-const rapport = { date: new Date().toISOString(), branche, commit: sh("git rev-parse HEAD"), rapide: process.argv.includes("--rapide"), base, verdict, fichiers: touches, etapes };
+const rapport = { date: new Date().toISOString(), branche, commit: sh("git rev-parse HEAD"), propre: sh("git status --porcelain -- . ':!pilotage/etat'") === "", rapide: process.argv.includes("--rapide"), base, verdict, fichiers: touches, etapes };
 mkdirSync(join(R, "pilotage", "etat"), { recursive: true });
 writeFileSync(join(R, "pilotage", "etat", "porte-" + nomPreuve + ".json"), JSON.stringify(rapport, null, 1));
 console.log(`\nVERDICT : ${verdict}`);
