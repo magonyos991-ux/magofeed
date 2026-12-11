@@ -29,6 +29,9 @@ const noter = (nom, ok, detail = "") => { etapes.push({ nom, ok, detail: String(
 const lancer = (args, env = {}) => { const r = spawnSync(process.execPath, args, { cwd: R, encoding: "utf8", env: { ...process.env, MAGO_RACINE: R, ...env }, maxBuffer: 1 << 27, timeout: 600000 }); return { ok: r.status === 0, sortie: ((r.stdout || "") + (r.stderr || "")).trim() }; };
 
 const branche = sh("git rev-parse --abbrev-ref HEAD");
+/* « propre » au DEBUT et a la FIN : un arbre modifie puis remis en etat
+   pendant les essais ne doit pas passer pour du code commite et juge. */
+const propreAvant = sh("git status --porcelain -- . ':!pilotage/etat'") === "";
 const nomPreuve = branche.replace(/[^A-Za-z0-9._-]+/g, "-");
 noter("pas sur main", branche !== "main" && branche !== "HEAD", branche);
 
@@ -107,7 +110,7 @@ if (!process.argv.includes("--rapide")) {
 }
 
 const verdict = etapes.every(e => e.ok) ? "PASSE" : "REFUSE";
-const rapport = { date: new Date().toISOString(), branche, commit: sh("git rev-parse HEAD"), propre: sh("git status --porcelain -- . ':!pilotage/etat'") === "", rapide: process.argv.includes("--rapide"), base, verdict, fichiers: touches, etapes };
+const rapport = { date: new Date().toISOString(), branche, commit: sh("git rev-parse HEAD"), propre: propreAvant && sh("git status --porcelain -- . ':!pilotage/etat'") === "", rapide: process.argv.includes("--rapide"), base, verdict, fichiers: touches, etapes };
 mkdirSync(join(R, "pilotage", "etat"), { recursive: true });
 writeFileSync(join(R, "pilotage", "etat", "porte-" + nomPreuve + ".json"), JSON.stringify(rapport, null, 1));
 console.log(`\nVERDICT : ${verdict}`);

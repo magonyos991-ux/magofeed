@@ -42,9 +42,11 @@ Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Bais
 - source: demande Ilias 11/12 (§9 régressions graphiques, §12 captures avant/après)
 - branche:
 - preuve:
-`outils/moteur/captures.mjs` : 6 écrans (accueil, recherche, fiche boisson, fiche magasin, carte, réglages)
-× clair/sombre à 390×844, sur main et sur la branche, réseau coupé ; différence en pixels ; images dans
-pilotage/etat/captures/ ; branché dans porte.mjs (avertit, ne bloque pas : un changement visuel peut être voulu).
+`outils/captures-ecrans.mjs` (HORS de outils/moteur/, que le moteur n'a pas le droit de modifier) : 6 écrans (accueil,
+recherche, fiche boisson, fiche magasin, carte, réglages) × clair/sombre à 390×844, réseau coupé, base fabriquée ;
+`--avant <commit>` capture une autre version dans un arbre à part ; différence en pixels ; images dans
+pilotage/etat/captures/<branche>/. Appelé par le cycle (étape 9 de CYCLE.md), PAS par porte.mjs : il avertit, il ne
+bloque pas (un changement visuel peut être voulu) ; le contrôle indépendant regarde les images.
 
 ## T-004 · Essais hors déploiement : lesquels doivent entrer dans pages.yml
 - statut: a-faire
@@ -168,7 +170,7 @@ Ilias aime A (points discrets) ET B (piles) ; proposé le 11/12 : les deux combi
 
 ## Méthode commune aux tâches de design (T-014 à T-018)
 Ilias a délégué le design (« je veux que tu fasses tout solo », 11/12). Pour chaque écran :
-1. Captures de l'existant (390×844, clair ET sombre) via outils/moteur/captures (T-003).
+1. Captures de l'existant (390×844, clair ET sombre) via outils/captures-ecrans.mjs (T-003).
 2. **Trois pistes** différentes, en vraies maquettes (page HTML rendue et capturée, ou canevas Design), dans l'identité
    actuelle : fond crème #f4f2ee, Space Grotesk, orange d'action #e67e22, statuts vert/orange/rouge, logo M + point or,
    **zéro émoji**, cibles ≥ 44 px, contraste AA. Pas de refonte de l'identité.

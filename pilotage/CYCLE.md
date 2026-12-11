@@ -5,6 +5,7 @@ Il est volontairement court et mécanique. Les garde-fous chiffrés sont dans de
 programmes (outils/moteur/), pas dans le jugement de la session.
 
 ## Avant tout
+- Le moteur ne modifie JAMAIS ses propres garde-fous (`outils/moteur/`, `pilotage/moteur.json`) : la porte le refuse. Un outil dont il a besoin va dans `outils/`.
 - Ne pousser sur `main` QUE par `node outils/moteur/livrer.mjs`. Ne jamais lancer serveur.yml, ios.yml, android.yml.
 - Ne jamais écrire dans la vraie base Firestore. Les essais coupent le réseau ; un essai qui sort est un défaut.
 - Ne jamais toucher les chemins de `pilotage/moteur.json` → `jamais_toucher`.
@@ -24,7 +25,7 @@ programmes (outils/moteur/), pas dans le jugement de la session.
 7. **Corriger**, au style du fichier (ES5, commentaires en français qui disent pourquoi, textes traduits dans les 10 langues).
 8. **Sauvegarder d'abord** : commit en français qui explique le pourquoi (aucun nom de modèle d'IA), push de la branche.
    La porte et le contrôle jugent un code COMMITÉ ; sinon livrer.mjs refusera (« arbre non commité » / « le code a changé »).
-9. **Porte** : `node outils/moteur/porte.mjs` (complète). REFUSE → corriger, commiter, relancer (3 fois au plus dans le cycle).
+9. **Porte** : `node outils/moteur/porte.mjs` (complète). Si le changement se voit : `node outils/captures-ecrans.mjs --avant origin/main` (dès que T-003 existe), images pour le contrôle et le résumé. REFUSE → corriger, commiter, relancer (3 fois au plus dans le cycle).
 10. **Contrôle indépendant** : un sous-agent qui n'a PAS vu le travail reçoit la tâche, le diff, CLAUDE.md (et les captures
     avant/après si c'est visuel). Il répond ACCEPTE ou REFUSE avec raisons. REFUSE → retour à 7.
     Écrire son verdict dans `pilotage/etat/controle-<branche>.json` : `{"verdict":"ACCEPTE","commit":"<sortie de git rev-parse HEAD, 40 caractères>","raisons":"…"}`

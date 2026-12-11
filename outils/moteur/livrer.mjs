@@ -26,7 +26,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const R = process.env.MAGO_RACINE || join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const sh = (c) => String(execSync(c, { cwd: R, encoding: "utf8", maxBuffer: 1 << 26 }) ?? "").trim();
+const sh = (c) => String(execSync(c, { cwd: R, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] }) ?? "").trim();
 const refuser = (raison) => { console.log("LIVRAISON REFUSEE : " + raison); journal("livraison_refusee", raison); process.exit(1); };
 function journal(type, note) { try { execSync(`node outils/moteur/journal.mjs ${type} "branche=${branche}" ${JSON.stringify("note=" + String(note).slice(0, 300))}`, { cwd: R, stdio: "ignore" }); } catch { /* le journal ne bloque pas */ } }
 

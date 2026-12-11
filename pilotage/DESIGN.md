@@ -28,4 +28,4 @@ Valeurs **lues dans app.css le 11/12/2026**, pas recopiées d'un souvenir.
 
 ## Méthode
 - Toute direction nouvelle = **trois pistes en maquettes**, choix motivé par FEEDBACK.md, captures avant/après dans le résumé. Depuis le 11/12 au soir, Ilias délègue le choix (« tout solo ») ; l'identité de marque (logo, couleurs de marque, police) reste à lui.
-- Régression visuelle : captures Playwright 390×844 clair + sombre, comparées à celles du dernier commit de main (outils/moteur/, à venir).
+- Régression visuelle : captures Playwright 390×844 clair + sombre, comparées à main (outils/captures-ecrans.mjs, tâche T-003).
