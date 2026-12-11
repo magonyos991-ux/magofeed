@@ -1007,3 +1007,7 @@ passée rouge en écrivant les deux nouvelles : l'espion posé sur
 `overpass-api.de` restait prioritaire et renvoyait l'épreuve suivante sur le
 vrai réseau. `pg.unroute()` après usage. Un essai qui mesure le réseau au lieu
 du sujet est un essai qui ment ; celui-là l'a dit tout seul.
+
+**11/12/2026 — moteur autonome, T-009.** Les cinq essais de carte téléchargeaient Leaflet depuis cdnjs, injoignable
+dans le conteneur du moteur : 0/5 mesurés. Un module partagé (outils/leaflet-local.mjs) lit d'abord node_modules, en
+1.9.4 / 1.5.3 seulement ; preuve outils/essai-leaflet-local.mjs. Après : 5/5 mesurés, 4 verts ; essai-retour bute sur gstatic (T-010).

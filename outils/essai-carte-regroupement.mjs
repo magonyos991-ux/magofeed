@@ -24,13 +24,6 @@ const CDN=[
   ["/x/leaflet.css","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css","text/css"],
   ["/x/cluster.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js","text/javascript"]
 ];
-/* CE TELECHARGEMENT EST COTE NODE, HORS DU NAVIGATEUR : la coupure posee plus
-   bas ne le concerne pas, et c'est voulu — ce sont les VRAIS octets de Leaflet
-   et du greffon, que notre propre serveur resservira ensuite en local.
-   SORTIE 2 ET NON 1 : un CDN injoignable ne dit rien de l'application. Aucun
-   des six controles n'a alors ete execute : c'est une mesure absente, pas un
-   defaut mesure, et 1 la faisait lire comme « la carte tombe en tas de pins ».
-   Le fetch qui LEVE (DNS, proxy) sortait meme en 1 sans un mot. */
 /* LEAFLET : la copie de node_modules d'abord, cdnjs ensuite (outils/leaflet-local.mjs).
    Le telechargement direct depuis cdnjs sortait en « non mesure » dans tout conteneur
    qui ne voit pas cdnjs, dont celui du moteur autonome (mesure du 11/12/2026).
