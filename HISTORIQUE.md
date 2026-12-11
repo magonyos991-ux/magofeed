@@ -1007,3 +1007,19 @@ passée rouge en écrivant les deux nouvelles : l'espion posé sur
 `overpass-api.de` restait prioritaire et renvoyait l'épreuve suivante sur le
 vrai réseau. `pg.unroute()` après usage. Un essai qui mesure le réseau au lieu
 du sujet est un essai qui ment ; celui-là l'a dit tout seul.
+
+### 11/12/2026 — le système autonome, et son premier cycle réel
+
+Ilias ne veut plus découvrir les bugs lui-même. Mis en place : la mémoire
+`pilotage/` et un moteur (`outils/moteur/`) qui choisit une tâche, la prouve
+par un essai rouge, la corrige, la fait juger par une porte mécanique puis
+par un sous-agent qui n'a pas vu le travail, et pousse une branche `auto/*`.
+**Il ne pousse jamais main.** Livré éteint : Ilias l'allume.
+
+Premier cycle, T-001, trouvé par l'audit et non par un utilisateur : après
+une suppression de compte incomplète, le message « N donnée(s) à retirer »
+restait en français dans les neuf autres langues. Le contrôleur indépendant
+a d'abord REFUSÉ (le service worker échappait à la coupure réseau de
+l'essai), puis ACCEPTÉ. Le cycle a aussi révélé trois défauts du moteur
+lui-même, corrigés avant la livraison. Batterie complète du jour :
+61 essais, 46 verts, les 15 autres classés dans pilotage/TESTS.md.
