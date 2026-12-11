@@ -53,7 +53,12 @@ function lancer(nom) {
     p.on("close", (code, signal) => {
       clearTimeout(minuterie);
       const dur = Date.now() - t0;
-      const verdict = signal === "SIGKILL" ? "DELAI" : (code === 0 ? "VERT" : "ROUGE");
+      /* « NON_MESURE » : l'essai dit lui-meme qu'il n'a rien pu mesurer (code 2,
+         ou « RIEN mesure » quand un essai plus ancien sort en 1). Le compter
+         ROUGE ferait accuser l'app d'un reseau bloque ; le compter VERT
+         ferait croire qu'on a verifie. Il a sa propre case. */
+      const nonMesure = code === 2 || /RIEN mesur/i.test(txt);
+      const verdict = signal === "SIGKILL" ? "DELAI" : (code === 0 ? "VERT" : (nonMesure ? "NON_MESURE" : "ROUGE"));
       res({ essai: nom, verdict, code, duree_ms: dur, fin: txt.trim().split("\n").slice(-6).join("\n").slice(-900) });
     });
   });
@@ -72,7 +77,7 @@ for (const nom of liste) {
   if (dejaFaits.has(nom)) continue;
   const r = await lancer(nom);
   resultats.push(r);
-  console.log(`${r.verdict.padEnd(5)} ${String(Math.round(r.duree_ms / 1000)).padStart(4)} s  ${nom}`);
+  console.log(`${r.verdict.padEnd(10)} ${String(Math.round(r.duree_ms / 1000)).padStart(4)} s  ${nom}`);
   writeFileSync(sortie, JSON.stringify(bilanDe(false), null, 1));
 }
 function bilanDe(complet) { return {
@@ -80,11 +85,12 @@ function bilanDe(complet) { return {
   commit: (() => { try { return readFileSync(join(RACINE, ".git/HEAD"), "utf8").trim(); } catch { return "?"; } })(),
   total: resultats.length,
   verts: resultats.filter(r => r.verdict === "VERT").length,
-  rouges: resultats.filter(r => r.verdict !== "VERT").map(r => r.essai),
+  rouges: resultats.filter(r => r.verdict === "ROUGE" || r.verdict === "DELAI").map(r => r.essai),
+  nonMesures: resultats.filter(r => r.verdict === "NON_MESURE").map(r => r.essai),
   complet, prevus: liste.length,
   resultats,
 }; }
 const bilan = bilanDe(true);
 writeFileSync(sortie, JSON.stringify(bilan, null, 1));
-console.log(`\n${bilan.verts}/${bilan.total} verts` + (bilan.rouges.length ? ` — rouges : ${bilan.rouges.join(", ")}` : ""));
+console.log(`\n${bilan.verts}/${bilan.total} verts` + (bilan.rouges.length ? ` — rouges : ${bilan.rouges.join(", ")}` : "") + (bilan.nonMesures.length ? ` — non mesures ici : ${bilan.nonMesures.join(", ")}` : ""));
 process.exit(bilan.rouges.length ? 1 : 0);

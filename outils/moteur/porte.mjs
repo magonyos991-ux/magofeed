@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 
 const R = process.env.MAGO_RACINE || join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const cfg = JSON.parse(readFileSync(join(R, "pilotage", "moteur.json"), "utf8"));
-const sh = (c, o = {}) => execSync(c, { cwd: R, encoding: "utf8", maxBuffer: 1 << 28, ...o }).trim();
+const sh = (c, o = {}) => String(execSync(c, { cwd: R, encoding: "utf8", maxBuffer: 1 << 28, ...o }) ?? "").trim();
 const etapes = [];
 const noter = (nom, ok, detail = "") => { etapes.push({ nom, ok, detail: String(detail).slice(0, 1500) }); console.log(`${ok ? "ok   " : "NON  "} ${nom}${detail ? " — " + String(detail).split("\n")[0].slice(0, 160) : ""}`); };
 const lancer = (args, env = {}) => { const r = spawnSync(process.execPath, args, { cwd: R, encoding: "utf8", env: { ...process.env, MAGO_RACINE: R, ...env }, maxBuffer: 1 << 27, timeout: 600000 }); return { ok: r.status === 0, sortie: ((r.stdout || "") + (r.stderr || "")).trim() }; };
@@ -32,9 +32,18 @@ const branche = sh("git rev-parse --abbrev-ref HEAD");
 noter("pas sur main", branche !== "main" && branche !== "HEAD", branche);
 
 /* La base est origin/main. MOTEUR_BASE permet de juger une branche partie
-   d'une autre (ex. tant que le moteur lui-meme n'est pas fusionne dans main). */
-let base = process.env.MOTEUR_BASE || "origin/main";
-try { sh("git rev-parse --verify " + base); } catch { base = "main"; }
+   d'une autre (ex. tant que le moteur lui-meme n'est pas fusionne dans main).
+   UNE BASE INTROUVABLE EST UN REFUS, PAS UN REPLI. Premiere version : si la
+   base demandee n'existait pas, la porte jugeait contre « main » sans le
+   dire, et comparait donc la branche a autre chose que ce qu'on lui avait
+   demande (vu le 11/12 : 19 fichiers juges au lieu de 5). */
+const demandee = process.env.MOTEUR_BASE || "origin/main";
+let base = null;
+for (const b of [demandee, demandee.replace(/^origin\//, "")]) {
+  try { sh("git rev-parse --verify --quiet " + b + "^{commit}", { stdio: ["ignore", "pipe", "ignore"] }); base = b; break; } catch { /* essayer la suivante */ }
+}
+noter("base de comparaison trouvee", !!base, base || ("introuvable : " + demandee));
+if (!base) { console.log("\nVERDICT : REFUSE"); process.exit(1); }
 const fichiers = sh(`git diff --name-only ${base}...HEAD`).split("\n").filter(Boolean)
   .concat(sh("git diff --name-only HEAD").split("\n").filter(Boolean));
 const touches = [...new Set(fichiers)];
@@ -67,8 +76,9 @@ if (!process.argv.includes("--rapide")) {
   const sortie = join(R, "pilotage", "etat", "batterie-branche.json");
   lancer([join("outils", "moteur", "batterie.mjs"), "--sortie=" + sortie]);
   const bat = JSON.parse(readFileSync(sortie, "utf8"));
-  const regressions = [], preexistants = [];
+  const regressions = [], preexistants = [], nonMesures = [...(bat.nonMesures || [])];
   if (bat.rouges.length) {
+    /* Les « non mesures » de la branche ne sont pas rejoues : ils ne disent rien. */
     /* Rejouer les rouges sur main, dans un arbre a part, pour classer. */
     const arbre = "/tmp/porte-main-" + process.pid;
     try {
@@ -76,12 +86,16 @@ if (!process.argv.includes("--rapide")) {
       sh(`ln -s ${join(R, "node_modules")} ${join(arbre, "node_modules")}`, { stdio: "ignore" });
       for (const e of bat.rouges) {
         const r = spawnSync(process.execPath, [join("outils", e + ".mjs")], { cwd: arbre, encoding: "utf8", env: { ...process.env, MAGO_RACINE: arbre }, timeout: 300000 });
-        (r.status === 0 ? regressions : preexistants).push(e);
+        /* Sur la base aussi, « non mesure » (code 2 ou ARRET/RIEN mesure)
+           ne prouve rien : on le range a part, jamais en regression. */
+        if (r.status === 0) regressions.push(e);
+        else if (r.status === 2 || /RIEN mesur/i.test((r.stdout || "") + (r.stderr || ""))) nonMesures.push(e);
+        else preexistants.push(e);
       }
     } finally { try { sh(`git worktree remove --force ${arbre}`); } catch { rmSync(arbre, { recursive: true, force: true }); } }
   }
   noter(`batterie du deploiement (${bat.verts}/${bat.total} verts)`, regressions.length === 0,
-    (regressions.length ? "REGRESSION : " + regressions.join(", ") + ". " : "") + (preexistants.length ? "rouge aussi sur main (preexistant) : " + preexistants.join(", ") : ""));
+    (regressions.length ? "REGRESSION : " + regressions.join(", ") + ". " : "") + (preexistants.length ? "rouge aussi sur la base (preexistant) : " + preexistants.join(", ") + ". " : "") + (nonMesures.length ? "NON MESURE ici (a mesurer ailleurs) : " + [...new Set(nonMesures)].join(", ") : ""));
 }
 
 const verdict = etapes.every(e => e.ok) ? "PASSE" : "REFUSE";
