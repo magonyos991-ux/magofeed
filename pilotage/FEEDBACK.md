@@ -20,7 +20,7 @@ Le moteur autonome **ajoute ici** chaque retour d'Ilias (via la PR ou le Studio)
   Proposition faite : maquette « Expressif, sans vibration » (arrivée totale 0,25 s quel que soit le nombre ;
   magasins collés regroupés en bulles numérotées). **Verdict : « oui c'est bon » pour le pop.**
 - Bulles noires numérotées pour les zones denses : **« je trouve ça grave moche »** (refusé). Trois options proposées
-  sans bulle (A points discrets, B piles, C halos). Réponse : **« j'aime énormément A et B »** → proposé A+B combinés.
+  sans bulle (A points discrets, B piles, C halos). Réponse : **« j'aime énormément A et B »** → proposé A+B combinés → **validé : « ok faisons ça »**.
 - Succès dans un an mesuré en **revenus** (dons, vérifications payantes, autre).
 
 ## Validé [demandé]
