@@ -161,4 +161,4 @@ mouvement réduit ; capture avant/après.
 - source: Ilias 11/12 — bulles numérotées « grave moche »
 - branche:
 - preuve:
-Attend son choix entre A (points discrets, recommandé), B (piles), C (halos) sur la maquette « Zone bondée ».
+Ilias aime A (points discrets) ET B (piles) ; proposé le 11/12 : les deux combinés (maquette « A + B combinés » : petits points pour tous, gros pin pour ceux qui l'ont, pile « +N » quand deux de ceux-là se touchent). Attend son oui.
