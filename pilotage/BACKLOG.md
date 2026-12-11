@@ -88,3 +88,39 @@ l'exécution sur la vraie base reste une décision d'Ilias.
 - branche:
 - preuve:
 Seulement après une semaine de cycles réels. Lit pilotage/etat/journal.jsonl, BACKLOG, porte-DERNIERE.json.
+
+## T-008 · 32 essais laissent naître le service worker, que page.route ne voit pas
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: contrôle indépendant de T-001 (11/12) + comptage : 32 essais sans `serviceWorkers: "block"`, dont 15 dans pages.yml
+- branche:
+- preuve:
+**Mesurer avant de corriger** : le contrôleur n'a trouvé AUCUNE fuite réelle sur T-001 une fois la mesure isolée
+(PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS=1 + ctx.route). Faire la même mesure par essai ; ne bloquer que si
+c'est utile, sinon ajouter la règle à controle-deploiement.mjs (une seule ligne, vraie par construction).
+
+## T-009 · Rendre mesurables ici les essais de carte (Leaflet local)
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: batterie du 11/12 — 6 essais « non mesurés » ; essai-carte-doigt passe déjà grâce à sa copie locale
+- branche:
+- preuve:
+Le moteur tourne dans un conteneur sans cdnjs : sans ça, il ne voit pas la carte, cœur de l'app. Reprendre le repli
+de essai-carte-doigt (node_modules/leaflet) dans carte-fiche, carte-fond, carte-regroupement, horaires-zone, retour,
+via un seul module partagé. Installer : `npm install --no-save leaflet@1.9.4 leaflet.markercluster@1.5.3 esbuild`.
+
+## T-010 · Quatre essais rouges hors déploiement à expliquer
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- depend: T-009
+- source: batterie du 11/12 (voir TESTS.md)
+- branche:
+- preuve:
+nutrition-regles (lit un fichier temporaire d'une vieille session : défaut d'essai), carte-demontee, firestore-reseau,
+carte-boisson (délai). Pour chacun : défaut de l'app, de l'essai, ou du conteneur — prouvé, pas supposé.

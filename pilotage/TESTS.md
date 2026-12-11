@@ -1,0 +1,35 @@
+# TESTS — couverture et derniers résultats réels
+
+Régénérer : `node outils/moteur/batterie.mjs --tous` (≈ 1 h ici) ou sans option pour les essais du déploiement.
+Trois verdicts : **VERT**, **ROUGE** (l'app ou l'essai a un défaut), **NON MESURÉ** (l'essai dit lui-même qu'il n'a rien pu mesurer).
+Ne jamais compter un « non mesuré » comme vert.
+
+## Mesure du 11/12/2026, conteneur cloud, sur le code de main (a856f53)
+**61 essais dans outils/. 46 verts.** Les 15 autres, classés par cause après relecture et rejeu :
+
+| Essai | Verdict | Cause | Suite |
+|---|---|---|---|
+| carte-fiche, carte-fond, carte-regroupement, horaires-zone, retour | non mesuré | Leaflet sur cdnjs bloqué ici ; ils n'utilisent pas la copie locale | T-009 |
+| carte-doigt | **vert** au rejeu | utilise la copie locale de Leaflet une fois installée | — |
+| demarrage-leger | non mesuré | demande esbuild + le SDK Firebase (gstatic bloqué) | T-009 |
+| amorcage | non mesuré (1 scène) | émulateur Firestore absent (téléchargement bloqué) | limite du conteneur |
+| site-allege | rouge | gstatic bloqué, connu depuis le 05/12 | limite du conteneur |
+| zone-reelle | rouge | interroge la vraie base (firestore.googleapis.com) | essai réseau par nature |
+| recherche-rendu, fiche-sans-reponse | **vert** au rejeu | faux rouges : deux batteries en parallèle se disputaient un port fixe | ne jamais lancer deux batteries à la fois |
+| nutrition-regles | rouge | **défaut d'essai** : lit un fichier temporaire d'une ancienne session (`/tmp/claude-0/.../off-hits.json`) | T-010 |
+| carte-demontee | rouge | « Leaflet non chargé », 9 contrôles en échec | T-010 |
+| firestore-reseau | rouge | 1 contrôle en échec | T-010 |
+| carte-boisson | délai (240 s) | ne finit pas | T-010 |
+
+**Au déploiement (pages.yml), 28 essais** : 25 verts, `site-allege` rouge (préexistant), `retour` et `carte-fiche`
+non mesurés ici — ils tournent sur GitHub, qui a le réseau.
+
+## Ce qui n'est couvert par aucun essai automatique
+Mesuré par recherche des noms de fonctions dans les essais (indicatif, pas une preuve d'absence) :
+- connexion / déconnexion (`signOut`), suppression de compte de bout en bout (seul son message est éprouvé, T-001) ;
+- scanner de codes-barres sur une vraie caméra, reconnaissance IA (`identifyDrink`, `identifyFridge`) ;
+- système d'amis, classement (`leaderboard`), installation PWA (`beforeinstallprompt`).
+
+## Ce qui ne se teste que sur un vrai appareil
+Caméra et scan, notifications push, installation sur l'écran d'accueil, mémoire de l'iPhone sur une longue session,
+GPS en mouvement. Le moteur les liste ; c'est Ilias qui les valide.
