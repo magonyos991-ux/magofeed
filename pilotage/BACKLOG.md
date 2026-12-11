@@ -37,7 +37,7 @@ Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Bais
 ## T-003 · Captures avant/après automatiques pour chaque changement
 - statut: a-faire
 - autonomie: auto
-- priorite: 2
+- priorite: 1
 - tentatives: 0
 - source: demande Ilias 11/12 (§9 régressions graphiques, §12 captures avant/après)
 - branche:
@@ -165,3 +165,74 @@ mouvement réduit ; capture avant/après.
 - preuve:
 Ilias aime A (points discrets) ET B (piles) ; proposé le 11/12 : les deux combinés (maquette « A + B combinés » : petits points pour tous, gros pin pour ceux qui l'ont, pile « +N » quand deux de ceux-là se touchent). **Validé par Ilias le 11/12 (« ok faisons ça »).**
 À faire : petits points de couleur (≈9 px, statut vert/orange/rouge/gris) pour tous les magasins ; gros pin seulement pour ceux qui ont la boisson cherchée (ou « possible ») ; quand deux gros pins se chevauchent, pile avec « +N » blanc. Plus aucune bulle noire numérotée. En zoomant, tout redevient pin. Preuve : essai sur une zone fabriquée de 300 magasins — aucun gros pin ne chevauche un autre, zéro bulle numérotée, pop ≤ 0,3 s ; captures avant/après clair et sombre. Maquette de référence : « A + B combinés ».
+
+## Méthode commune aux tâches de design (T-014 à T-018)
+Ilias a délégué le design (« je veux que tu fasses tout solo », 11/12). Pour chaque écran :
+1. Captures de l'existant (390×844, clair ET sombre) via outils/moteur/captures (T-003).
+2. **Trois pistes** différentes, en vraies maquettes (page HTML rendue et capturée, ou canevas Design), dans l'identité
+   actuelle : fond crème #f4f2ee, Space Grotesk, orange d'action #e67e22, statuts vert/orange/rouge, logo M + point or,
+   **zéro émoji**, cibles ≥ 44 px, contraste AA. Pas de refonte de l'identité.
+3. **Choisir** avec les goûts notés dans FEEDBACK.md et DESIGN.md (expressif sans vibration, rien d'empilé, l'info utile
+   d'abord, rien d'illogiquement placé) ; écrire en 3 lignes pourquoi celle-ci dans la tâche.
+4. Implémenter, essai Playwright du parcours de l'écran, captures après, porte, contrôle indépendant (qui juge AUSSI
+   les captures avant/après), livrer.
+5. Résumé à Ilias : une phrase + capture avant/après. S'il n'aime pas, son retour devient une tâche.
+
+## T-014 · Accueil : l'écran principal (carte + boissons) repensé
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- depend: T-003, T-011
+- source: Ilias 11/12 — « surtout l'interface de l'accueil … où tu vois la map les boissons etc l'écran principal »
+- branche:
+- preuve:
+Question à résoudre par les maquettes : en arrivant, qu'est-ce que l'œil doit voir en premier ? (proposition de départ :
+la recherche, puis « près de toi maintenant » — ce qui est confirmé en rayon à moins de 1 km — puis la carte). Méthode commune.
+
+## T-015 · Fiche boisson : design des détails
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- depend: T-014
+- source: Ilias 11/12 — « le design des détails de boisson »
+- branche:
+- preuve:
+L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
+
+## T-016 · Images des boissons sans photo officielle
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- depend: T-003
+- source: Ilias 11/12 — « les images de boissons qui n'ont pas de photo officiel »
+- branche:
+- preuve:
+Partir de data/drinkart.js (gabarits par marque + gabarit générique). Mesurer d'abord combien de fiches tombent sur le
+gabarit générique. Viser un dessin propre et reconnaissable (forme du contenant, couleurs de la saveur, nom écrit en texte).
+**Ne jamais imiter le logo officiel d'une marque** : nom en typographie maison, forme générique. Méthode commune.
+
+## T-017 · Liste et recherche de magasins
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- depend: T-013
+- source: Ilias 11/12 — « la recherche des magasins avec les pins » ; prolonge T-012/T-013
+- branche:
+- preuve:
+Cohérence entre la liste et la carte (mêmes 3 statuts, même ordre « sûr d'abord »). Méthode commune.
+
+## T-018 · Tour du propriétaire : écrans vides, chargements, erreurs
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- depend: T-003
+- source: demande initiale d'Ilias §9 (écrans vides, de chargement, messages d'erreur)
+- branche:
+- preuve:
+Capturer chaque état vide / chargement / erreur de l'app, en faire la liste, et créer une tâche par défaut trouvé.
+Ne rien corriger dans cette tâche-ci : elle produit des tâches (avec leur source), pas du code.

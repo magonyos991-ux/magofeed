@@ -103,7 +103,7 @@ if (!process.argv.includes("--rapide")) {
 }
 
 const verdict = etapes.every(e => e.ok) ? "PASSE" : "REFUSE";
-const rapport = { date: new Date().toISOString(), branche, base, verdict, fichiers: touches, etapes };
+const rapport = { date: new Date().toISOString(), branche, commit: sh("git rev-parse HEAD"), rapide: process.argv.includes("--rapide"), base, verdict, fichiers: touches, etapes };
 mkdirSync(join(R, "pilotage", "etat"), { recursive: true });
 writeFileSync(join(R, "pilotage", "etat", "porte-" + nomPreuve + ".json"), JSON.stringify(rapport, null, 1));
 console.log(`\nVERDICT : ${verdict}`);

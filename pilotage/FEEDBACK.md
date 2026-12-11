@@ -23,6 +23,13 @@ Le moteur autonome **ajoute ici** chaque retour d'Ilias (via la PR ou le Studio)
   sans bulle (A points discrets, B piles, C halos). Réponse : **« j'aime énormément A et B »** → proposé A+B combinés → **validé : « ok faisons ça »**.
 - Succès dans un an mesuré en **revenus** (dons, vérifications payantes, autre).
 
+## 11/12, 22h31 [demandé] — « je veux que tu fasses tout solo »
+Mot pour mot : « si t'as d'autre idée de design comme tu viens de faire sur la recherche des magasins avec les pins,
+ou le design des détails de boisson, ou les images de boissons qui n'ont pas de photo officiel, ou surtout
+l'interface de l'accueil de Magofeed ou tu vois la map les boissons etc l'écran principal bref je veux que tu fasses
+tout solo ». Donc : proposer ET décider ET livrer le design, sans lui demander. Ce qu'il a validé ce soir donne le cap :
+expressif mais sans vibration, rien d'empilé, l'info utile d'abord, zéro émoji, identité actuelle (crème, Space Grotesk, orange).
+
 ## Validé [demandé]
 - Logo M + point or (avec Moha). Space Grotesk, fond crème.
 - Carte façon VTC, pins à 3 niveaux, tracé « Y aller » à pied statique (pas de suivi GPS temps réel).

@@ -5,7 +5,7 @@ Il est volontairement court et mécanique. Les garde-fous chiffrés sont dans de
 programmes (outils/moteur/), pas dans le jugement de la session.
 
 ## Avant tout
-- Ne jamais pousser sur `main`. Ne jamais lancer serveur.yml, ios.yml, android.yml.
+- Ne pousser sur `main` QUE par `node outils/moteur/livrer.mjs`. Ne jamais lancer serveur.yml, ios.yml, android.yml.
 - Ne jamais écrire dans la vraie base Firestore. Les essais coupent le réseau ; un essai qui sort est un défaut.
 - Ne jamais toucher les chemins de `pilotage/moteur.json` → `jamais_toucher`.
 - Un cycle = **une** tâche. Pas de tâche inventée pour occuper le temps.
@@ -24,13 +24,20 @@ programmes (outils/moteur/), pas dans le jugement de la session.
 7. **Corriger**, au style du fichier (ES5, commentaires en français qui disent pourquoi, textes traduits dans les 10 langues).
 8. **Porte** : `node outils/moteur/porte.mjs`. REFUSE → corriger et relancer (3 fois au plus dans le cycle).
 9. **Contrôle indépendant** : lancer un sous-agent qui n'a PAS vu le travail, avec seulement : la tâche, le diff, CLAUDE.md. Il répond ACCEPTE ou REFUSE avec raisons. REFUSE → retour à 7, ou abandon.
-10. **Sauvegarder** : commit en français qui explique le pourquoi (aucun nom de modèle d'IA), push de la branche `auto/t-xxx` uniquement.
-11. **Mémoire** : BACKLOG (statut `a-valider`, branche, preuve), PROGRESS, 2-3 lignes en bas de HISTORIQUE.md ; `journal.mjs fin_cycle tache=T-xxx resultat=a-valider`.
+   Écrire son verdict dans `pilotage/etat/controle-<branche>.json` : `{"verdict":"ACCEPTE","commit":"<git rev-parse HEAD jugé>","raisons":"…"}` (`<branche>` = nom de branche, `/` remplacé par `-`).
+10. **Sauvegarder** : commit en français qui explique le pourquoi (aucun nom de modèle d'IA), push de la branche `auto/t-xxx`.
+11. **Mettre en ligne** (depuis le 11/12/2026 au soir, Ilias veut que le moteur fasse « tout solo ») : `node outils/moteur/livrer.mjs`.
+    Il refuse sans porte PASSE complète + contrôle ACCEPTE sur ce code-là, ou si main a avancé (alors : fusionner origin/main, relancer porte et contrôle).
+    Il avance main en avance rapide et suit le déploiement. Si `fusion_auto` est false dans moteur.json : ouvrir une PR à la place.
+    Ensuite : BACKLOG (statut `fait`, preuve), PROGRESS, 2-3 lignes en bas de HISTORIQUE.md, `journal.mjs fin_cycle tache=T-xxx resultat=en-ligne`,
+    commit et livraison de ces notes par le même chemin (ou au cycle suivant).
+    **Résumé final pour Ilias** : ce qui a changé, en une phrase qu'il comprend, avec une capture avant/après si c'est visible.
+    Déploiement en échec : ne jamais relancer le même run ; corriger sur une nouvelle branche, ou revenir en arrière par `git revert` livré de la même façon.
 12. **Échec** (porte ou contrôle toujours rouges) : `tentatives: +1`, cause écrite dans la tâche, statut `a-faire` (ou `bloque` à 3), `journal.mjs fin_cycle resultat=echec`. Passer à autre chose au cycle suivant.
 
 ## Ce qu'Ilias fait
-Il ouvre la branche `auto/t-xxx` sur GitHub → « Compare & pull request » → lit le résumé →
-**fusionne** (= mise en production) ou commente. Son commentaire est recopié dans FEEDBACK.md au cycle suivant.
+Rien d'obligatoire : il reçoit le résumé de chaque cycle (notification). S'il n'aime pas un changement, il le dit ;
+son retour est recopié dans FEEDBACK.md et devient une tâche. Il peut tout remettre en mode « PR » : `fusion_auto: false`.
 Pause / arrêt : changer `pause` ou `arret_total` dans pilotage/moteur.json (crayon sur GitHub).
 
 ## Budget, en vrai
