@@ -35,12 +35,12 @@ avec `trh()` et un modèle à trou traduit en 10 langues, et un garde-fou qui co
 Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Baisser le cran à chaque lot.
 
 ## T-003 · Captures avant/après automatiques pour chaque changement
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: demande Ilias 11/12 (§9 régressions graphiques, §12 captures avant/après)
-- branche:
+- branche: auto/t-003
 - preuve:
 `outils/captures-ecrans.mjs` (HORS de outils/moteur/, que le moteur n'a pas le droit de modifier) : 6 écrans (accueil,
 recherche, fiche boisson, fiche magasin, carte, réglages) × clair/sombre à 390×844, réseau coupé, base fabriquée ;
