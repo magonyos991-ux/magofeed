@@ -41,7 +41,7 @@ Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Bais
 - tentatives: 0
 - source: demande Ilias 11/12 (§9 régressions graphiques, §12 captures avant/après)
 - branche: auto/t-003
-- preuve: outils/essai-captures-ecrans.mjs rouge avant (l'outil n'existait pas), vert après (13/13) : 12 écrans capturés de chaque côté, même code = au plus 0,12 % de pixels différents (seuil « pareil » 0,2 %), couleurs inversées = 99,7 % détecté, six écrans distincts par thème, images ignorées par git.
+- preuve: outils/essai-captures-ecrans.mjs rouge avant (l'outil n'existait pas), vert après (13/13, trois fois sur trois après correctif) : 12 écrans capturés de chaque côté, même code = au plus 0,12 % de pixels différents (seuil « pareil » 0,2 %). Le contrôle indépendant a d'abord REFUSÉ : carte sombre à 0,28 % sous charge (délai fixe) → attente que l'écran soit stable ; garde-fou sur --sortie, couleurs inversées = 99,7 % détecté, six écrans distincts par thème, images ignorées par git.
 `outils/captures-ecrans.mjs` (HORS de outils/moteur/, que le moteur n'a pas le droit de modifier) : 6 écrans (accueil,
 recherche, fiche boisson, fiche magasin, carte, réglages) × clair/sombre à 390×844, réseau coupé, base fabriquée ;
 `--avant <commit>` capture une autre version dans un arbre à part ; différence en pixels ; images dans

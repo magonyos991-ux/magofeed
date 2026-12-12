@@ -55,6 +55,8 @@ const git = (a, cwd) => String(execFileSync("git", a, { cwd: cwd || RACINE, enco
 
 let branche = "inconnue";
 try { branche = git(["rev-parse", "--abbrev-ref", "HEAD"]); } catch (e) { /* hors depot git */ }
+/* En tete detachee, « HEAD » ne dit rien : le commit court le remplace. */
+if (branche === "HEAD") { try { branche = "commit-" + git(["rev-parse", "--short", "HEAD"]); } catch (e) { /* garde HEAD */ } }
 const SORTIE = resolve(opt("sortie") || join(RACINE, "pilotage", "etat", "captures", branche.replace(/[^A-Za-z0-9._-]+/g, "-")));
 const AVANT = opt("avant");
 const THEMES = ["clair", "sombre"];
@@ -203,7 +205,20 @@ async function capturerVersion(racine, dossier, etiquette) {
           await pg.evaluate(poserBase);
           await pg.evaluate(t => { try { setMode(t === "sombre" ? "dark" : "light"); } catch (e) { /* version sans setMode */ } }, theme);
           await pg.evaluate(ecran.jouer);
-          await pg.waitForTimeout(ecran.nom === "carte" ? 3500 : 1800);
+          await pg.waitForTimeout(ecran.nom === "carte" ? 2500 : 1500);
+          /* ATTENDRE QUE L'ECRAN SE TAISE, PAS UN DELAI FIXE. Le controleur
+             independant a vu la carte sombre differer de 0,28 % entre deux
+             passages du meme code : sous charge, les pins n'avaient pas fini
+             de se poser au bout de 3,5 s. On relit la page (taille du DOM,
+             position de chaque pin) toutes les 300 ms jusqu'a trois lectures
+             identiques de suite, 8 s au plus. */
+          await pg.evaluate(async () => {
+            const dors = ms => new Promise(r => setTimeout(r, ms));
+            const lire = () => document.body.innerHTML.length + "|" + [...document.querySelectorAll(".leaflet-marker-icon,.leaflet-marker-pane > *")]
+              .map(e => { const r = e.getBoundingClientRect(); return Math.round(r.left) + "," + Math.round(r.top) + "," + getComputedStyle(e).opacity; }).join(";");
+            let avant = lire(), memes = 0;
+            for (let i = 0; i < 27 && memes < 2; i++) { await dors(300); const l = lire(); memes = l === avant ? memes + 1 : 0; avant = l; }
+          });
           /* Tuiles de fond coupees : un fond fixe, sinon la carte est un trou
              qui varie selon ce qui a eu le temps de charger. */
           /* MAGO_CAPTURES_STYLE : sert a l'essai, qui prouve qu'un vrai
@@ -271,6 +286,19 @@ async function arbreDe(ref) {
   return { arbre, sha };
 }
 
+/* LE DOSSIER DE SORTIE EST VIDE AVANT CHAQUE PASSAGE : on refuse donc tout
+   dossier qui contiendrait autre chose que des captures. « --sortie=. »
+   effacerait le depot ; « --sortie --avant » prendrait le drapeau pour un
+   dossier (vu par le controleur independant de T-003). */
+{
+  const { homedir } = await import("node:os");
+  const brut = opt("sortie");
+  const interdit = [RACINE, homedir(), "/", "/tmp"].some(d => d === SORTIE || d.startsWith(SORTIE + "/"));
+  if ((brut !== null && (brut === "" || brut.startsWith("-"))) || interdit) {
+    console.error("  ARRET : dossier de sortie refuse (" + SORTIE + ") : il serait vide avant capture. Choisis un dossier dedie.");
+    process.exit(2);
+  }
+}
 await rm(SORTIE, { recursive: true, force: true });
 await mkdir(SORTIE, { recursive: true });
 console.log("\n  CAPTURES D'ECRAN — " + branche + (AVANT ? " contre " + AVANT : "") + "\n");
@@ -293,8 +321,8 @@ if (AVANT) {
   if (avant) diffs = await comparer(join(SORTIE, "avant"), join(SORTIE, "apres"), join(SORTIE, "diff"), apres.map(r => r.ecran));
 }
 
-/* Deux passages du meme code different d'au plus 0,12 % (mesure le 12/12 :
-   lissage du texte, un pixel de carte). En dessous de 0,2 %, on dit
+/* Deux passages du meme code : le bruit residuel est le lissage du texte
+   (mesures du 12/12 dans essai-captures-ecrans). En dessous de 0,2 %, on dit
    « pareil » ; l'image rouge reste ecrite pour qui veut verifier. */
 const BRUIT = 0.2;
 const rapport = {

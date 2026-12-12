@@ -4,7 +4,8 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
 ## 12/12/2026 (matin) — cycle T-003 : captures avant/après
 - **Changé** : `outils/captures-ecrans.mjs` capture 6 écrans × clair/sombre (branche et `--avant <commit>`), différence en pixels, rapport.md.
-- Avant : aucun outil, l'essai rouge. Après : essai-captures-ecrans 13/13 (même code ≤ 0,12 % ; couleurs inversées 99,7 %).
+- Avant : aucun outil, l'essai rouge. Après : essai-captures-ecrans 13/13, 3 fois sur 3 (même code ≤ 0,12 % ; couleurs inversées 99,7 %).
+- Contrôle indépendant : REFUSE d'abord (carte à 0,28 % sous charge, délai fixe ; `--sortie=.` aurait vidé le dépôt), corrigé.
 - Aucun changement de l'app elle-même : rien à voir sur l'iPhone.
 
 ## 11/12/2026 (soir) — cycle T-009 : la carte devient mesurable par le moteur
