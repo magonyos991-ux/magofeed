@@ -20109,7 +20109,7 @@ function initLeafletMap(lat,lng){
         /* Meme pile de points que la carte Explorer (pileGroupeIcone) : chaque
            point prend la couleur de STATUT du magasin (magoPc : vert l'a,
            orange possible) ; l'enseigne ne sert que de repli. */
-        return pileGroupeIcone(c.getChildCount(),couleursGroupe(c,function(m){return m._brand?brandColor(m._brand):"";}));
+        return pileGroupeIcone(c.getChildCount(),couleursGroupe(c,function(m){return m._brand?brandColor(m._brand):"";}),true);
       }
     });
     window._leafletCluster=cluster;
@@ -22679,31 +22679,41 @@ function etalerMarqueursMaintenant(map,groupe){
 function rayonRegroupement(zoom){
   if(zoom<=10)return 100;   // pays / region : quelques grosses bulles
   if(zoom<=12)return 75;    // ville
-  if(zoom===13)return 55;
-  if(zoom===14)return 42;   // arrondissement
-  if(zoom===15)return 30;   // quartier : ca commence a se separer
+  /* 13-15 elargis le 12/12 : une pile vive (points de 18 px + « +N ») fait
+     ~60 px de large ; avec les anciens rayons, deux groupes voisins se
+     montaient dessus et cachaient leur nombre (refus du controle
+     independant, capture a l'appui). */
+  if(zoom===13)return 72;
+  if(zoom===14)return 64;   // arrondissement
+  if(zoom===15)return 50;   // quartier : ca commence a se separer
   if(zoom===16)return 20;
   if(zoom===17)return 12;   // rue : un point par magasin
   return 8;                 // 18-19 : plus que les vrais chevauchements
 }
 
 /* La pastille d'un groupe : une PILE de points, plus une boule noire.
+   Version vive depuis le 12/12 (« transparent, fade » sinon) : points pleins
+   contoures de blanc, « +N » sur l'orange Magofeed.
    Ilias, le 11/12/2026, devant les maquettes : la boule noire numerotee est
    « grave moche », et il a choisi « points discrets + piles ». Un groupe se
    dessine donc comme deux ou trois petits points serres aux couleurs des
-   magasins qu'il contient (les surs d'abord), suivis d'un « +N » blanc
-   discret quand il y en a davantage. La classe mago-cluster est gardee :
+   magasins qu'il contient (les surs d'abord), suivis d'un « +N » quand il
+   y en a davantage. La classe mago-cluster est gardee :
    les essais de carte comptent les groupes par elle.
    La zone touchable reste de 44 px (iconSize), meme si le dessin est petit. */
-function pileGroupeIcone(n,couleurs){
-  var cs=(couleurs||[]).slice(0,3);
+function pileGroupeIcone(n,couleurs,nombreNeutre){
+  /* Trois points quand le groupe tient en entier, DEUX quand il faut un
+     « +N » : la pile reste etroite et ne mord pas sur sa voisine. */
+  var cs=(couleurs||[]).slice(0,n>3?2:3);
   if(!cs.length)cs.push("#c69a57");
   /* Un groupe d'une seule enseigne (5 Lidl) repete SA couleur : le
      completer en gris faisait croire a des magasins inconnus. */
   var base=cs.length;
-  while(cs.length<Math.min(3,n))cs.push(cs[cs.length%base]);
+  while(cs.length<Math.min(n>3?2:3,n))cs.push(cs[cs.length%base]);
   var reste=n-cs.length;
-  var html='<div class="mago-cluster pile">';
+  /* nombreNeutre : sur la carte de la fiche boisson, l'orange veut deja dire
+     « possible » ; le « +N » y reste sombre pour ne pas se lire « N possibles ». */
+  var html='<div class="mago-cluster pile'+(nombreNeutre?" neutre":"")+'">';
   cs.forEach(function(c){ html+='<i style="--pc:'+c+'"></i>'; });
   if(reste>0)html+='<b>+'+(reste<1000?reste:(Math.round(reste/100)/10)+"k")+'</b>';
   html+='</div>';
@@ -29640,7 +29650,7 @@ function exploreLoadStores(useCache){
       } else {
         _ico=L.divIcon({className:"",html:'<div class="'+cls+'" style="position:relative;--pc:'+pc+';width:30px;height:39px;'+ctx+'">'+priceTag+'<div class="mago-pin-head" style="width:30px;height:30px;font-size:12px">'+ini+badge+'</div><div class="mago-pin-tip" style="width:11px;height:11px;bottom:2px"></div></div>',iconSize:[30,39],iconAnchor:[15,39]});
       }
-      var mk=L.marker([s.lat,s.lng],{icon:_ico,zIndexOffset:sure?600:(certif?450:(hasDrink?300:0)),magoPc:pc,magoSure:!!sure});
+      var mk=L.marker([s.lat,s.lng],{icon:_ico,zIndexOffset:sure?600:(certif?450:(hasDrink?300:0)),magoPc:(exploreFilter&&!hasDrink)?"#a39b90":pc,magoSure:!!sure});
       mk.on("click",function(e){
         if(e&&e.originalEvent&&window.L&&L.DomEvent){try{L.DomEvent.stopPropagation(e.originalEvent);}catch(_e){}}
         if(window._pinMenuVientDeSOuvrir){window._pinMenuVientDeSOuvrir=false;return;} // l'appui long a deja agi

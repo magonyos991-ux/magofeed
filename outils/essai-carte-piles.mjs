@@ -15,7 +15,9 @@
      E. VIF, pas fade (Ilias, 12/12 : « transparent, fade, pas attirant ») :
         points de pile pleins (opacite 1) d'au moins 16 px, « +N » orange,
         points de rue pleins d'au moins 22 px, plus aucun voile d'opacite .4
-        dans la source, et un groupe d'une seule enseigne repete sa couleur.
+        dans la source, et un groupe d'une seule enseigne repete sa couleur ;
+     F. aucune pile n'en recouvre une autre au zoom 14 (sinon le « +N » se
+        cache), et un magasin ferme reste pale (opacite < 1) apres le pop.
    MAGO_CAPTURES=<dossier> : enregistre les deux vues (avant/apres).
    Code 0 vert, 1 rouge, 2 rien mesure. */
 import { createServer } from "node:http";
@@ -97,7 +99,20 @@ try {
       ptsMinOpacite: pts.length ? Math.min(...pts.map(e => Number(getComputedStyle(e).opacity))) : 0,
       ptsMinTaille: pts.length ? Math.min(...pts.map(e => e.getBoundingClientRect().width)) : 0,
       pillFond: pill ? getComputedStyle(pill).backgroundColor : "",
-      unicolore: (() => { try { return pileGroupeIcone(5, ["#0050aa"]).options.html.split("#0050aa").length - 1; } catch (e) { return -1; } })(),
+      chevauchements: (() => {
+        /* Le rectangle reel d'une pile = l'union de ses points et de son « +N ». */
+        const boites = [...document.querySelectorAll("#explore-map .mago-cluster.pile")].map(p => {
+          const r = [...p.children].map(c => c.getBoundingClientRect());
+          return { l: Math.min(...r.map(b => b.left)), r: Math.max(...r.map(b => b.right)), t: Math.min(...r.map(b => b.top)), b: Math.max(...r.map(b => b.bottom)) };
+        });
+        let n = 0;
+        for (let i = 0; i < boites.length; i++) for (let j = i + 1; j < boites.length; j++) {
+          const a = boites[i], b = boites[j];
+          if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) n++;
+        }
+        return n;
+      })(),
+      unicolore: (() => { try { return pileGroupeIcone(3, ["#0050aa"]).options.html.split("#0050aa").length - 1; } catch (e) { return -1; } })(),
     };
   });
   if (captures) await pg.screenshot({ path: join(captures, "zoom14.png") });
@@ -134,6 +149,14 @@ if (jouee) {
   verifier("E. points de pile pleins et >= 16 px", vue14.ptsMinOpacite === 1 && vue14.ptsMinTaille >= 16, "opacite " + vue14.ptsMinOpacite + ", " + Math.round(vue14.ptsMinTaille) + " px");
   verifier("E. « +N » sur fond orange", vue14.pillFond === "rgb(230, 126, 34)", vue14.pillFond);
   verifier("E. groupe d'une seule enseigne : sa couleur x3", vue14.unicolore === 3, vue14.unicolore + " point(s) de sa couleur");
+  verifier("F. zoom 14 : aucune pile n'en recouvre une autre", vue14.chevauchements === 0, vue14.chevauchements + " chevauchement(s)");
+  const ferme = await pg.evaluate(async () => {
+    const d = document.createElement("div"); d.className = "mago-dot moyen rue closed"; d.textContent = "F";
+    document.getElementById("explore-map").appendChild(d);
+    await new Promise(r => setTimeout(r, 600));
+    const o = Number(getComputedStyle(d).opacity); d.remove(); return o;
+  });
+  verifier("F. un magasin ferme reste pale apres le pop", ferme < 1, "opacite " + ferme);
   verifier("E. points de rue pleins et >= 22 px", vue17.rueMinOpacite === 1 && vue17.rueMinTaille >= 22, "opacite " + vue17.rueMinOpacite + ", " + Math.round(vue17.rueMinTaille) + " px");
 }
 {
