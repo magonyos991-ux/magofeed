@@ -204,6 +204,9 @@ async function capturerVersion(racine, dossier, etiquette) {
           }
           await pg.evaluate(poserBase);
           await pg.evaluate(t => { try { setMode(t === "sombre" ? "dark" : "light"); } catch (e) { /* version sans setMode */ } }, theme);
+          /* La police d'abord : un ecran mesure pendant que Space Grotesk
+             arrive n'a pas la meme hauteur que le meme ecran mesure apres. */
+          await pg.evaluate(() => document.fonts && document.fonts.ready);
           await pg.evaluate(ecran.jouer);
           await pg.waitForTimeout(ecran.nom === "carte" ? 2500 : 1500);
           /* ATTENDRE QUE L'ECRAN SE TAISE, PAS UN DELAI FIXE. Le controleur
@@ -219,6 +222,24 @@ async function capturerVersion(racine, dossier, etiquette) {
             let avant = lire(), memes = 0;
             for (let i = 0; i < 27 && memes < 2; i++) { await dors(300); const l = lire(); memes = l === avant ? memes + 1 : 0; avant = l; }
           });
+          /* LE ROND « i » DE LA CARTE. Il est place sous l'en-tete grace a
+             --exhead, que l'app mesure UNE fois, deux images apres
+             l'ouverture. Si les puces de filtre arrivent apres cette mesure,
+             l'en-tete grandit et le rond reste trop haut : le controleur
+             independant l'a vu sauter d'environ 30 px d'un passage a l'autre
+             du meme code. C'est un defaut de l'app (note dans BACKLOG, T-020) ;
+             ici on refait la mesure de l'app une fois l'ecran stable, pour
+             photographier l'etat que l'app vise, et on note dans le rapport
+             quand elle etait fausse. */
+          const exhead = await pg.evaluate(() => {
+            const hd = document.querySelector("#explore-head");
+            const host = hd && hd.parentElement;
+            if (!host || !hd.offsetHeight) return null;
+            const avant = host.style.getPropertyValue("--exhead"), juste = (hd.offsetHeight + 8) + "px";
+            host.style.setProperty("--exhead", juste);
+            return avant === juste ? null : { avant, juste };
+          });
+          if (exhead) await pg.waitForTimeout(300);
           /* Tuiles de fond coupees : un fond fixe, sinon la carte est un trou
              qui varie selon ce qui a eu le temps de charger. */
           /* MAGO_CAPTURES_STYLE : sert a l'essai, qui prouve qu'un vrai
@@ -226,7 +247,7 @@ async function capturerVersion(racine, dossier, etiquette) {
           if (process.env.MAGO_CAPTURES_STYLE && etiquette === "apres") await pg.addStyleTag({ content: process.env.MAGO_CAPTURES_STYLE });
           if (ecran.nom === "carte") await pg.addStyleTag({ content: "#explore-map{background:#e4e2de!important}body.dark #explore-map{background:#2b2b2b!important}" });
           await pg.screenshot({ path: join(dossier, nom + ".png"), animations: "disabled", caret: "hide" });
-          resultats.push({ ecran: nom, capture: true, erreurs });
+          resultats.push({ ecran: nom, capture: true, erreurs, exhead_corrige: exhead || undefined });
         } catch (e) {
           resultats.push({ ecran: nom, capture: false, erreurs, raison: String(e && e.message).split("\n")[0].slice(0, 200) });
         }
@@ -293,9 +314,20 @@ async function arbreDe(ref) {
 {
   const { homedir } = await import("node:os");
   const brut = opt("sortie");
+  const { readdirSync } = await import("node:fs");
   const interdit = [RACINE, homedir(), "/", "/tmp"].some(d => d === SORTIE || d.startsWith(SORTIE + "/"));
-  if ((brut !== null && (brut === "" || brut.startsWith("-"))) || interdit) {
-    console.error("  ARRET : dossier de sortie refuse (" + SORTIE + ") : il serait vide avant capture. Choisis un dossier dedie.");
+  /* Un dossier existant n'est vide que s'il est deja un dossier de captures
+     (il porte rapport.json) ou s'il est vide : « --sortie=outils » ne doit
+     pas effacer outils/. */
+  let contenu = [];
+  try { contenu = readdirSync(SORTIE); } catch (e) { contenu = []; }
+  const etranger = contenu.length > 0 && !contenu.includes("rapport.json");
+  if (brut !== null && (brut === "" || brut.startsWith("-"))) {
+    console.error("  ARRET : --sortie sans valeur (« " + brut + " ») : donne un dossier, --sortie=<dossier>.");
+    process.exit(2);
+  }
+  if (interdit || etranger) {
+    console.error("  ARRET : dossier de sortie refuse (" + SORTIE + ") : " + (interdit ? "il contient le depot ou le dossier personnel" : "il contient autre chose que des captures") + ", et il serait vide avant capture.");
     process.exit(2);
   }
 }

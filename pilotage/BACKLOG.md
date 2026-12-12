@@ -250,3 +250,17 @@ Ne rien corriger dans cette tâche-ci : elle produit des tâches (avec leur sour
 (a) un groupe d'une seule enseigne (ex. 5 Lidl) s'affiche « 1 point bleu + 2 points gris + +2 » : répéter la couleur
 au lieu de compléter en gris (pileGroupeIcone). (b) le commentaire de la carte fiche boisson parle de « couleurs des
 enseignes » alors que c'est la couleur de statut qui s'applique : le corriger. Étendre essai-carte-piles à ces cas.
+
+## T-020 · Carte : le rond « i » peut rester trop haut, sur les puces de filtre
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: contrôle indépendant de T-003 (12/12) — deux captures du même code, rond « i » décalé d'environ 30 px
+- branche:
+- preuve:
+openExploreMap mesure la hauteur de l'en-tête (--exhead) une seule fois, deux images après l'ouverture. Si les puces
+de filtre ou la police arrivent après, l'en-tête grandit et le rond « i » (#explore-legend-btn) reste trop haut.
+Mesurer d'abord (essai qui ouvre la carte, ajoute les puces après coup, compare la position du rond au bas de
+l'en-tête), puis re-mesurer quand l'en-tête change (ResizeObserver, ou après le rendu des puces).
+captures-ecrans.mjs corrige la variable avant la photo et le dit dans rapport.json (exhead_corrige).
