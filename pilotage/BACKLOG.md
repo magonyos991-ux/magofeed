@@ -238,3 +238,15 @@ Cohérence entre la liste et la carte (mêmes 3 statuts, même ordre « sûr d'a
 - preuve:
 Capturer chaque état vide / chargement / erreur de l'app, en faire la liste, et créer une tâche par défaut trouvé.
 Ne rien corriger dans cette tâche-ci : elle produit des tâches (avec leur source), pas du code.
+
+## T-019 · Piles de points : deux finitions relevées par le contrôle
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- source: contrôle indépendant de la mise en ligne des piles (12/12)
+- branche:
+- preuve:
+(a) un groupe d'une seule enseigne (ex. 5 Lidl) s'affiche « 1 point bleu + 2 points gris + +2 » : répéter la couleur
+au lieu de compléter en gris (pileGroupeIcone). (b) le commentaire de la carte fiche boisson parle de « couleurs des
+enseignes » alors que c'est la couleur de statut qui s'applique : le corriger. Étendre essai-carte-piles à ces cas.
