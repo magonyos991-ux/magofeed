@@ -20106,17 +20106,9 @@ function initLeafletMap(lat,lng){
       chunkedLoading:true,
       showCoverageOnHover:false,
       iconCreateFunction:function(c){
-        var n=c.getChildCount();
-        var size=n>100?50:n>20?40:32;
-        var brandCounts={};
-        c.getAllChildMarkers().forEach(function(m){var b=m._brand||"";brandCounts[b]=(brandCounts[b]||0)+1;});
-        var brandKeys=Object.keys(brandCounts);
-        var pureBrand=brandKeys.length===1&&brandKeys[0]?brandKeys[0]:null;
-        var bg=pureBrand?brandColor(pureBrand):(n>100?"#1a1714":n>20?"#3a3330":"#c69a57");
-        return L.divIcon({
-          html:'<div class="mago-cluster" style="--cc:'+bg+';width:'+size+'px;height:'+size+'px;font-size:'+(size>40?14:11.5)+'px">'+n+'</div>',
-          className:"",iconSize:[size,size],iconAnchor:[size/2,size/2]
-        });
+        /* Meme pile de points que la carte Explorer (pileGroupeIcone), aux
+           couleurs des enseignes du groupe : plus de boule noire numerotee. */
+        return pileGroupeIcone(c.getChildCount(),couleursGroupe(c,function(m){return m._brand?brandColor(m._brand):"";}));
       }
     });
     window._leafletCluster=cluster;
@@ -20234,7 +20226,10 @@ function populateClusterMarkers(cluster){
         '<div class="mago-pin-tip"></div></div>',
       className:"",iconSize:big?[38,49]:[28,36],iconAnchor:big?[19,49]:[14,36]
     });
-    var marker=L.marker([s.lat,s.lng],{icon:storeIcon,zIndexOffset:status==="sure"?600:(status==="no"?0:(certif?450:200))});
+    /* magoPc / magoSure : la pile d'un groupe montre le STATUT des magasins
+       qu'elle contient (vert : l'a, orange : possible), pas leur enseigne. */
+    var marker=L.marker([s.lat,s.lng],{icon:storeIcon,zIndexOffset:status==="sure"?600:(status==="no"?0:(certif?450:200)),
+      magoPc:status==="sure"?"#166534":(status==="maybe"?"#e67e22":"#8c8378"),magoSure:status==="sure"});
     _compte[status]=(_compte[status]||0)+1;
     marker._magoEtat=status;                  /* pour recompter ce qui est visible */
     marker._brand=s.brand||"";
@@ -22691,19 +22686,40 @@ function rayonRegroupement(zoom){
   return 8;                 // 18-19 : plus que les vrais chevauchements
 }
 
-/* La pastille d'un groupe. Dessinee a la main plutot qu'avec le style par
-   defaut du greffon (des ronds bleus qui n'ont rien a voir avec le reste) :
-   elle grossit avec le nombre, sans jamais devenir illisible. */
+/* La pastille d'un groupe : une PILE de points, plus une boule noire.
+   Ilias, le 11/12/2026, devant les maquettes : la boule noire numerotee est
+   « grave moche », et il a choisi « points discrets + piles ». Un groupe se
+   dessine donc comme deux ou trois petits points serres aux couleurs des
+   magasins qu'il contient (les surs d'abord), suivis d'un « +N » blanc
+   discret quand il y en a davantage. La classe mago-cluster est gardee :
+   les essais de carte comptent les groupes par elle.
+   La zone touchable reste de 44 px (iconSize), meme si le dessin est petit. */
+function pileGroupeIcone(n,couleurs){
+  var cs=(couleurs||[]).slice(0,3);
+  while(cs.length<Math.min(3,n))cs.push("#8c8378");
+  var reste=n-cs.length;
+  var html='<div class="mago-cluster pile">';
+  cs.forEach(function(c){ html+='<i style="--pc:'+c+'"></i>'; });
+  if(reste>0)html+='<b>+'+(reste<1000?reste:(Math.round(reste/100)/10)+"k")+'</b>';
+  html+='</div>';
+  return L.divIcon({className:"",html:html,iconSize:[44,44],iconAnchor:[22,22]});
+}
+/* Les couleurs d'un groupe : celles de ses magasins, les surs (vert coche)
+   en tete, sans doublon. Un objet sans getAllChildMarkers (la grille de
+   secours) donne des points neutres. */
+function couleursGroupe(cluster,repli){
+  var surs=[],autres=[];
+  try{
+    cluster.getAllChildMarkers().forEach(function(m){
+      var c=(m.options&&m.options.magoPc)||(repli?repli(m):"")||"#8c8378";
+      var liste=(m.options&&m.options.magoSure)?surs:autres;
+      if(liste.indexOf(c)===-1)liste.push(c);
+    });
+  }catch(e){}
+  return surs.concat(autres.filter(function(c){return surs.indexOf(c)===-1;}));
+}
 function exploreClusterIcon(cluster){
-  var n=cluster.getChildCount();
-  var taille=n<10?34:(n<50?40:(n<200?46:52));
-  return L.divIcon({
-    className:"",
-    html:'<div class="mago-cluster" style="width:'+taille+'px;height:'+taille+'px">'+
-         '<span>'+(n<1000?n:(Math.round(n/100)/10)+"k")+'</span></div>',
-    iconSize:[taille,taille],
-    iconAnchor:[taille/2,taille/2]
-  });
+  return pileGroupeIcone(cluster.getChildCount(),couleursGroupe(cluster));
 }
 
 /* ── LA CARTE NE TOMBE PLUS EN « TAS DE PINS » ─────────────────────────────
@@ -29601,10 +29617,19 @@ function exploreLoadStores(useCache){
           : L.divIcon({className:"",html:'<div class="mago-dot" style="--pc:'+pc+';'+ctx+'"></div>',iconSize:[9,9],iconAnchor:[4,4]});
       } else if(_palier===1){
         _ico=L.divIcon({className:"",html:'<div class="mago-dot moyen'+(closed?" closed":"")+(sure?" sure":"")+(certif?" certif":"")+'" style="--pc:'+pc+';'+ctx+'">'+ini+'</div>',iconSize:[20,20],iconAnchor:[10,10]});
+      } else if(!(sure||certif||(exploreFilter&&hasDrink))){
+        /* Dans la rue aussi : gros pin SEULEMENT pour ce qui merite d'etre vu
+           (stock confirme, certifie, ou boisson cherchee). Les autres restent
+           de petits points a initiale — choix d'Ilias du 11/12 (« points
+           discrets + piles ») apres une rue ou 19 pins gris se marchaient
+           dessus. Toujours touchables : meme clic, meme appui long. */
+        /* Le point fait 20 px, mais la zone touchable 32 : viser au pouce
+           dans une rue serree reste possible. */
+        _ico=L.divIcon({className:"",html:'<div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center"><div class="mago-dot moyen'+(closed?" closed":"")+'" style="--pc:'+pc+';'+ctx+'">'+ini+'</div></div>',iconSize:[32,32],iconAnchor:[16,16]});
       } else {
         _ico=L.divIcon({className:"",html:'<div class="'+cls+'" style="position:relative;--pc:'+pc+';width:30px;height:39px;'+ctx+'">'+priceTag+'<div class="mago-pin-head" style="width:30px;height:30px;font-size:12px">'+ini+badge+'</div><div class="mago-pin-tip" style="width:11px;height:11px;bottom:2px"></div></div>',iconSize:[30,39],iconAnchor:[15,39]});
       }
-      var mk=L.marker([s.lat,s.lng],{icon:_ico,zIndexOffset:sure?600:(certif?450:(hasDrink?300:0))});
+      var mk=L.marker([s.lat,s.lng],{icon:_ico,zIndexOffset:sure?600:(certif?450:(hasDrink?300:0)),magoPc:pc,magoSure:!!sure});
       mk.on("click",function(e){
         if(e&&e.originalEvent&&window.L&&L.DomEvent){try{L.DomEvent.stopPropagation(e.originalEvent);}catch(_e){}}
         if(window._pinMenuVientDeSOuvrir){window._pinMenuVientDeSOuvrir=false;return;} // l'appui long a deja agi

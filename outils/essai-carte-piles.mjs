@@ -1,0 +1,122 @@
+/* ══ ZONE BONDEE : DES PILES DE POINTS, PLUS DE BOULES NOIRES NUMEROTEES ════
+   Ilias, le 11/12/2026, devant ses propres captures de l'ecran « Magasins »
+   a Laeken (168 magasins) : la carte etait couverte de boules noires a
+   chiffre, et en zoomant, 19 pins gris a initiale se marchaient dessus. Il
+   les trouvait « grave moches » et a choisi, sur maquettes, « points
+   discrets + piles ».
+   Cet essai rejoue une zone dense fabriquee (180 magasins autour de Laeken,
+   reseau coupe) avec le VRAI greffon de regroupement, et verifie :
+     A. zoom quartier (14) : il y a des groupes, et TOUS sont des piles de
+        points (classe pile), aucune boule pleine ;
+     B. zoom rue (17) : aucun gros pin pour un magasin ni sur ni certifie ;
+        ces magasins restent visibles en petits points a initiale ;
+     C. un magasin certifie garde son gros pin dans la rue ;
+     D. aucune erreur JavaScript.
+   MAGO_CAPTURES=<dossier> : enregistre les deux vues (avant/apres).
+   Code 0 vert, 1 rouge, 2 rien mesure. */
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
+import { lireLeaflet } from "./leaflet-local.mjs";
+import { ouvrirNavigateur } from "./navigateur.mjs";
+
+const R = RACINE;
+const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
+const CDN = [
+  ["/x/leaflet.js", "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js", "text/javascript"],
+  ["/x/leaflet.css", "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css", "text/css"],
+  ["/x/cluster.js", "https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js", "text/javascript"]
+];
+let cache;
+try { cache = await lireLeaflet(CDN); }
+catch (e) { console.error("  ARRET : " + String(e && e.message).slice(0, 200) + " — cet essai n'a RIEN mesure"); process.exit(2); }
+const srv = createServer(async (q, s) => {
+  let u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") u = "/index.html";
+  const t = CDN.find(c => c[0] === u);
+  if (t) { s.writeHead(200, { "content-type": t[2] }); return s.end(cache[u]); }
+  try { const b = await readFile(join(R, u)); s.writeHead(200, { "content-type": M[extname(u)] || "application/octet-stream" }); s.end(b); }
+  catch { s.writeHead(404); s.end(""); }
+});
+await new Promise(r => srv.listen(0, r));
+const port = srv.address().port;
+let nav;
+try { nav = await ouvrirNavigateur({}); }
+catch (e) { console.error("ARRET : aucun navigateur utilisable (" + String(e && e.message).slice(0, 90) + ") — cet essai n'a RIEN mesure"); srv.close(); process.exit(2); }
+const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block",
+  geolocation: { latitude: 50.885, longitude: 4.35 }, permissions: ["geolocation"], locale: "fr-BE" });
+const pg = await ctx.newPage();
+const erreurs = [];
+pg.on("pageerror", e => erreurs.push(String(e.message).slice(0, 140)));
+/* Seul notre serveur repond : aucun compte cree, aucune ecriture dans la vraie base. */
+await pg.route("**/*", r => r.request().url().startsWith(`http://127.0.0.1:${port}/`) ? r.continue() : r.abort());
+await pg.addInitScript(() => { try { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); } catch (e) { /* stockage refuse */ } });
+
+const etapes = [];
+const verifier = (nom, ok, det) => etapes.push([nom, !!ok, det || ""]);
+const captures = process.env.MAGO_CAPTURES || "";
+let jouee = false, vue14 = null, vue17 = null;
+try {
+  await pg.goto(`http://127.0.0.1:${port}/index.html`);
+  await pg.waitForFunction(() => window.DRINKS && DRINKS.length > 100, { timeout: 40000 });
+  await pg.addScriptTag({ url: "/x/leaflet.js" });
+  await pg.addStyleTag({ url: "/x/leaflet.css" });
+  await pg.addScriptTag({ url: "/x/cluster.js" });
+  await pg.evaluate(async () => {
+    const dors = ms => new Promise(r => setTimeout(r, ms));
+    window.userLat = 50.885; window.userLng = 4.35;
+    let x = 4242; const rnd = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
+    const marques = ["Lidl", "Delhaize", "Carrefour Express", "Night Shop", "Alimentation", "Proxy", "Okay", "Aldi", "Spar"];
+    const L0 = [];
+    for (let i = 0; i < 180; i++) {
+      const m = marques[i % marques.length];
+      L0.push({ id: "z" + i, fbId: "z" + i, name: m + " " + i, brand: m, type: "superette",
+        lat: 50.878 + rnd() * 0.014, lng: 4.338 + rnd() * 0.024, drinks: [1], confirmations: {}, dist: 0 });
+    }
+    window._essaiCertifId = "z7";
+    window.STORES.length = 0; L0.forEach(s => window.STORES.push(s));
+    window.fbQueryZone = function () { return Promise.resolve(L0.slice()); };
+    /* Un seul magasin certifie : il doit garder son gros pin dans la rue. */
+    window._essaiAvant = window.storeCertifie;
+    window.storeCertifie = function (s) { return !!s && s.id === "z7"; };
+    openExploreMap({}); await dors(2500);
+  });
+  await pg.evaluate(async () => { exploreMap.setView([50.885, 4.35], 14, { animate: false }); await new Promise(r => setTimeout(r, 2500)); });
+  vue14 = await pg.evaluate(() => ({
+    groupes: document.querySelectorAll("#explore-map .mago-cluster").length,
+    piles: document.querySelectorAll("#explore-map .mago-cluster.pile").length,
+  }));
+  if (captures) await pg.screenshot({ path: join(captures, "zoom14.png") });
+  /* Dans la rue, centre sur le magasin certifie. */
+  await pg.evaluate(async () => {
+    const s = STORES.find(t => t.id === window._essaiCertifId);
+    exploreMap.setView([s.lat, s.lng], 17, { animate: false }); await new Promise(r => setTimeout(r, 2500));
+  });
+  vue17 = await pg.evaluate(() => {
+    const pins = [...document.querySelectorAll("#explore-map .leaflet-marker-icon .mago-pin-head")];
+    return {
+      grosPins: pins.length,
+      points: document.querySelectorAll("#explore-map .leaflet-marker-icon .mago-dot").length,
+      groupesPleins: document.querySelectorAll("#explore-map .mago-cluster:not(.pile)").length,
+    };
+  });
+  if (captures) await pg.screenshot({ path: join(captures, "zoom17.png") });
+  jouee = true;
+} catch (e) {
+  console.error("  scene non jouee : " + String(e && e.message).slice(0, 160));
+}
+if (jouee) {
+  verifier("A. zoom 14 : il y a des groupes", vue14.groupes >= 3, vue14.groupes + " groupe(s)");
+  verifier("A. zoom 14 : tous les groupes sont des piles", vue14.groupes > 0 && vue14.piles === vue14.groupes, vue14.piles + "/" + vue14.groupes + " en pile");
+  verifier("B. zoom 17 : aucune boule pleine", vue17.groupesPleins === 0, vue17.groupesPleins + " boule(s) pleine(s)");
+  verifier("B. zoom 17 : les magasins ordinaires sont des points", vue17.points >= 5, vue17.points + " point(s)");
+  verifier("C. zoom 17 : seul le certifie a un gros pin", vue17.grosPins === 1, vue17.grosPins + " gros pin(s)");
+}
+verifier("D. aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+await nav.close(); srv.close();
+console.log("\n  ZONE BONDEE : PILES DE POINTS, PAS DE BOULES ?\n");
+let ko = 0;
+for (const [nom, ok, det] of etapes) { if (!ok) ko++; console.log("   " + (ok ? "ok  " : "ECHEC") + "  " + nom.padEnd(52) + " " + det); }
+if (!jouee) { console.log("\n  RIEN mesure : la scene n'a pas pu etre jouee"); process.exit(2); }
+console.log(ko ? `\n  ROUGE : ${ko} controle(s)` : "\n  VERT");
+process.exit(ko ? 1 : 0);

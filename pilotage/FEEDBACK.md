@@ -43,6 +43,10 @@ expressif mais sans vibration, rien d'empilé, l'info utile d'abord, zéro émoj
 - Outils placés à un endroit illogique (« la pièce ne colle pas »).
 - Faire de la pub tant que l'app a des défauts visibles (10/12, accord).
 
+## 12/12, 1h56 [demandé]
+Deux captures de l'écran « Magasins » (boules noires partout ; pins gris qui se chevauchent) + « Rien a changé ».
+Il attendait la mise en ligne dès la validation. **Règle : ce qu'Ilias vient de valider passe en tête de file.**
+
 ## Frustrations récurrentes (= ce que le système doit attraper avant lui)
 - Une fonction marche chez moi, casse ailleurs (cache, position figée, magasins « que le sud »).
 - Un correctif livré **non mis en ligne** ou écrasé par une autre session (collisions 27/07, 29/07).

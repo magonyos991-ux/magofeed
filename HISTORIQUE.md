@@ -1027,3 +1027,14 @@ lui-même, corrigés avant la livraison. Batterie complète du jour :
 **11/12/2026 — moteur autonome, T-009.** Les cinq essais de carte téléchargeaient Leaflet depuis cdnjs, injoignable
 dans le conteneur du moteur : 0/5 mesurés. Un module partagé (outils/leaflet-local.mjs) lit d'abord node_modules, en
 1.9.4 / 1.5.3 seulement ; preuve outils/essai-leaflet-local.mjs. Après : 5/5 mesurés, 4 verts ; essai-retour bute sur gstatic (T-010).
+
+### 12/12/2026 — zones bondées : piles de points au lieu des boules noires
+
+À 2h, Ilias envoie deux captures de l'écran « Magasins » à Laeken et écrit
+« Rien a changé » : la tâche validée la veille (T-013) était 5e dans la file
+du moteur. Faite en direct : les groupes deviennent des piles de 2-3 points
+aux couleurs des magasins + « +N » discret ; dans la rue, gros pin seulement
+pour les magasins sûrs, certifiés ou qui ont la boisson cherchée, les autres
+en petits points à initiale (zone touchable 32 px). Preuve :
+outils/essai-carte-piles.mjs, rouge avant, vert après.
+Leçon pour le moteur : une demande qu'Ilias vient de valider passe devant.

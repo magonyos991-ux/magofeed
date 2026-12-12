@@ -157,14 +157,14 @@ d'Ilias (A/B/C). Preuve : essai qui mesure la durée totale d'arrivée de 300 pi
 mouvement réduit ; capture avant/après.
 
 ## T-013 · Zones denses : points discrets + piles à la place des bulles à chiffre
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-012
 - source: Ilias 11/12 — bulles numérotées « grave moche »
-- branche:
-- preuve:
+- branche: claude/carte-points-piles
+- preuve: outils/essai-carte-piles.mjs — avant 3 échecs (0/26 piles, 21 gros pins dans la rue), après vert ; fait en direct le 12/12 à 2h après les captures d'Ilias (« Rien a changé »). Le pop (T-012) n'est PAS inclus.
 Ilias aime A (points discrets) ET B (piles) ; proposé le 11/12 : les deux combinés (maquette « A + B combinés » : petits points pour tous, gros pin pour ceux qui l'ont, pile « +N » quand deux de ceux-là se touchent). **Validé par Ilias le 11/12 (« ok faisons ça »).**
 À faire : petits points de couleur (≈9 px, statut vert/orange/rouge/gris) pour tous les magasins ; gros pin seulement pour ceux qui ont la boisson cherchée (ou « possible ») ; quand deux gros pins se chevauchent, pile avec « +N » blanc. Plus aucune bulle noire numérotée. En zoomant, tout redevient pin. Preuve : essai sur une zone fabriquée de 300 magasins — aucun gros pin ne chevauche un autre, zéro bulle numérotée, pop ≤ 0,3 s ; captures avant/après clair et sombre. Maquette de référence : « A + B combinés ».
 
