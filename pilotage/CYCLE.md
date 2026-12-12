@@ -15,7 +15,8 @@ programmes (outils/moteur/), pas dans le jugement de la session.
 1. **Cloner / mettre à jour** le dépôt ; `git fetch --depth=50 origin main`.
    **Base** : `origin/main` si `pilotage/` y existe ; sinon (le moteur n'est pas encore fusionné)
    `origin/claude/systeme-autonome`, et lancer la porte avec `MOTEUR_BASE=origin/claude/systeme-autonome`.
-   Installer : `npm install --no-save eslint@9.15.0 eslint-plugin-html@8.1.2 acorn leaflet@1.9.4 leaflet.markercluster@1.5.3 esbuild`.
+   Installer : `npm install --no-save eslint@9.15.0 eslint-plugin-html@8.1.2 acorn leaflet@1.9.4 leaflet.markercluster@1.5.3 esbuild @fontsource/space-grotesk`
+   (tout dans la MÊME commande : un second `npm install --no-save` retire les paquets du premier).
 2. **Lire** CLAUDE.md, pilotage/LISEZ-MOI.md, PROGRESS.md, FEEDBACK.md.
 3. **Choisir** : `node outils/moteur/choisir.mjs`. Code 3 → noter `journal.mjs fin_cycle resultat=rien raison=...` et **s'arrêter**.
 4. **Ouvrir** : `node outils/moteur/journal.mjs debut_cycle tache=T-xxx`. Créer (ou reprendre) la branche indiquée depuis origin/main.
@@ -25,7 +26,9 @@ programmes (outils/moteur/), pas dans le jugement de la session.
 7. **Corriger**, au style du fichier (ES5, commentaires en français qui disent pourquoi, textes traduits dans les 10 langues).
 8. **Sauvegarder d'abord** : commit en français qui explique le pourquoi (aucun nom de modèle d'IA), push de la branche.
    La porte et le contrôle jugent un code COMMITÉ ; sinon livrer.mjs refusera (« arbre non commité » / « le code a changé »).
-9. **Porte** : `node outils/moteur/porte.mjs` (complète). Si le changement se voit : `node outils/captures-ecrans.mjs --avant origin/main` (dès que T-003 existe), images pour le contrôle et le résumé. REFUSE → corriger, commiter, relancer (3 fois au plus dans le cycle).
+9. **Porte** : `node outils/moteur/porte.mjs` (complète). Si le changement se voit : `node outils/captures-ecrans.mjs --avant origin/main` (6 écrans × clair/sombre, ~1 min) ;
+   images et `rapport.md` dans `pilotage/etat/captures/<branche>/` (ignoré par git) : avant/, apres/, diff/ (en rouge ce qui a bougé).
+   Il avertit, il ne bloque pas. Le contrôleur reçoit ce dossier. REFUSE → corriger, commiter, relancer (3 fois au plus dans le cycle).
 10. **Contrôle indépendant** : un sous-agent qui n'a PAS vu le travail reçoit la tâche, le diff, CLAUDE.md (et les captures
     avant/après si c'est visuel). Il répond ACCEPTE ou REFUSE avec raisons. REFUSE → retour à 7.
     Écrire son verdict dans `pilotage/etat/controle-<branche>.json` : `{"verdict":"ACCEPTE","commit":"<sortie de git rev-parse HEAD, 40 caractères>","raisons":"…"}`

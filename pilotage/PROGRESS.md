@@ -2,6 +2,11 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 12/12/2026 (matin) — cycle T-003 : captures avant/après
+- **Changé** : `outils/captures-ecrans.mjs` capture 6 écrans × clair/sombre (branche et `--avant <commit>`), différence en pixels, rapport.md.
+- Avant : aucun outil, l'essai rouge. Après : essai-captures-ecrans 13/13 (même code ≤ 0,12 % ; couleurs inversées 99,7 %).
+- Aucun changement de l'app elle-même : rien à voir sur l'iPhone.
+
 ## 11/12/2026 (soir) — cycle T-009 : la carte devient mesurable par le moteur
 - **Changé** : les cinq essais de carte lisent Leaflet dans node_modules (bonne version seulement) avant cdnjs.
 - Avant : 0/5 mesurés ici. Après : 5/5 mesurés, 4 verts. essai-retour rouge sur 3 contrôles Firebase (gstatic bloqué ici) → T-010.

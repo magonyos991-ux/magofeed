@@ -1046,3 +1046,10 @@ points gris pour les magasins sans enseigne, voile d'opacité .4 + noir et blanc
 le tout sur une carte déjà en gris. Version vive : points pleins 18 px (24 px dans la rue) contour blanc et ombre,
 or Magofeed au lieu du gris, « +N » orange, pop à l'apparition, plus aucun voile. essai-carte-piles mesure tout ça
 (épreuves E) : rouge sur la version pâle (5 échecs), vert sur la vive.
+
+### 12/12/2026 — captures avant/après à chaque cycle (T-003)
+
+Le moteur a désormais des yeux : `node outils/captures-ecrans.mjs --avant origin/main` photographie six écrans
+(accueil, recherche, fiche boisson, fiche magasin, carte, réglages) en clair et en sombre, taille iPhone, réseau
+coupé, magasins fabriqués, heure figée, et dessine en rouge ce qui a bougé. Il avertit sans bloquer : c'est le
+contrôleur indépendant qui regarde les images. Images ignorées par git (48 par cycle gonfleraient le dépôt).
