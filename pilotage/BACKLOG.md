@@ -129,14 +129,14 @@ carte-boisson (délai). Ajouté par T-009 : essai-retour, désormais mesuré, re
 (« aucun compte créé », « module Firebase a tourné ») — gstatic est refusé par le proxy de ce conteneur. Pour chacun : défaut de l'app, de l'essai, ou du conteneur — prouvé, pas supposé.
 
 ## T-011 · Parcours de base sans accroc, de bout en bout
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - depend: T-009
 - source: Ilias 11/12 — priorité n°1 « parcours de base fiable »
-- branche:
-- preuve:
+- branche: auto/t-011
+- preuve: outils/essai-parcours-base.mjs — absent sur main (code 1), 17/17 vert ×3 sur la branche ; 5 accrocs mesurés à chaque passage → T-021 à T-025. Pas encore dans pages.yml (à décider quand les accrocs seront corrigés).
 Un essai unique qui joue : ouverture (cache vide puis cache plein) → recherche d'une boisson → fiche → magasin vert le plus
 proche → « Y aller » (tracé) → confirmer en rayon → retour liste. Réseau coupé, base fabriquée. Chaque accroc trouvé
 devient sa propre tâche. Mesurer aussi : temps jusqu'au premier magasin, erreurs JS, éléments cliquables < 44 px.
@@ -264,3 +264,66 @@ de filtre ou la police arrivent après, l'en-tête grandit et le rond « i » (#
 Mesurer d'abord (essai qui ouvre la carte, ajoute les puces après coup, compare la position du rond au bas de
 l'en-tête), puis re-mesurer quand l'en-tête change (ResizeObserver, ou après le rendu des puces).
 captures-ecrans.mjs corrige la variable avant la photo et le dit dans rapport.json (exhead_corrige).
+
+## T-021 · Hors ligne, les magasins gardés attendent 6 secondes pour rien
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: essai-parcours-base (T-011, 12/12) — premier magasin à 6,3 s, cache plein, réseau coupé
+- branche:
+- preuve:
+offlineFallbackCheck ne lit IndexedDB « stores:last » qu'après un minuteur fixe de 6 s (setTimeout(offlineFallbackCheck,6000)).
+Sans réseau, l'accueil dit « On explore ta zone… » pendant 6 s alors que les magasins sont déjà sur le téléphone.
+Piste : lire le cache tout de suite et l'afficher, puis laisser Firestore le remplacer s'il répond. Attention à ne pas
+écraser des données fraîches par le cache. Quand c'est corrigé : transformer l'accroc T-021 de l'essai en contrôle (« < 2 s »).
+
+## T-022 · Fiche boisson : la distance vient du cache, pas de ma position
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: essai-parcours-base (T-011, 12/12) — « Magasin 2 — 380 m » sur la fiche, 349 m sur la carte pour le même magasin
+- branche:
+- preuve:
+Les magasins relus du cache hors ligne gardent `dist` du dernier passage. La fiche (« Le plus proche qui l'a » et la
+liste) l'affiche tel quel ; la carte, elle, recalcule. Deux distances pour un même magasin, et la plus fausse sur la
+fiche. Recalculer depuis userLat/userLng à la relecture du cache (et donc aussi le tri « le plus proche »).
+
+## T-023 · « Y aller » : Annuler et Google Maps sont sous la barre d'onglets
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- source: essai-parcours-base (T-011, 12/12) — elementFromPoint au centre des deux boutons = la barre d'onglets (nav)
+- branche:
+- preuve:
+Sur la fiche boisson, « Y aller » passe la carte en plein écran et pose un bandeau (#drink-route-banner, bottom 12 px).
+La barre d'onglets du bas le recouvre : un doigt sur « Annuler » ou « Google Maps » touche l'onglet dessous.
+Au passage : le carré noir de 38 px à gauche du bandeau est vide (une icône y a été retirée). Corriger les deux,
+captures avant/après, et passer l'accroc T-023 de l'essai en contrôle bloquant.
+
+## T-024 · Cibles trop petites pour un doigt (< 44 px)
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: essai-parcours-base (T-011, 12/12) — 22 / 23 / 24 éléments cliquables sous 44 px (accueil / recherche / fiche)
+- branche:
+- preuve:
+D'abord affiner la mesure : elle compte aujourd'hui des faux cas (champ de recherche de 18 px DANS une boîte plus
+grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix « Effacer la recherche » 13 px,
+« Explorer la carte » 15 px…) sans changer le dessin : zone de toucher élargie, pas d'icône plus grosse.
+
+## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- source: essai-parcours-base (T-011, 12/12) — app ouverte sans réseau : window.fbConfirmStock n'existe pas
+- branche:
+- preuve:
+Quand l'app s'ouvre sans réseau, le module Firebase ne se charge jamais. Une confirmation en rayon met à jour l'écran
+et annonce les points, mais n'est ni envoyée ni gardée : elle est perdue au prochain lancement. Cas réel : un rayon de
+supermarché sans réseau. Garder la confirmation (IndexedDB) et l'envoyer quand le module est prêt, ou au minimum ne
+pas promettre « enregistré » ni des points. Ne touche pas aux règles Firestore (aucune nouvelle écriture serveur).

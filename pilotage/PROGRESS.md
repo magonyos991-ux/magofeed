@@ -2,6 +2,15 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 12/12/2026 (soir) — cycle T-011 : le parcours de base joué de bout en bout
+- **Changé** : `outils/essai-parcours-base.mjs` joue le trajet d'une vraie personne, réseau coupé, magasins fabriqués :
+  ouverture (cache vide puis plein) → taper « Rockstar Punch » → suggestion → carte → fiche → magasin vert le plus proche
+  → « Y aller » (chemin tracé) → « C'est exact ? » → Oui → prix → OK → retour à la recherche.
+- Avant : aucun essai de ce trajet. Après : 17/17 vert, 3 fois sur 3, 0 erreur JavaScript.
+- **Cinq accrocs mesurés, devenus tâches** : T-021 (6 s d'attente hors ligne), T-022 (distance du cache sur la fiche),
+  T-023 (boutons de l'itinéraire sous la barre d'onglets), T-024 (cibles < 44 px), T-025 (confirmation hors ligne perdue).
+- Aucun changement de l'app elle-même : rien à voir sur l'iPhone.
+
 ## 12/12/2026 (matin) — cycle T-003 : captures avant/après
 - **Changé** : `outils/captures-ecrans.mjs` capture 6 écrans × clair/sombre (branche et `--avant <commit>`), différence en pixels, rapport.md.
 - Avant : aucun outil, l'essai rouge. Après : essai-captures-ecrans 13/13, 3 fois sur 3 (même code ≤ 0,12 % ; couleurs inversées 99,7 %).

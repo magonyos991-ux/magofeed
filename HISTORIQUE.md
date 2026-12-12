@@ -1053,3 +1053,10 @@ Le moteur a désormais des yeux : `node outils/captures-ecrans.mjs --avant origi
 (accueil, recherche, fiche boisson, fiche magasin, carte, réglages) en clair et en sombre, taille iPhone, réseau
 coupé, magasins fabriqués, heure figée, et dessine en rouge ce qui a bougé. Il avertit sans bloquer : c'est le
 contrôleur indépendant qui regarde les images. Images ignorées par git (48 par cycle gonfleraient le dépôt).
+
+### 12/12/2026 — le parcours de base joué de bout en bout (T-011)
+
+`outils/essai-parcours-base.mjs` joue, sans réseau et avec cinq magasins fabriqués, le trajet complet : ouvrir, chercher,
+fiche, magasin vert le plus proche, « Y aller », confirmer en rayon avec un prix, revenir. Le trajet tient (17/17, ×3).
+Il a trouvé cinq accrocs, chacun mesuré à chaque passage et devenu sa tâche (T-021 à T-025), dont deux qui comptent :
+les boutons de l'itinéraire cachés sous la barre d'onglets, et une confirmation faite hors ligne annoncée mais perdue.
