@@ -20106,8 +20106,9 @@ function initLeafletMap(lat,lng){
       chunkedLoading:true,
       showCoverageOnHover:false,
       iconCreateFunction:function(c){
-        /* Meme pile de points que la carte Explorer (pileGroupeIcone), aux
-           couleurs des enseignes du groupe : plus de boule noire numerotee. */
+        /* Meme pile de points que la carte Explorer (pileGroupeIcone) : chaque
+           point prend la couleur de STATUT du magasin (magoPc : vert l'a,
+           orange possible) ; l'enseigne ne sert que de repli. */
         return pileGroupeIcone(c.getChildCount(),couleursGroupe(c,function(m){return m._brand?brandColor(m._brand):"";}));
       }
     });
@@ -20229,7 +20230,7 @@ function populateClusterMarkers(cluster){
     /* magoPc / magoSure : la pile d'un groupe montre le STATUT des magasins
        qu'elle contient (vert : l'a, orange : possible), pas leur enseigne. */
     var marker=L.marker([s.lat,s.lng],{icon:storeIcon,zIndexOffset:status==="sure"?600:(status==="no"?0:(certif?450:200)),
-      magoPc:status==="sure"?"#166534":(status==="maybe"?"#e67e22":"#8c8378"),magoSure:status==="sure"});
+      magoPc:status==="sure"?"#16a34a":(status==="maybe"?"#e67e22":"#7d766d"),magoSure:status==="sure"});
     _compte[status]=(_compte[status]||0)+1;
     marker._magoEtat=status;                  /* pour recompter ce qui est visible */
     marker._brand=s.brand||"";
@@ -22696,7 +22697,11 @@ function rayonRegroupement(zoom){
    La zone touchable reste de 44 px (iconSize), meme si le dessin est petit. */
 function pileGroupeIcone(n,couleurs){
   var cs=(couleurs||[]).slice(0,3);
-  while(cs.length<Math.min(3,n))cs.push("#8c8378");
+  if(!cs.length)cs.push("#c69a57");
+  /* Un groupe d'une seule enseigne (5 Lidl) repete SA couleur : le
+     completer en gris faisait croire a des magasins inconnus. */
+  var base=cs.length;
+  while(cs.length<Math.min(3,n))cs.push(cs[cs.length%base]);
   var reste=n-cs.length;
   var html='<div class="mago-cluster pile">';
   cs.forEach(function(c){ html+='<i style="--pc:'+c+'"></i>'; });
@@ -22711,7 +22716,7 @@ function couleursGroupe(cluster,repli){
   var surs=[],autres=[];
   try{
     cluster.getAllChildMarkers().forEach(function(m){
-      var c=(m.options&&m.options.magoPc)||(repli?repli(m):"")||"#8c8378";
+      var c=(m.options&&m.options.magoPc)||(repli?repli(m):"")||"#c69a57";
       var liste=(m.options&&m.options.magoSure)?surs:autres;
       if(liste.indexOf(c)===-1)liste.push(c);
     });
@@ -29565,7 +29570,10 @@ function exploreLoadStores(useCache){
     var _tronque=_pourCarte.length>1200;
     _pourCarte.slice(0,1200).forEach(function(s){
       if(typeof s.lat!=="number"||typeof s.lng!=="number")return;
-      var pc=brandColor(s.brand);
+      /* Sans enseigne connue : l'or Magofeed, pas un gris. Sur une carte deja
+         en niveaux de gris, des points gris disparaissaient — « transparent,
+         fade, pas attirant » (Ilias, 12/12). */
+      var pc=s.brand?brandColor(s.brand):"#c69a57";
       var ini=((s.brand||s.name||"?").trim().charAt(0)||"?").toUpperCase();
       var did=exploreFilter?exploreFilter.drinkId:null;
       var hasDrink=exploreFilter?!!s._hasDrink:true;
@@ -29588,7 +29596,10 @@ function exploreLoadStores(useCache){
       if(_enAvant)_avant++;
       var cls="mago-pin"+(closed?" closed":"")+(sure?" sure":"")+(certif?" certif":"");
       var badge=(sure?'<span class="pin-check">✓</span>':"")+(certif?pinCertifBadge():"");
-      var ctx=(exploreFilter&&!hasDrink)?"opacity:.4;filter:grayscale(1)":"";
+      /* Un magasin sans la boisson cherchee reste en retrait, mais OPAQUE :
+         l'ancien voile (opacite .4 + noir et blanc) rendait la carte
+         « transparente » (Ilias, 12/12). On desature seulement. */
+      var ctx=(exploreFilter&&!hasDrink)?"filter:saturate(.15) brightness(1.08)":"";
       // Vignette PRIX : au-dessus des magasins qui vendent la boisson regardée,
       // uniquement quand on a zoomé (sinon la carte serait noyée de bulles).
       var priceTag="";
@@ -29625,7 +29636,7 @@ function exploreLoadStores(useCache){
            dessus. Toujours touchables : meme clic, meme appui long. */
         /* Le point fait 20 px, mais la zone touchable 32 : viser au pouce
            dans une rue serree reste possible. */
-        _ico=L.divIcon({className:"",html:'<div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center"><div class="mago-dot moyen'+(closed?" closed":"")+'" style="--pc:'+pc+';'+ctx+'">'+ini+'</div></div>',iconSize:[32,32],iconAnchor:[16,16]});
+        _ico=L.divIcon({className:"",html:'<div style="width:36px;height:36px;display:flex;align-items:center;justify-content:center"><div class="mago-dot moyen rue'+(closed?" closed":"")+'" style="--pc:'+pc+';'+ctx+'">'+ini+'</div></div>',iconSize:[36,36],iconAnchor:[18,18]});
       } else {
         _ico=L.divIcon({className:"",html:'<div class="'+cls+'" style="position:relative;--pc:'+pc+';width:30px;height:39px;'+ctx+'">'+priceTag+'<div class="mago-pin-head" style="width:30px;height:30px;font-size:12px">'+ini+badge+'</div><div class="mago-pin-tip" style="width:11px;height:11px;bottom:2px"></div></div>',iconSize:[30,39],iconAnchor:[15,39]});
       }

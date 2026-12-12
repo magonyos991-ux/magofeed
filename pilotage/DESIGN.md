@@ -22,6 +22,10 @@ Valeurs **lues dans app.css le 11/12/2026**, pas recopiées d'un souvenir.
 - Arrivée d'un groupe de pins : **0,25 s au total**, quel que soit leur nombre.
 - Zone dense : jamais de pin posé sur un autre. **Pas de bulle noire à chiffre** (refusée le 11/12). **Choisi le 11/12 : petits points pour tous + gros pin pour ceux qui ont la boisson + pile « +N » quand deux gros pins se touchent.**
 
+## Règle anti-fade [demandé 12/12]
+« transparent, fade, pas attirant » : pas de voile d'opacité sur la carte, pas de gris sur gris, points pleins avec
+contour blanc 2,5 px et ombre, magasin sans enseigne en or #c69a57, « +N » sur orange #e67e22.
+
 ## Écarts connus à vérifier [déduit]
 - Émojis : **mesuré le 11/12, aucun émoji pictographique dans index.html** ; seuls restent des symboles typographiques (✓ ×37, ✕ ×37, ★ ×13, ⛶ ×4, ☆ ×3). Conforme. (Une première version de ce fichier affirmait le contraire de mémoire : c'était faux.)
 - Nombre de couleurs réellement utilisées > 3 (orange CTA + or + vert/ambre/rouge de statut) : les couleurs de statut comptent-elles ? [inconnu]

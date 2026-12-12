@@ -47,6 +47,13 @@ expressif mais sans vibration, rien d'empilé, l'info utile d'abord, zéro émoj
 Deux captures de l'écran « Magasins » (boules noires partout ; pins gris qui se chevauchent) + « Rien a changé ».
 Il attendait la mise en ligne dès la validation. **Règle : ce qu'Ilias vient de valider passe en tête de file.**
 
+## 12/12, 2h49 [demandé] — sur les piles de points mises en ligne
+« Le design me plaît pas du tout, c'est transparent, c'est fade, c'est pas attirant, c'est rien. »
+→ Retenu pour tout le design : **jamais de voile d'opacité, jamais de gris sur la carte grise**, des couleurs pleines,
+contours blancs nets, vraies ombres, l'orange Magofeed pour ce qui doit attirer l'œil. Petit ≠ discret ≠ fade.
+Il a aussi cru que l'écran « Magasins » n'avait pas changé : sa capture (2h43) précédait sans doute le chargement de la
+mise à jour. Lui rappeler que la version se lit dans Réglages (« build xxxxxxx »).
+
 ## Frustrations récurrentes (= ce que le système doit attraper avant lui)
 - Une fonction marche chez moi, casse ailleurs (cache, position figée, magasins « que le sud »).
 - Un correctif livré **non mis en ligne** ou écrasé par une autre session (collisions 27/07, 29/07).

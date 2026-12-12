@@ -11,7 +11,11 @@
      B. zoom rue (17) : aucun gros pin pour un magasin ni sur ni certifie ;
         ces magasins restent visibles en petits points a initiale ;
      C. un magasin certifie garde son gros pin dans la rue ;
-     D. aucune erreur JavaScript.
+     D. aucune erreur JavaScript ;
+     E. VIF, pas fade (Ilias, 12/12 : « transparent, fade, pas attirant ») :
+        points de pile pleins (opacite 1) d'au moins 16 px, « +N » orange,
+        points de rue pleins d'au moins 22 px, plus aucun voile d'opacite .4
+        dans la source, et un groupe d'une seule enseigne repete sa couleur.
    MAGO_CAPTURES=<dossier> : enregistre les deux vues (avant/apres).
    Code 0 vert, 1 rouge, 2 rien mesure. */
 import { createServer } from "node:http";
@@ -82,10 +86,20 @@ try {
     openExploreMap({}); await dors(2500);
   });
   await pg.evaluate(async () => { exploreMap.setView([50.885, 4.35], 14, { animate: false }); await new Promise(r => setTimeout(r, 2500)); });
-  vue14 = await pg.evaluate(() => ({
-    groupes: document.querySelectorAll("#explore-map .mago-cluster").length,
-    piles: document.querySelectorAll("#explore-map .mago-cluster.pile").length,
-  }));
+  if (captures) await pg.addStyleTag({ content: "#explore-map{background:#e4e2de repeating-linear-gradient(90deg,transparent 0 37px,#f6f5f2 37px 40px),repeating-linear-gradient(0deg,transparent 0 53px,#f6f5f2 53px 56px)!important}" });
+  await pg.waitForTimeout(400);
+  vue14 = await pg.evaluate(() => {
+    const pts = [...document.querySelectorAll("#explore-map .mago-cluster.pile i")];
+    const pill = document.querySelector("#explore-map .mago-cluster.pile b");
+    return {
+      groupes: document.querySelectorAll("#explore-map .mago-cluster").length,
+      piles: document.querySelectorAll("#explore-map .mago-cluster.pile").length,
+      ptsMinOpacite: pts.length ? Math.min(...pts.map(e => Number(getComputedStyle(e).opacity))) : 0,
+      ptsMinTaille: pts.length ? Math.min(...pts.map(e => e.getBoundingClientRect().width)) : 0,
+      pillFond: pill ? getComputedStyle(pill).backgroundColor : "",
+      unicolore: (() => { try { return pileGroupeIcone(5, ["#0050aa"]).options.html.split("#0050aa").length - 1; } catch (e) { return -1; } })(),
+    };
+  });
   if (captures) await pg.screenshot({ path: join(captures, "zoom14.png") });
   /* Dans la rue, centre sur le magasin certifie. */
   await pg.evaluate(async () => {
@@ -94,7 +108,10 @@ try {
   });
   vue17 = await pg.evaluate(() => {
     const pins = [...document.querySelectorAll("#explore-map .leaflet-marker-icon .mago-pin-head")];
+    const rue = [...document.querySelectorAll("#explore-map .leaflet-marker-icon .mago-dot.rue:not(.closed)")];
     return {
+      rueMinOpacite: rue.length ? Math.min(...rue.map(e => Number(getComputedStyle(e).opacity))) : 0,
+      rueMinTaille: rue.length ? Math.min(...rue.map(e => e.getBoundingClientRect().width)) : 0,
       grosPins: pins.length,
       points: document.querySelectorAll("#explore-map .leaflet-marker-icon .mago-dot").length,
       groupesPleins: document.querySelectorAll("#explore-map .mago-cluster:not(.pile)").length,
@@ -113,6 +130,17 @@ if (jouee) {
   verifier("C. zoom 17 : seul le certifie a un gros pin", vue17.grosPins === 1, vue17.grosPins + " gros pin(s)");
 }
 verifier("D. aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+if (jouee) {
+  verifier("E. points de pile pleins et >= 16 px", vue14.ptsMinOpacite === 1 && vue14.ptsMinTaille >= 16, "opacite " + vue14.ptsMinOpacite + ", " + Math.round(vue14.ptsMinTaille) + " px");
+  verifier("E. « +N » sur fond orange", vue14.pillFond === "rgb(230, 126, 34)", vue14.pillFond);
+  verifier("E. groupe d'une seule enseigne : sa couleur x3", vue14.unicolore === 3, vue14.unicolore + " point(s) de sa couleur");
+  verifier("E. points de rue pleins et >= 22 px", vue17.rueMinOpacite === 1 && vue17.rueMinTaille >= 22, "opacite " + vue17.rueMinOpacite + ", " + Math.round(vue17.rueMinTaille) + " px");
+}
+{
+  const { texteApp } = await import("./source-app.mjs");
+  const src = texteApp();
+  verifier("E. plus de voile « opacity:.4 » sur les magasins", src.indexOf('"opacity:.4;filter:grayscale(1)"') === -1, "");
+}
 await nav.close(); srv.close();
 console.log("\n  ZONE BONDEE : PILES DE POINTS, PAS DE BOULES ?\n");
 let ko = 0;
