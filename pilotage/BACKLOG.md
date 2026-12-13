@@ -142,14 +142,14 @@ proche → « Y aller » (tracé) → confirmer en rayon → retour liste. Rése
 devient sa propre tâche. Mesurer aussi : temps jusqu'au premier magasin, erreurs JS, éléments cliquables < 44 px.
 
 ## T-012 · Animation « pop » validée : l'appliquer aux pins de la carte
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-009
-- source: Ilias 11/12 — maquette « Expressif, sans vibration » : « oui c'est bon »
-- branche:
-- preuve:
+- source: Ilias 11/12 — maquette « Expressif, sans vibration » : « oui c'est bon » ; 13/12 : « parfois ils spawnent juste sans animation […] ça doit marcher partout »
+- branche: auto/pop-partout
+- preuve: outils/essai-pop-partout.mjs — rouge avant (15 contrôles : points de ville/quartier sans pop, gros pins Explorer coupés, fiche en « pinIn », tout ce qui était déjà à l'écran rejouait le pop à chaque reconstruction), vert ×3 après ; branché dans pages.yml
 Pins (carte explore, carte fiche boisson, picker) : un seul pop, échelle 0 → 1,12 → 1 en ~260 ms, sans chute, rebond
 répété ni rotation ; arrivée d'un groupe étalée sur 0,25 s au total quel que soit le nombre. Respecter
 `prefers-reduced-motion` (aucune animation). NE PAS toucher au regroupement des zones denses : son style attend le choix

@@ -2,6 +2,12 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 13/12/2026 — le pop des pins, partout (T-012, demande d'Ilias)
+- **Changé dans l'app** : tous les marqueurs de magasin (points de ville et de quartier, points de rue, gros pins, piles,
+  sur la carte Explorer, la fiche boisson et le choix de magasin) font le même pop ; ceux déjà à l'écran ne le rejouent
+  plus quand la carte se reconstruit.
+- Avant : essai-pop-partout rouge (15 contrôles). Après : vert ×3 ; piles, regroupement, carte-fiche, carte-doigt, parcours-base verts.
+
 ## 12/12/2026 (soir) — cycle T-011 : le parcours de base joué de bout en bout
 - **Changé** : `outils/essai-parcours-base.mjs` joue le trajet d'une vraie personne, réseau coupé, magasins fabriqués :
   ouverture (cache vide puis plein) → taper « Rockstar Punch » → suggestion → carte → fiche → magasin vert le plus proche

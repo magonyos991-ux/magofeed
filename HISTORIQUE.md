@@ -1060,3 +1060,11 @@ contrôleur indépendant qui regarde les images. Images ignorées par git (48 pa
 fiche, magasin vert le plus proche, « Y aller », confirmer en rayon avec un prix, revenir. Le trajet tient (17/17, ×3).
 Il a trouvé cinq accrocs, chacun mesuré à chaque passage et devenu sa tâche (T-021 à T-025), dont deux qui comptent :
 les boutons de l'itinéraire cachés sous la barre d'onglets, et une confirmation faite hors ligne annoncée mais perdue.
+
+### 13/12/2026 — le pop des pins, partout et une seule fois
+
+Ilias : « parfois ils spawnent sans animation […] ça doit marcher partout ». Mesuré : seuls les piles et les points de rue
+faisaient le pop ; points de ville et de quartier sans rien, gros pins d'Explorer coupés (ancien anti-crash), fiche boisson
+et choix de magasin sur une autre animation (« pinIn »), et chaque reconstruction de la carte refaisait poper ce qui était
+déjà là. Désormais un seul pop (magoPop) sur tous les dessins, et installerPopPins (index.html) retient ce qui était à
+l'écran pour ne pas le rejouer. Preuve : essai-pop-partout.mjs, branché dans pages.yml.

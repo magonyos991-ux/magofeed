@@ -1111,19 +1111,28 @@ body.homefab .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 #explore-map{flex:1;min-height:260px}
 #explore-map-host.in{opacity:1;transform:none}
 /* ── Marqueurs de carte : pins pro (fond clair, ombres, pop-in) ── */
-.mago-pin{position:relative;width:34px;height:44px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.28));transform-origin:50% 100%;animation:pinIn .28s cubic-bezier(.22,1.5,.36,1)}
-@keyframes pinIn{from{transform:scale(.4) translateY(8px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+/* Le pop part de la POINTE du pin (transform-origin) : il pousse du sol, il
+   ne tombe pas. Meme animation que tous les autres marqueurs (magoPop, plus
+   bas) : l'ancienne « pinIn » glissait de 8 px et rebondissait plus fort,
+   donc deux mouvements differents pour un meme geste. */
+.mago-pin{position:relative;width:34px;height:44px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.28));transform-origin:50% 100%;animation:magoPop .26s cubic-bezier(.2,.9,.3,1.25) backwards}
 .mago-pin-head{position:absolute;top:0;left:0;width:34px;height:34px;border-radius:50%;background:var(--pc,#1a1714);border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13.5px;font-family:'Space Grotesk',sans-serif;letter-spacing:.3px;z-index:2;transition:transform .15s}
 .mago-pin-tip{position:absolute;left:50%;bottom:3px;width:12px;height:12px;background:var(--pc,#1a1714);border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:translateX(-50%) rotate(45deg);z-index:1}
 .mago-pin.closed{filter:drop-shadow(0 3px 5px rgba(0,0,0,.18)) grayscale(.55);opacity:.72}
 .mago-pin.sure .mago-pin-head{border-color:#16a34a;border-width:3px;box-shadow:0 0 0 3px rgba(22,163,74,.25)}
 .mago-pin.sure{filter:drop-shadow(0 5px 10px rgba(22,163,74,.35))}
 .mago-pin .pin-check{position:absolute;top:-5px;right:-5px;width:16px;height:16px;border-radius:50%;background:#16a34a;border:2px solid #fff;color:#fff;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center;z-index:3}
-/* Anti-crash iOS au dezoom : c'est l'ANIMATION (transform+opacity) qui force
-   Safari a promouvoir chaque pin en couche composee dediee, avec son propre
-   tampon offscreen. Sur la carte Explorer, des centaines de pins peuvent
-   apparaitre d'un coup : on coupe le pop-in la, et la seulement. */
-#explore-map .mago-pin{animation:none}
+/* L'ANTI-CRASH iOS QUI ETAIT ICI (« #explore-map .mago-pin{animation:none} »)
+   est leve, et voici pourquoi il n'est plus utile. Il datait de la carte sans
+   paliers ni regroupement, quand des centaines de GROS pins (ombre portee,
+   donc gros tampons) pouvaient apparaitre d'un coup. Aujourd'hui, a l'echelle
+   ou il y a des centaines de magasins, ce sont des points de 9 a 20 px sans
+   filtre ; les gros pins ne restent que pour les magasins surs, certifies ou
+   qui ont la boisson, dans la rue. Et chaque marqueur Leaflet est DEJA en
+   couche composee (translate3d) : le pop ne cree rien de plus, pendant 0,26 s.
+   Surtout, un marqueur deja a l'ecran ne rejoue plus son pop quand la carte se
+   reconstruit (installerPopPins, index.html). Ilias, 13/12 : le pop doit
+   marcher partout. */
 /* ── BLEU = magasin certifie ──────────────────────────────────────────────
    Le vert parle d'une BOISSON (« elle est en stock ici »), le bleu parle de
    l'ETABLISSEMENT (rayon verifie sur place). Les deux se cumulent.
@@ -1825,8 +1834,17 @@ body.dark .lvl-go{color:#e5a93a}
    l'opacite .45 des magasins fermes (refus du controle independant, 12/12). */
 /* Le pop valide par Ilias le 11/12 : apparait d'un coup, un seul rebond,
    aucune vibration. Rien pour qui demande moins de mouvement. */
-@keyframes magoPop{0%{opacity:0;transform:scale(0)}65%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){.mago-cluster.pile,.mago-dot.moyen.rue{animation:none}}
+/* L'opacite n'est donnee qu'au depart : elle monte ensuite vers celle du
+   magasin lui-meme. Un magasin ferme (.72 ou .45) arrive donc directement a
+   sa paleur, au lieu de flasher a 1 puis de retomber. */
+@keyframes magoPop{0%{opacity:0;transform:scale(0)}65%{transform:scale(1.12)}100%{transform:scale(1)}}
+/* Tous les marqueurs de magasin, sur toutes les cartes, jouent le meme pop
+   (pins, points, piles, autres groupes)... */
+.mago-cluster{animation:magoPop .26s cubic-bezier(.2,.9,.3,1.25) backwards}
+/* ...sauf celui qui etait DEJA a l'ecran quand la carte s'est reconstruite :
+   il ne bouge pas (classe posee par installerPopPins, index.html). */
+.mago-sans-pop .mago-pin,.mago-sans-pop .mago-dot,.mago-sans-pop .mago-cluster{animation:none!important}
+@media (prefers-reduced-motion:reduce){.mago-pin,.mago-dot,.mago-cluster,.mago-cluster.pile,.mago-dot.moyen.rue{animation:none!important}}
 
 /* Photo plein écran : fondu à l'ouverture ET à la fermeture. L'image part
    légèrement réduite et se pose — ouvrir une photo doit être aussi léger que
@@ -1967,7 +1985,8 @@ body.dark .lvl-go{color:#e5a93a}
    DOM. On le remplace par un point. Seuls les magasins à information sûre
    restent lisibles de loin. */
 .mago-dot{width:9px;height:9px;border-radius:50%;background:var(--pc,#8a8a8a);
-  border:1.5px solid var(--app-bg);box-shadow:0 1px 3px rgba(0,0,0,.3);box-sizing:border-box}
+  border:1.5px solid var(--app-bg);box-shadow:0 1px 3px rgba(0,0,0,.3);box-sizing:border-box;
+  animation:magoPop .26s cubic-bezier(.2,.9,.3,1.25) backwards}
 .mago-dot.fort{width:16px;height:16px;background:var(--app-bg);border:2.5px solid var(--pc,#8a8a8a);
   display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;color:#16a34a;line-height:1}
 .mago-dot.moyen{width:20px;height:20px;background:var(--pc,#8a8a8a);border:2px solid var(--app-bg);

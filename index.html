@@ -22385,8 +22385,75 @@ function fondMago(){
   });
   return couche;
 }
+/* ══ LE POP DES PINS : PARTOUT, ET SEULEMENT QUAND UN MAGASIN APPARAIT ══════
+   Ilias a valide le 11/12 un pop franc (un seul petit rebond, sans chute ni
+   vibration), puis le 13/12 : « parfois ils spawnent juste sans animation […]
+   ca doit marcher partout ». Mesure (outils/essai-pop-partout.mjs) : seuls les
+   piles et les points de rue le jouaient ; les points de ville et de quartier
+   n'avaient rien, les gros pins d'Explorer avaient leur animation coupee, ceux
+   de la fiche et du choix de magasin en jouaient une autre (« pinIn »).
+   L'animation vit desormais sur TOUS les dessins de magasin (app.css,
+   magoPop). Reste le defaut inverse : la carte Explorer se reconstruit a
+   chaque zoom ou grand deplacement (clearLayers puis addLayers), et le
+   regroupement repose ses marqueurs a chaque zoom. Chaque marqueur DEJA a
+   l'ecran rejouait alors son pop : tout clignotait sans que rien n'apparaisse.
+   D'ou ce relais, pose une fois sur Leaflet : a l'instant ou un marqueur
+   entre dans la carte, s'il etait deja affiche (meme carte, meme dessin, meme
+   texte, meme position d'origine) ou l'etait il y a moins d'une seconde, il
+   recoit mago-sans-pop. La classe est posee dans la meme tache que
+   l'insertion, donc avant la premiere image : l'animation ne demarre jamais.
+   Un magasin qui sort d'une pile, entre dans l'ecran ou change de dessin en
+   changeant de palier de zoom fait son pop ; les autres restent immobiles. */
+var POP_MEMOIRE_MS=1000;
+function installerPopPins(){
+  if(!window.L||!L.Marker||!L.Marker.prototype||L.Marker.prototype._magoPop)return;
+  var P=L.Marker.prototype, ajout=P.onAdd, retrait=P.onRemove;
+  var vus={}, nVus=0;
+  function cle(m,map){
+    var el=m._icon; if(!el||!el.querySelector)return null;
+    var d=el.querySelector(".mago-pin,.mago-dot,.mago-cluster"); if(!d)return null;
+    /* La position d'ORIGINE : _llOrig pour un magasin ecarte en rosace,
+       _wLatLng (centre de ses magasins) pour une pile — le greffon la pose
+       d'abord sur sa pile mere puis la fait glisser, sa position du moment
+       ne dit donc rien de qui elle est. */
+    var ll=m._llOrig||m._wLatLng||(m.getLatLng&&m.getLatLng()); if(!ll)return null;
+    /* className sans mago-sans-pop : elle n'est jamais sur ce dessin-la, mais
+       on ne veut pas que la cle depende un jour d'un etat d'animation. */
+    return (map&&map._leaflet_id)+"|"+d.className+"|"+d.textContent+"|"+ll.lat.toFixed(5)+","+ll.lng.toFixed(5);
+  }
+  P.onAdd=function(map){
+    var r=ajout.apply(this,arguments);
+    try{
+      var k=cle(this,map);
+      if(k){
+        var v=vus[k], deja=!!(v&&(v.n>0||Date.now()-v.t<POP_MEMOIRE_MS));
+        this._icon.classList.toggle("mago-sans-pop",deja);
+        this._magoCle=k;
+        if(!v){v=vus[k]={n:0,t:0};nVus++;}
+        v.n++;
+      }
+    }catch(e){}
+    return r;
+  };
+  P.onRemove=function(map){
+    try{
+      var k=this._magoCle, v=k&&vus[k];
+      if(v){v.n=Math.max(0,v.n-1);v.t=Date.now();}
+      this._magoCle=null;
+      /* La memoire ne grossit pas sans fin sur une longue session : au-dela
+         de 4000 cles, on oublie celles qui ne sont plus a l'ecran depuis
+         longtemps. */
+      if(nVus>4000){
+        var lim=Date.now()-POP_MEMOIRE_MS;
+        for(var c in vus){ if(vus[c].n===0&&vus[c].t<lim){delete vus[c];nVus--;} }
+      }
+    }catch(e){}
+    return retrait.apply(this,arguments);
+  };
+  P._magoPop=true;
+}
 function ensureLeaflet(onReady, onFail){
-  if (window.L) { window._leafletState="ready"; onReady&&onReady(); return; }
+  if (window.L) { installerPopPins(); window._leafletState="ready"; onReady&&onReady(); return; }
   window._leafletWaiters = window._leafletWaiters || [];
   window._leafletWaiters.push({ ok:onReady, ko:onFail });
   if (window._leafletState === "loading") return;
@@ -22395,6 +22462,7 @@ function ensureLeaflet(onReady, onFail){
   var settled=false;
   function finish(ok){
     if(settled)return; settled=true;
+    if(ok)installerPopPins();
     window._leafletState = ok ? "ready" : "failed";
     var list = window._leafletWaiters || []; window._leafletWaiters = [];
     list.forEach(function(w){ try{ ok ? (w.ok&&w.ok()) : (w.ko&&w.ko()); }catch(e){} });

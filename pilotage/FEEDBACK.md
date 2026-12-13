@@ -43,6 +43,13 @@ expressif mais sans vibration, rien d'empilé, l'info utile d'abord, zéro émoj
 - Outils placés à un endroit illogique (« la pièce ne colle pas »).
 - Faire de la pub tant que l'app a des défauts visibles (10/12, accord).
 
+## 13/12 [demandé] — « ça doit marcher partout »
+Mot pour mot : « l'animation qui fait apparaitre les pins quand tu zoom, parfois juste ils spawnent sans animation rebondit
+légèrement comme tu l'as fais pour la plupart, tu dois comprendre que quand je te demande de faire un truc, ça dois marcher
+partout, par exemple si je change de langue, c'est absolument chaque mot doit être traduit et pas une partie ».
+→ Règle pour tout le projet : **un changement demandé s'applique à TOUS les endroits concernés** (toutes les cartes, tous
+les écrans, toutes les langues), et l'essai le prouve partout, pas sur un exemple.
+
 ## 12/12, 1h56 [demandé]
 Deux captures de l'écran « Magasins » (boules noires partout ; pins gris qui se chevauchent) + « Rien a changé ».
 Il attendait la mise en ligne dès la validation. **Règle : ce qu'Ilias vient de valider passe en tête de file.**
