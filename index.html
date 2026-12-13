@@ -8526,6 +8526,11 @@ function setLang(l){
   try{renderDiscoveries();}catch(e){}
   try{renderScanHistory();}catch(e){}
   try{if(typeof renderLeaderboard==="function")renderLeaderboard();}catch(e){}
+  /* La carte « Autour de toi » ecrit desormais ses textes deja traduits
+     (rail « Pres de toi maintenant », etiquettes d'accessibilite a trous) :
+     l'observateur de traduction ne sait repartir que du francais, il ne
+     rattraperait pas un titre pose en anglais. On la redessine donc ici. */
+  try{renderNearby();}catch(e){}
   try{if(searchMode)setSearchMode(searchMode);}catch(e){}
   try{msgRafraichirPastilles();msgRerendre();}catch(e){}
   var sh=document.getElementById("scan-hint");
@@ -16067,6 +16072,76 @@ function renderMissions(){
 function nearbyDistLabel(m){
   return m<1000?Math.round(m)+" m":(m/1000).toFixed(m<10000?1:0)+" km";
 }
+/* ── « PRES DE TOI MAINTENANT » : LES BOISSONS EN RAYON A DEUX PAS ─────────
+   Tache T-014, accueil repense. La carte « Autour de toi » comptait les
+   magasins et leurs horaires, mais ne disait rien de ce qu'on vient chercher :
+   les BOISSONS. Les confirmations « en stock » existent pourtant magasin par
+   magasin (s.confirmations) ; elles ne se lisaient qu'en ouvrant une fiche.
+   Trois pistes ont ete pesees : (1) un rail de boissons EN TETE de cette
+   carte ; (2) une liste pleine largeur qui remplace le compteur de magasins ;
+   (3) une vignette de carte en haut de l'accueil. Retenue : la 1. Elle met
+   l'info utile d'abord (quoi, ou, a combien), n'empile pas un bloc de plus
+   sur l'accueil et ne retire rien de ce qui marche deja (horaires, magasins).
+   HONNETE, PARCE QUE C'EST UNE PROMESSE DE DEPLACEMENT : seul un solde de
+   confirmations POSITIF compte ; une derniere observation negative ou vieille
+   de 30 jours et plus l'ecarte (meme regle que vuParInfo sur la fiche) ;
+   rien au-dela de 1 km ; une boisson disparue du catalogue est ignoree. Une
+   seule carte par boisson : le magasin le plus proche qui l'a.
+   Sans rien de confirme pres de soi, le rail n'existe pas : jamais de
+   « 0 boisson », jamais de rail vide. */
+var _presIndex=null,_presIndexN=-1;
+function presBoisson(id){
+  var L=window.DRINKS||[];
+  if(!_presIndex||_presIndexN!==L.length){
+    _presIndex={};_presIndexN=L.length;
+    for(var i=0;i<L.length;i++){if(L[i]&&L[i].id!=null)_presIndex[String(L[i].id)]=L[i];}
+  }
+  return _presIndex[String(id)]||null;
+}
+function presDeToiMaintenant(near){
+  var vus={},out=[];
+  (near||[]).forEach(function(s){
+    if(typeof s.dist!=="number"||s.dist>1000||!s.confirmations)return;
+    Object.keys(s.confirmations).forEach(function(k){
+      if(vus[k])return;                                   // deja pris sur un magasin plus proche
+      if(!(Number(s.confirmations[k])>0))return;
+      var d=presBoisson(k);if(!d)return;
+      var v=null;try{v=vuParInfo(s,k);}catch(e){v=null;}
+      if(v&&(!v.positif||v.vieux))return;
+      vus[k]=1;
+      out.push({d:d,s:s,dist:s.dist,quand:v?v.quand:0});
+    });
+  });
+  out.sort(function(a,b){return a.dist-b.dist;});
+  return out.slice(0,10);
+}
+/* L'age de la confirmation, en mots traduits. jourGrossier() rend du francais
+   colle a d'autres mots : ici chaque libelle est une phrase entiere de
+   data/textes.js, sinon un telephone en turc lirait « vu il y a 3 j ». */
+function presFraicheur(quand){
+  var ms=Number(quand);
+  if(!ms||!isFinite(ms))return tr("confirmée en rayon");
+  var j=Math.floor((Date.now()-ms)/86400000);if(j<0)j=0;
+  if(j===0)return tr("vu aujourd'hui");
+  if(j===1)return tr("vu hier");
+  return trh("vu il y a {n} j",{n:j});
+}
+function presRailHTML(liste){
+  return liste.map(function(e){
+    var d=e.d,s=e.s,nom=desechapper(d.name||""),dist=nearbyDistLabel(e.dist);
+    var aria=trh("{b} chez {m}, à {d} — voir la fiche",{b:nom,m:s.name||"",d:dist});
+    return '<div role="button" tabindex="0" data-boisson="'+sanitize(String(d.id))+'" aria-label="'+sanitize(aria)+'" '+
+      'style="flex-shrink:0;width:140px;min-height:44px;display:flex;flex-direction:column;gap:7px;padding:10px 10px 11px;border-radius:14px;border:1.5px solid var(--border);background:var(--app-bg);cursor:pointer;-webkit-tap-highlight-color:transparent">'+
+      '<div style="display:flex;align-items:center;gap:8px">'+
+        '<span aria-hidden="true" style="position:relative;width:40px;height:40px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:'+(d.light||"var(--bg3)")+'">'+drinkIconHTML(d)+'</span>'+
+        '<span style="font-size:12px;font-weight:800;color:var(--s1);line-height:1.22;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+sanitize(nom)+'</span>'+
+      '</div>'+
+      '<div style="font-size:11px;font-weight:700;color:var(--s2);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sanitize(s.name||"")+' · '+dist+'</div>'+
+      '<div style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;color:var(--ok-txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+
+        '<span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:var(--ok-txt);flex-shrink:0"></span>'+sanitize(presFraicheur(e.quand))+'</div>'+
+    '</div>';
+  }).join("");
+}
 function renderNearby(){
   var host=document.getElementById("nearby-card");if(!host)return;
   sanitizeAutoStores();
@@ -16088,10 +16163,14 @@ function renderNearby(){
   var head=document.createElement("div");
   head.style.cssText="display:flex;align-items:center;gap:8px;margin-bottom:10px";
   var _prov=!!window._posProvisional;
+  /* Le rail ne parle que sur une position SURE : une position en cours
+     d'actualisation peut etre celle d'hier, a l'autre bout de la ville, et
+     « a 220 m » serait faux. La carte se redessine quand la vraie arrive. */
+  var _pres=(hasLoc&&!_prov&&near.length>=3)?presDeToiMaintenant(near):[];
   // En provisoire : pas de classe "live" (son halo pulsant est code en VERT
   // dans app.css — un point orange au halo vert serait incoherent).
   head.innerHTML='<span class="'+(_prov?"":"mago-live-dot")+'" style="width:8px;height:8px;border-radius:50%;background:'+(_prov?"#f59e0b":"#22c55e")+';flex-shrink:0;box-shadow:0 0 0 0 rgba(34,197,94,.5)"></span>'+
-    '<span style="flex:1;font-size:13px;font-weight:800;color:var(--s1)">Autour de toi'+(_prov?' <span style="font-size:11px;font-weight:600;color:var(--s2)">· position en cours d’actualisation…</span>':"")+'</span>';
+    '<span style="flex:1;font-size:13px;font-weight:800;color:var(--s1)"><span data-pres-titre>'+sanitize(tr(_pres.length?"Près de toi maintenant":"Autour de toi"))+'</span>'+(_prov?' <span style="font-size:11px;font-weight:600;color:var(--s2)">· position en cours d’actualisation…</span>':"")+'</span>';
   var mapLink=document.createElement("span");
   mapLink.setAttribute("role","button");mapLink.setAttribute("tabindex","0");
   mapLink.setAttribute("aria-label","Explorer la carte des magasins");
@@ -16164,6 +16243,26 @@ function renderNearby(){
   }
 
   // \u2500\u2500 ETAT A : la zone est vivante \u2014 compteur reel + rail des plus proches.
+  /* D'abord ce qu'on vient chercher : les boissons confirmees a deux pas.
+     Puis, en dessous et inchanges, les magasins et leurs horaires. */
+  if(_pres.length){
+    var presSous=document.createElement("div");
+    presSous.style.cssText="font-size:12px;font-weight:600;color:var(--s2);margin:-6px 0 9px";
+    presSous.textContent=tr("Confirmées en rayon à moins de 1 km");
+    card.appendChild(presSous);
+    var presRail=document.createElement("div");
+    presRail.setAttribute("data-pres-maintenant","");
+    presRail.setAttribute("aria-label",tr("Près de toi maintenant"));
+    presRail.style.cssText="display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;margin:0 -2px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch";
+    presRail.innerHTML=presRailHTML(_pres);
+    _pres.forEach(function(e,i){
+      var el=presRail.children[i];if(!el)return;
+      var ouvrir=function(){playSound("pop");pick(e.d);};
+      el.onclick=ouvrir;
+      el.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();ouvrir();}};
+    });
+    card.appendChild(presRail);
+  }
   var count=near.length;
   var closest=near[0];
   var countLine=document.createElement("div");

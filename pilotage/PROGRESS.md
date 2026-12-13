@@ -2,6 +2,12 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 13/12/2026 (soir) — accueil : « Près de toi maintenant » (T-014)
+- **Changé dans l'app** : sur l'accueil, la carte « Autour de toi » montre d'abord les boissons confirmées en rayon à
+  moins de 1 km (nom, magasin, distance, « vu hier »…), une par boisson, la plus proche d'abord ; un tap ouvre sa fiche.
+  Rien de confirmé tout près : la carte reste comme avant. Traduit dans les dix langues.
+- Avant : essai-pres-de-toi rouge (6/27). Après : 27/27, trois fois sur trois ; branché dans pages.yml.
+
 ## 13/12/2026 — le pop des pins, partout (T-012, demande d'Ilias)
 - **Changé dans l'app** : tous les marqueurs de magasin (points de ville et de quartier, points de rue, gros pins, piles,
   sur la carte Explorer, la fiche boisson et le choix de magasin) font le même pop ; ceux déjà à l'écran ne le rejouent

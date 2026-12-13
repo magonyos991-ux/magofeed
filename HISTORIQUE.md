@@ -1068,3 +1068,10 @@ faisaient le pop ; points de ville et de quartier sans rien, gros pins d'Explore
 et choix de magasin sur une autre animation (« pinIn »), et chaque reconstruction de la carte refaisait poper ce qui était
 déjà là. Désormais un seul pop (magoPop) sur tous les dessins, et installerPopPins (index.html) retient ce qui était à
 l'écran pour ne pas le rejouer. Preuve : essai-pop-partout.mjs, branché dans pages.yml.
+
+### 13/12/2026 — l'accueil dit ce qui est en rayon à deux pas (T-014)
+
+La carte « Autour de toi » comptait les magasins sans parler des boissons. Elle ouvre maintenant sur « Près de toi
+maintenant » : les boissons confirmées en stock à moins de 1 km (solde positif, dernière observation ni négative ni
+vieille de 30 jours), une par boisson, sur le magasin le plus proche ; un tap ouvre la fiche. Rien de confirmé : pas
+de rail. Preuve : outils/essai-pres-de-toi.mjs (6/27 avant, 27/27 ×3 après), branché dans pages.yml.

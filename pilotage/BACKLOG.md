@@ -181,16 +181,19 @@ Ilias a délégué le design (« je veux que tu fasses tout solo », 11/12). Pou
 5. Résumé à Ilias : une phrase + capture avant/après. S'il n'aime pas, son retour devient une tâche.
 
 ## T-014 · Accueil : l'écran principal (carte + boissons) repensé
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - depend: T-003, T-011
 - source: Ilias 11/12 — « surtout l'interface de l'accueil … où tu vois la map les boissons etc l'écran principal »
-- branche:
-- preuve:
+- branche: auto/t-014
+- preuve: outils/essai-pres-de-toi.mjs rouge avant (6/27), vert ×3 après (27/27) ; branché dans pages.yml ; porte et contrôle indépendant : voir pilotage/etat/
 Question à résoudre par les maquettes : en arrivant, qu'est-ce que l'œil doit voir en premier ? (proposition de départ :
 la recherche, puis « près de toi maintenant » — ce qui est confirmé en rayon à moins de 1 km — puis la carte). Méthode commune.
+Choix (3 pistes pesées : rail de boissons en tête de « Autour de toi » / liste pleine largeur à la place du compteur /
+vignette de carte en haut) : la 1. L'info utile d'abord (quelle boisson, où, à combien), rien d'empilé en plus, et rien
+de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écrit, pas en maquettes séparées.
 
 ## T-015 · Fiche boisson : design des détails
 - statut: a-faire
