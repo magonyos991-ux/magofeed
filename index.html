@@ -16084,7 +16084,8 @@ function nearbyDistLabel(m){
    sur l'accueil et ne retire rien de ce qui marche deja (horaires, magasins).
    HONNETE, PARCE QUE C'EST UNE PROMESSE DE DEPLACEMENT : seul un solde de
    confirmations POSITIF compte ; une derniere observation negative ou vieille
-   de 30 jours et plus l'ecarte (meme regle que vuParInfo sur la fiche) ;
+   de 30 jours et plus l'ecarte (lue par vuParInfo, le meme seuil de 30 jours
+   que la fraicheur affichee sur la fiche du magasin) ;
    rien au-dela de 1 km ; une boisson disparue du catalogue est ignoree. Une
    seule carte par boisson : le magasin le plus proche qui l'a.
    Sans rien de confirme pres de soi, le rail n'existe pas : jamais de
@@ -16122,15 +16123,19 @@ function presFraicheur(quand){
   var ms=Number(quand);
   if(!ms||!isFinite(ms))return tr("confirmée en rayon");
   var j=Math.floor((Date.now()-ms)/86400000);if(j<0)j=0;
-  if(j===0)return tr("vu aujourd'hui");
-  if(j===1)return tr("vu hier");
-  return trh("vu il y a {n} j",{n:j});
+  if(j===0)return tr("vue aujourd'hui");
+  if(j===1)return tr("vue hier");
+  return trh("vue il y a {n} j",{n:j});
 }
 function presRailHTML(liste){
   return liste.map(function(e){
     var d=e.d,s=e.s,nom=desechapper(d.name||""),dist=nearbyDistLabel(e.dist);
     var aria=trh("{b} chez {m}, à {d} — voir la fiche",{b:nom,m:s.name||"",d:dist});
-    return '<div role="button" tabindex="0" data-boisson="'+sanitize(String(d.id))+'" aria-label="'+sanitize(aria)+'" '+
+    /* attr(), PAS sanitize(), DANS UN ATTRIBUT : sanitize laisse passer le
+       guillemet, et un magasin nomme « X" onfocus="… » (Firestore accepte les
+       guillemets) aurait execute du code au simple focus de la carte, chez
+       tous ceux qui sont a moins de 1 km. Prouve par essai-pres-de-toi (7). */
+    return '<div role="button" tabindex="0" data-boisson="'+attr(String(d.id))+'" aria-label="'+attr(aria)+'" '+
       'style="flex-shrink:0;width:140px;min-height:44px;display:flex;flex-direction:column;gap:7px;padding:10px 10px 11px;border-radius:14px;border:1.5px solid var(--border);background:var(--app-bg);cursor:pointer;-webkit-tap-highlight-color:transparent">'+
       '<div style="display:flex;align-items:center;gap:8px">'+
         '<span aria-hidden="true" style="position:relative;width:40px;height:40px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:'+(d.light||"var(--bg3)")+'">'+drinkIconHTML(d)+'</span>'+

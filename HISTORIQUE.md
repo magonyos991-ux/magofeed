@@ -1074,4 +1074,5 @@ l'écran pour ne pas le rejouer. Preuve : essai-pop-partout.mjs, branché dans p
 La carte « Autour de toi » comptait les magasins sans parler des boissons. Elle ouvre maintenant sur « Près de toi
 maintenant » : les boissons confirmées en stock à moins de 1 km (solde positif, dernière observation ni négative ni
 vieille de 30 jours), une par boisson, sur le magasin le plus proche ; un tap ouvre la fiche. Rien de confirmé : pas
-de rail. Preuve : outils/essai-pres-de-toi.mjs (6/27 avant, 27/27 ×3 après), branché dans pages.yml.
+de rail. Preuve : outils/essai-pres-de-toi.mjs (6/27 avant, 28/28 ×3 après), branché dans pages.yml. Le contrôle a
+attrapé une injection par un nom de magasin à guillemets (sanitize n'échappe pas ") : attr() dans tout attribut.

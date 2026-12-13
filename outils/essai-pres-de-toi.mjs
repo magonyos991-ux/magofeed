@@ -21,7 +21,8 @@
         n'existe pas et le titre reste « Autour de toi » ;
      5. dans les DIX langues, aucun mot du rail ne reste en francais (regle
         d'Ilias du 13/12 : « chaque mot doit etre traduit et pas une partie ») ;
-     6. aucune erreur JavaScript.
+     6. aucune erreur JavaScript ;
+     7. un nom de magasin avec des guillemets n'injecte aucun attribut.
    Code 0 : tout vert ; 1 : un controle rouge ; 2 : rien n'a pu etre mesure. */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -153,7 +154,7 @@ for (const l of LANGUES) {
   /* Le sous-titre et l'etiquette de fraicheur : chaque bout de phrase
      francais du rail ne doit plus apparaitre tel quel. Les noms propres
      (boisson, magasin) et les distances restent, c'est normal. */
-  ["à moins de 1 km", "Confirmées", "vu aujourd'hui", "vu il y a", "confirmée", "Près de toi"].forEach(m => { if (t.texte.includes(m) || (t.titre || "").includes(m)) restes.push("« " + m + " »"); });
+  ["à moins de 1 km", "Confirmées", "vue aujourd'hui", "vue hier", "vue il y a", "confirmée", "Près de toi"].forEach(m => { if (t.texte.includes(m) || (t.titre || "").includes(m)) restes.push("« " + m + " »"); });
   t.cartes.forEach(c => { if (/voir la fiche|à pied/i.test(c.aria)) restes.push("aria=" + c.aria.slice(0, 40)); });
   verifier("5. " + l + " : aucun mot du rail en français", restes.length === 0, restes.join(", ") || t.titre);
 }
@@ -171,6 +172,21 @@ const vide = await pg.evaluate(() => {
 verifier("4. sans confirmation proche : pas de rail", !vide.rail);
 verifier("4. sans confirmation proche : le titre reste « Autour de toi »", vide.titre === "Autour de toi", vide.titre);
 verifier("4. sans confirmation proche : jamais « 0 boisson »", !/\b0 boisson/.test(vide.texte));
+
+/* 7 : un nom de magasin vient de n'importe qui (Firestore accepte les
+   guillemets). Il ne doit jamais ouvrir un attribut dans la carte. */
+const piege = await pg.evaluate(async (id) => {
+  const s = STORES.find(x => x.id === "p0");
+  s.name = 'Carrefour" onfocus="window.__pwn=1" data-x="Anspach';
+  s.confirmations = { [id]: 3 }; s.seenAt = { [id]: Date.now() };
+  renderNearby();
+  const c = document.querySelector('#nearby-card [data-pres-maintenant] [data-boisson="' + id + '"]');
+  if (!c) return { erreur: "carte absente" };
+  c.focus(); c.dispatchEvent(new FocusEvent("focus"));
+  await new Promise(r => setTimeout(r, 50));
+  return { onfocus: c.getAttribute("onfocus"), pwn: !!window.__pwn, aria: c.getAttribute("aria-label") };
+}, B.A.id);
+verifier("7. un guillemet dans le nom du magasin n'injecte rien", !piege.erreur && piege.onfocus === null && !piege.pwn && piege.aria.includes('onfocus="window.__pwn=1"'), JSON.stringify(piege));
 
 verifier("6. aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
 

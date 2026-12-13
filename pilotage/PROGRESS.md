@@ -6,7 +6,8 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - **Changé dans l'app** : sur l'accueil, la carte « Autour de toi » montre d'abord les boissons confirmées en rayon à
   moins de 1 km (nom, magasin, distance, « vu hier »…), une par boisson, la plus proche d'abord ; un tap ouvre sa fiche.
   Rien de confirmé tout près : la carte reste comme avant. Traduit dans les dix langues.
-- Avant : essai-pres-de-toi rouge (6/27). Après : 27/27, trois fois sur trois ; branché dans pages.yml.
+- Avant : essai-pres-de-toi rouge (6/27). Après : 28/28, trois fois sur trois ; branché dans pages.yml.
+- Contrôle indépendant : REFUSE d'abord (un nom de magasin piégé injectait du code via l'étiquette d'accessibilité), corrigé (attr) et verrouillé par l'épreuve 7.
 
 ## 13/12/2026 — le pop des pins, partout (T-012, demande d'Ilias)
 - **Changé dans l'app** : tous les marqueurs de magasin (points de ville et de quartier, points de rue, gros pins, piles,

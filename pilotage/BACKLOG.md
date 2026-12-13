@@ -188,7 +188,7 @@ Ilias a délégué le design (« je veux que tu fasses tout solo », 11/12). Pou
 - depend: T-003, T-011
 - source: Ilias 11/12 — « surtout l'interface de l'accueil … où tu vois la map les boissons etc l'écran principal »
 - branche: auto/t-014
-- preuve: outils/essai-pres-de-toi.mjs rouge avant (6/27), vert ×3 après (27/27) ; branché dans pages.yml ; porte et contrôle indépendant : voir pilotage/etat/
+- preuve: outils/essai-pres-de-toi.mjs rouge avant (6/27), vert ×3 après (28/28) ; le contrôle indépendant a d'abord REFUSÉ (injection HTML par un nom de magasin avec guillemets dans l'étiquette d'accessibilité, prouvée) → attr(), épreuve 7 ajoutée, rouge puis verte ; branché dans pages.yml ; porte et contrôle indépendant : voir pilotage/etat/
 Question à résoudre par les maquettes : en arrivant, qu'est-ce que l'œil doit voir en premier ? (proposition de départ :
 la recherche, puis « près de toi maintenant » — ce qui est confirmé en rayon à moins de 1 km — puis la carte). Méthode commune.
 Choix (3 pistes pesées : rail de boissons en tête de « Autour de toi » / liste pleine largeur à la place du compteur /
