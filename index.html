@@ -22404,32 +22404,39 @@ function fondMago(){
    l'insertion, donc avant la premiere image : l'animation ne demarre jamais.
    Un magasin qui sort d'une pile, entre dans l'ecran ou change de dessin en
    changeant de palier de zoom fait son pop ; les autres restent immobiles. */
-var POP_MEMOIRE_MS=1000;
+var POP_MEMOIRE_MS=1000, POP_DUREE_MS=260;
 function installerPopPins(){
   if(!window.L||!L.Marker||!L.Marker.prototype||L.Marker.prototype._magoPop)return;
   var P=L.Marker.prototype, ajout=P.onAdd, retrait=P.onRemove;
   var vus={}, nVus=0;
-  function cle(m,map){
-    var el=m._icon; if(!el||!el.querySelector)return null;
-    var d=el.querySelector(".mago-pin,.mago-dot,.mago-cluster"); if(!d)return null;
+  function dessin(m){ var el=m._icon; return (el&&el.querySelector)?el.querySelector(".mago-pin,.mago-dot,.mago-cluster"):null; }
+  function cle(m,map,d){
     /* La position d'ORIGINE : _llOrig pour un magasin ecarte en rosace,
        _wLatLng (centre de ses magasins) pour une pile — le greffon la pose
        d'abord sur sa pile mere puis la fait glisser, sa position du moment
        ne dit donc rien de qui elle est. */
     var ll=m._llOrig||m._wLatLng||(m.getLatLng&&m.getLatLng()); if(!ll)return null;
-    /* className sans mago-sans-pop : elle n'est jamais sur ce dessin-la, mais
-       on ne veut pas que la cle depende un jour d'un etat d'animation. */
     return (map&&map._leaflet_id)+"|"+d.className+"|"+d.textContent+"|"+ll.lat.toFixed(5)+","+ll.lng.toFixed(5);
   }
   P.onAdd=function(map){
     var r=ajout.apply(this,arguments);
     try{
-      var k=cle(this,map);
+      var d=dessin(this), k=d&&cle(this,map,d);
       if(k){
-        var v=vus[k], deja=!!(v&&(v.n>0||Date.now()-v.t<POP_MEMOIRE_MS));
-        this._icon.classList.toggle("mago-sans-pop",deja);
+        var v=vus[k], now=Date.now();
+        var deja=!!(v&&(v.n>0||now-v.t<POP_MEMOIRE_MS));
+        if(!v){v=vus[k]={n:0,t:0,debut:0};nVus++;}
+        /* POP COMMENCE, POP FINI. La carte Explorer se reconstruit deux fois
+           de suite a l'ouverture (mesure du controle independant : 92 ms
+           d'ecart). Couper l'animation a ce moment-la arretait le pin en plein
+           grossissement, sans son rebond. On la reprend donc exactement ou
+           elle en etait (delai negatif) ; on ne la coupe que si elle avait
+           deja fini. */
+        var ecoule=now-v.debut;
+        if(!deja){ v.debut=now; d.style.animationDelay=""; this._icon.classList.remove("mago-sans-pop"); }
+        else if(ecoule<POP_DUREE_MS){ d.style.animationDelay=(-ecoule)+"ms"; this._icon.classList.remove("mago-sans-pop"); }
+        else { this._icon.classList.add("mago-sans-pop"); }
         this._magoCle=k;
-        if(!v){v=vus[k]={n:0,t:0};nVus++;}
         v.n++;
       }
     }catch(e){}

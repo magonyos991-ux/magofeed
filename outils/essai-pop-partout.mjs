@@ -20,7 +20,8 @@
      A. tout marqueur qui APPARAIT joue le pop valide (magoPop, <= 0,3 s),
         a chaque zoom de 12 a 17, au dezoom, apres un grand deplacement ;
      B. un marqueur qui etait deja a l'ecran ne rejoue PAS le pop quand la
-        carte se reconstruit (pas de clignotement) ;
+        carte se reconstruit (pas de clignotement) ; et s'il est repose
+        PENDANT son pop, il le finit au lieu de s'arreter net ;
      C. la carte de la fiche boisson joue le meme pop, plus « pinIn » ;
      D. « moins de mouvement » demande par le telephone : aucune animation ;
      E. aucune erreur JavaScript.
@@ -91,6 +92,7 @@ async function ouvrir(mouvementReduit) {
     const journal = window._essaiPop = [];
     const affiches = new Map();   // cle -> nombre d'exemplaires a l'ecran
     const partis = new Map();     // cle -> heure de la derniere disparition
+    const debuts = new Map();     // cle -> heure ou son pop a commence
     const dessin = el => el.querySelector(".mago-pin,.mago-dot,.mago-cluster");
     const couche = el => {
       for (const c of [window.exploreMap, window._leafletMap]) {
@@ -119,7 +121,10 @@ async function ouvrir(mouvementReduit) {
           n.__cle = cle;
           const cs = getComputedStyle(des);
           const deja = (affiches.get(cle) || 0) > 0 || (partis.has(cle) && now - partis.get(cle) < 1000);
-          journal.push({ cle, deja, anim: cs.animationName, duree: parseFloat(cs.animationDuration) || 0, sorte: des.className.split(" ").slice(0, 3).join(" ") });
+          if (!deja) debuts.set(cle, now);
+          const depuis = deja && debuts.has(cle) ? now - debuts.get(cle) : null;
+          journal.push({ cle, deja, depuis, delai: parseFloat(cs.animationDelay) * (/ms$/.test(cs.animationDelay) ? 1 : 1000) || 0,
+            anim: cs.animationName, duree: parseFloat(cs.animationDuration) || 0, sorte: des.className.split(" ").slice(0, 3).join(" ") });
           affiches.set(cle, (affiches.get(cle) || 0) + 1);
         }
       }
@@ -137,10 +142,16 @@ async function etape(pg, fn, arg) {
 const resume = j => {
   const nouveaux = j.filter(x => !x.deja), revus = j.filter(x => x.deja);
   const sansPop = nouveaux.filter(x => x.anim !== "magoPop" || x.duree > 0.3);
-  const rejoues = revus.filter(x => x.anim !== "none");
+  /* Un marqueur repose PENDANT son pop (moins de 260 ms apres son
+     apparition) doit le FINIR, repris ou il en etait (delai negatif) — le
+     couper l'arretait en plein grossissement. Repose apres : immobile. Une
+     marge de 60 ms couvre l'ecart entre les deux horloges. */
+  const enCours = x => x.depuis != null && x.depuis < 260;
+  const coupes = revus.filter(x => enCours(x) && !(x.anim === "magoPop" && Math.abs(-x.delai - x.depuis) < 60));
+  const rejoues = revus.filter(x => !enCours(x) && x.anim !== "none");
   const sortes = {};
   sansPop.forEach(x => { sortes[x.sorte + " (" + x.anim + ")"] = (sortes[x.sorte + " (" + x.anim + ")"] || 0) + 1; });
-  return { nouveaux: nouveaux.length, revus: revus.length, sansPop: sansPop.length, rejoues: rejoues.length, detail: Object.entries(sortes).map(([k, n]) => k + " ×" + n).join(", ") };
+  return { nouveaux: nouveaux.length, revus: revus.length, sansPop: sansPop.length, rejoues: rejoues.length, coupes: coupes.length, enCours: revus.filter(enCours).length, detail: Object.entries(sortes).map(([k, n]) => k + " ×" + n).join(", ") };
 };
 
 const etapes = [];
@@ -165,6 +176,7 @@ try {
     verifier("A. " + nom + " : chaque marqueur qui apparait fait le pop", r.sansPop === 0,
       r.nouveaux + " apparu(s), " + r.sansPop + " sans pop" + (r.detail ? " : " + r.detail : ""));
     if (r.revus) verifier("B. " + nom + " : ce qui etait deja la ne clignote pas", r.rejoues === 0, r.revus + " deja a l'ecran, " + r.rejoues + " ont rejoue le pop");
+    if (r.enCours) verifier("B. " + nom + " : un pop en cours n'est jamais coupe", r.coupes === 0, r.enCours + " repose(s) pendant leur pop, " + r.coupes + " coupe(s)");
   }
   verifier("A. des marqueurs sont bien apparus pendant le parcours", total > 50, total + " apparition(s)");
   verifier("B. la reconstruction sans mouvement a bien repose des marqueurs", resume(vues[vues.length - 1][1]).revus > 0, resume(vues[vues.length - 1][1]).revus + " reposes");
