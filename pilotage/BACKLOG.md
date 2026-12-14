@@ -330,3 +330,88 @@ Quand l'app s'ouvre sans réseau, le module Firebase ne se charge jamais. Une co
 et annonce les points, mais n'est ni envoyée ni gardée : elle est perdue au prochain lancement. Cas réel : un rayon de
 supermarché sans réseau. Garder la confirmation (IndexedDB) et l'envoyer quand le module est prêt, ou au minimum ne
 pas promettre « enregistré » ni des points. Ne touche pas aux règles Firestore (aucune nouvelle écriture serveur).
+
+## Horaires de plusieurs sources (T-026 à T-030) — validé par Ilias le 14/12 : « uniquement si elles sont fiables »
+**FAIT À CONNAÎTRE (contrôle du 14/12)** : le champ `hours` d'un magasin MÉLANGE aujourd'hui des saisies humaines et des
+copies d'OpenStreetMap (import des magasins, remplissage par zone fbSaveHoursBatch, recherche Overpass par magasin), sans
+aucun champ qui dise d'où vient l'horaire. Donc :
+- **« Saisi fiable » = horaires d'un magasin CERTIFIÉ (storeCertifie), et seulement lui.** Tout autre `hours` compte
+  comme OpenStreetMap / communautaire.
+- Architecture (lire l'en-tête de functions-a-deployer/importer-horaires.js) : chaque source extérieure produit un FICHIER
+  (data/horaires-<source>-be.json, récolté par .github/workflows/horaires.yml comme le fichier OSM) lu à l'affichage.
+  **Aucune écriture dans la base.** Jointure jamais par numéro OSM nu (nœud et chemin peuvent coïncider) : identifiant typé
+  (n123 / w123), ou enseigne + distance ≤ 80 m + correspondance unique.
+- **Ordre** : commerçant certifié > page officielle de l'enseigne pour CE magasin > site web du magasin (schema.org) >
+  OpenStreetMap (fichier, ou `hours` non certifié) > devinette d'enseigne.
+- **Fiables d'office** : les trois premières. OpenStreetMap n'est PAS fiable d'office : s'il contredit une source fiable,
+  la source fiable gagne, sans alerte. **Deux sources fiables en désaccord → « horaires à vérifier » : open = null**,
+  ni « ouvert » ni grisé. Une devinette ne grise jamais.
+- **Accord mesuré** (pour admettre une nouvelle source, ou juger OSM) : même réponse ouvert/fermé aux 168 heures pleines
+  d'une semaine, sur au moins 200 magasins qui ont aussi une source fiable ; accord = part des instants identiques ;
+  seuil 95 %.
+- Aucun service payant (Google = décision d'Ilias).
+
+## T-026 · Horaires : mesurer la couverture actuelle, par source
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- source: Ilias 14/12 — horaires de plusieurs sources, fiables seulement
+- branche:
+- preuve:
+Lecture seule. Part des magasins belges avec horaires, en populations SÉPARÉES : certifiés avec `hours` ; autres avec
+`hours` (copies OSM ou communautaire) ; seulement le fichier OSM ; aucun. Par enseigne. Écrire le résultat dans
+pilotage/TESTS.md (section Horaires) : c'est la référence avant/après des tâches suivantes.
+
+## T-027 · Horaires des enseignes depuis leurs sites officiels
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- depend: T-026
+- source: Ilias 14/12
+- branche:
+- preuve:
+Dans la récolte hebdomadaire (outils/recolter-horaires.mjs / horaires.yml) : pour chaque grande enseigne belge dont le site
+officiel publie les horaires par magasin de façon publique, produire data/horaires-enseignes-be.json. Ne garder que les
+correspondances uniques (enseigne + ≤ 80 m). Si un site interdit la récupération (conditions, robots.txt), on s'abstient et
+on le note. Essai : jointure sur données fabriquées, aucun magasin d'une autre enseigne ou d'un autre pays.
+
+## T-028 · Horaires depuis le site web du magasin (schema.org)
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- depend: T-026
+- source: Ilias 14/12
+- branche:
+- preuve:
+Pour les magasins dont OSM connaît le site (`website`), lire openingHours / openingHoursSpecification publiés par le
+magasin lui-même. data/horaires-sites-be.json. Même règle de jointure.
+
+## T-029 · L'app combine les sources et dit d'où vient l'horaire
+- statut: a-faire
+- autonomie: auto
+- priorite: 1
+- tentatives: 0
+- depend: T-027, T-028
+- source: Ilias 14/12
+- branche:
+- preuve:
+openInfo suit l'ordre ci-dessus ; un `hours` non certifié est rangé avec OpenStreetMap, PAS comme « saisi ». Désaccord
+entre deux fiables → « horaires à vérifier » (open = null). openSur(), le grisé, le tri et les compteurs reconnaissent
+les nouvelles origines fiables. Sur la fiche : « Horaires : site officiel Lidl » / « site du magasin » / « OpenStreetMap »
+/ « saisis par le commerçant » (certifié seulement). Textes en 10 langues. Essai : chaque cas, dont un `hours` OSM copié
+qui contredit l'officiel (l'officiel gagne) et le désaccord de deux fiables. Mesurer la couverture après (comparer à T-026).
+
+## T-030 · Overture / autres : seulement si la fiabilité est mesurée
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- depend: T-029
+- source: Ilias 14/12
+- branche:
+- preuve:
+Mesurer l'accord (définition ci-dessus) des horaires Overture avec les sources fiables. ≥ 95 % → on l'ajoute juste
+avant la devinette ; sinon on écrit le chiffre et on s'arrête là. Mesurer AUSSI l'accord d'OpenStreetMap, pour l'écrire.

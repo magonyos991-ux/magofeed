@@ -61,6 +61,10 @@ contours blancs nets, vraies ombres, l'orange Magofeed pour ce qui doit attirer 
 Il a aussi cru que l'écran « Magasins » n'avait pas changé : sa capture (2h43) précédait sans doute le chargement de la
 mise à jour. Lui rappeler que la version se lit dans Réglages (« build xxxxxxx »).
 
+## 12-14/12 [demandé] — carte et horaires
+- Version vive des piles : « J'aime énormément ». Le grisé des magasins fermés : il l'aime, **on le garde** (pas de croissant).
+- Horaires : veut d'autres sources que OpenStreetMap pour être plus complet, « mais uniquement si elles sont fiables ».
+
 ## Frustrations récurrentes (= ce que le système doit attraper avant lui)
 - Une fonction marche chez moi, casse ailleurs (cache, position figée, magasins « que le sud »).
 - Un correctif livré **non mis en ligne** ou écrasé par une autre session (collisions 27/07, 29/07).
