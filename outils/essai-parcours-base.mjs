@@ -218,8 +218,20 @@ try {
     return { nom: b.getAttribute("aria-label"), cache: !(t === b || b.contains(t)), par: t ? (t.id || t.tagName.toLowerCase()) : "" };
   }));
   const caches = bandeau.filter(b => b.cache);
-  accroc("T-023", "Y aller : « Annuler » et « Google Maps » du bandeau sont sous la barre d'onglets", caches.length > 0,
-    caches.map(b => b.nom + " sous " + b.par).join(" ; ") || "touchables");
+  /* T-023 corrige : ex-accroc devenu bloquant. Un doigt pose au centre de
+     « Annuler » ou de « Google Maps » doit toucher CE bouton, pas l'onglet de
+     la barre du bas. Les deux boutons doivent exister (sinon « aucun cache »
+     serait vrai pour rien). */
+  v("Y aller : « Annuler » et « Google Maps » du bandeau sont touchables (rien par-dessus)", bandeau.length === 2 && caches.length === 0,
+    bandeau.length + " bouton(s) ; " + (caches.map(b => b.nom + " sous " + b.par).join(" ; ") || "touchables"));
+  /* Le carre de tete du bandeau etait vide (une icone y avait ete retiree) :
+     un aplat noir muet. Il doit porter un dessin (svg) ou ne pas exister. */
+  const carreVide = await pg.evaluate(() => {
+    const b = document.getElementById("drink-route-banner"); if (!b) return "pas de bandeau";
+    const vides = [...b.querySelectorAll("div")].filter(d => { const r = d.getBoundingClientRect(); return r.width >= 30 && r.width <= 48 && Math.abs(r.width - r.height) < 2 && !d.children.length && !d.textContent.trim(); });
+    return vides.length ? vides.length + " carre(s) vide(s)" : "";
+  });
+  v("Y aller : le bandeau n'a pas de carre vide", carreVide === "", carreVide || "aucun");
   /* Annuler comme le ferait un doigt QUI ATTEINT le bouton (voir T-023). */
   await pg.evaluate(() => { const b = document.querySelector('#drink-route-banner [aria-label^="Annuler"]'); if (b) b.click(); });
   const annule = await attendre(() => !document.getElementById("drink-route-banner"));
