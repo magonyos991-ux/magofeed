@@ -2,6 +2,12 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 14/12/2026 (soir) — « Y aller » : les deux boutons répondent enfin (T-023)
+- **Changé dans l'app** : sur la fiche d'une boisson, après « Y aller », la barre d'onglets du bas se retire pendant que
+  la carte est en plein écran. « Annuler » et « Google Maps » ne sont plus cachés dessous : le doigt les atteint.
+  Le carré noir vide du bandeau porte maintenant une flèche ; les boutons + / − de la carte ne dépassent plus du bandeau.
+- Avant : essai-parcours-base 2 ECHEC sur 19 (les deux boutons « sous nav », un carré vide). Après : 19/19.
+
 ## 13/12/2026 (soir) — accueil : « Près de toi maintenant » (T-014)
 - **Changé dans l'app** : sur l'accueil, la carte « Autour de toi » montre d'abord les boissons confirmées en rayon à
   moins de 1 km (nom, magasin, distance, « vu hier »…), une par boisson, la plus proche d'abord ; un tap ouvre sa fiche.

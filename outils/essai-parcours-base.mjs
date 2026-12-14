@@ -218,6 +218,9 @@ try {
     return { nom: b.getAttribute("aria-label"), cache: !(t === b || b.contains(t)), par: t ? (t.id || t.tagName.toLowerCase()) : "" };
   }));
   const caches = bandeau.filter(b => b.cache);
+  /* Capture facultative de l'etat « Y aller » (pour comparer avant / apres a
+     l'oeil : outils/captures-ecrans.mjs ne joue pas ce moment-la). */
+  if (process.env.MAGO_CAPTURE_YALLER) await pg.screenshot({ path: process.env.MAGO_CAPTURE_YALLER });
   /* T-023 corrige : ex-accroc devenu bloquant. Un doigt pose au centre de
      « Annuler » ou de « Google Maps » doit toucher CE bouton, pas l'onglet de
      la barre du bas. Les deux boutons doivent exister (sinon « aucun cache »

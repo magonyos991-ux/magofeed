@@ -1076,3 +1076,10 @@ maintenant » : les boissons confirmées en stock à moins de 1 km (solde positi
 vieille de 30 jours), une par boisson, sur le magasin le plus proche ; un tap ouvre la fiche. Rien de confirmé : pas
 de rail. Preuve : outils/essai-pres-de-toi.mjs (6/27 avant, 28/28 ×3 après), branché dans pages.yml. Le contrôle a
 attrapé une injection par un nom de magasin à guillemets (sanitize n'échappe pas ") : attr() dans tout attribut.
+
+### 14/12/2026 — « Y aller » : Annuler et Google Maps de nouveau touchables (T-023)
+
+Sur la fiche boisson, la carte plein écran restait SOUS la barre d'onglets malgré son z-index 8500 : .screen porte un
+transform, qui enferme la carte « fixe » dans son contexte d'empilement. Un doigt sur « Annuler » ou « Google Maps »
+touchait l'onglet dessous. La barre se retire tant que cette carte est en plein écran (app.css, body:has sur l'écran
+allumé). Le carré vide du bandeau reçoit une flèche. Preuve : essai-parcours-base, 2 ECHEC avant, 19/19 après.

@@ -294,13 +294,13 @@ liste) l'affiche tel quel ; la carte, elle, recalcule. Deux distances pour un m�
 fiche. Recalculer depuis userLat/userLng à la relecture du cache (et donc aussi le tri « le plus proche »).
 
 ## T-023 · « Y aller » : Annuler et Google Maps sont sous la barre d'onglets
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — elementFromPoint au centre des deux boutons = la barre d'onglets (nav)
-- branche:
-- preuve:
+- branche: auto/t-023
+- preuve: outils/essai-parcours-base.mjs, accroc T-023 devenu bloquant + contrôle « pas de carré vide » : rouge avant (2 ECHEC sur 19 : « Annuler l'itineraire sous nav ; Ouvrir dans Google Maps sous nav », « 1 carré vide »), vert après (19/19). Cause : .screen porte un transform, la carte « fixe » restait sous #nav malgré son z-index 8500. La barre se retire quand la carte de la fiche est en plein écran (body:has, écran allumé seulement) ; flèche de navigation dans le carré ; boutons + / − remontés au-dessus du bandeau.
 Sur la fiche boisson, « Y aller » passe la carte en plein écran et pose un bandeau (#drink-route-banner, bottom 12 px).
 La barre d'onglets du bas le recouvre : un doigt sur « Annuler » ou « Google Maps » touche l'onglet dessous.
 Au passage : le carré noir de 38 px à gauche du bandeau est vide (une icône y a été retirée). Corriger les deux,
