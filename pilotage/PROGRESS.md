@@ -6,7 +6,7 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - **Changé dans l'app** : au fond d'un magasin sans réseau, confirmer, signaler une rupture, ajouter une boisson ou noter
   un prix est gardé sur le téléphone et envoyé au retour du réseau (ou à la prochaine ouverture), une seule fois, avec
   l'heure d'origine. Le message ajoute « pas de réseau, envoyé plus tard », dans les onze langues.
-- Avant : essai-envoi-hors-ligne 24 échecs sur 39. Après : 39/39.
+- Avant : essai-envoi-hors-ligne 24 échecs sur 39. Après : 42/42.
 - Limites : gardé 7 jours au plus ; les découvertes (boissons inconnues), photos et messages ne sont pas concernés.
   Si l'app est fermée pile entre l'envoi et l'accusé du serveur, un « +1 » peut compter deux fois (rare, accepté).
 

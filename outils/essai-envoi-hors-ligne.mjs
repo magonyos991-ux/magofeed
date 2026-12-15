@@ -60,7 +60,7 @@ const R={
  doc:(a,...p)=>{const path=[a&&a.path,...p].filter(Boolean).join("/");return{path,id:path.split("/").pop()}},
  query:(c)=>c,increment:(n)=>({__inc:n}),arrayUnion:(...v)=>({__union:v}),serverTimestamp:()=>({__st:1}),
  getDoc:async(r)=>{if(panne()||navigator.onLine===false)throw err("unavailable");return instantane(r)},
- getDocFromServer:async(r)=>{if(panne()||navigator.onLine===false)throw err("unavailable");return instantane(r)},
+ getDocFromServer:async(r)=>{const p=panne();if((p&&p!=="muet")||navigator.onLine===false)throw err("unavailable");return instantane(r)},
  getDocs:async()=>vide(),getCountFromServer:async()=>vide(),onSnapshot:()=>()=>{},
  updateDoc:async(r,d)=>{await passer();const b=L("faux:base",{});if(!b[r.path])throw err("not-found");for(const k in d)poser(b[r.path],k,d[k]);E("faux:base",b);note("maj",r,d)},
  addDoc:async(c,d)=>{await passer();note("ajout",c,d);return{id:"x"}},
@@ -201,8 +201,10 @@ try {
     await o.pg.evaluate(() => { window.__fauxPanne = "muet"; enregistrerStock("E1", 15, null); });
     await o.pg.waitForTimeout(10000);
     v("sans accuse de reception, l'envoi est garde", (await o.file()).length === 2, (await o.file()).length + " garde(s)");
+    /* Les LECTURES passent, l'ecriture est toujours en vol : rejouer maintenant
+       compterait deux fois. On laisse le temps au rejeu de partir (1,5 s). */
     await o.pg.evaluate(() => { window.dispatchEvent(new Event("online")); });
-    await o.pg.waitForTimeout(800);
+    await o.pg.waitForTimeout(2500);
     await o.pg.evaluate(() => { window.__fauxPanne = ""; window.__fauxLibere.splice(0).forEach(f => f()); });
     await o.attendreJournal(2);
     const b = (await o.base())["stores/E1"];
@@ -210,6 +212,7 @@ try {
     await o.pg.evaluate(() => { window.__fauxPanne = "muet"; enregistrerStock("E2", 15, null); });
     await o.pg.waitForTimeout(10000);
     await o.ouvrir(); await o.attendreJournal(4);
+    v("et un seul rapport", reps(await o.journal()).filter(r => r.d.storeId === "E1").length === 1);
     v("app fermee avant l'accuse : renvoye au lancement suivant", (await o.base())["stores/E2"].confirmations["15"] === 1, JSON.stringify((await o.base())["stores/E2"].confirmations));
   });
 
@@ -245,7 +248,12 @@ try {
     await o.ctx.setOffline(true);
     await o.pg.evaluate(() => enregistrerStock("E1", 16, null));
     v("hors ligne, en anglais", /will be sent later/i.test(await o.toast()) && !/réseau|envoy/i.test(await o.toast()), await o.toast());
-    await o.ctx.setOffline(false);
+    const question = await o.pg.evaluate(() => { let q = ""; window.confirm = m => { q = m; return false; }; seDeconnecter(); return q; });
+    v("se deconnecter hors ligne previent que les envois gardes seront perdus", /will be lost/.test(question), question.replace(/\s+/g, " ").slice(0, 120));
+    await o.pg.evaluate(() => { window.__retrait = Storage.prototype.removeItem; Storage.prototype.removeItem = () => { throw new Error("stockage refuse"); }; });
+    const avant = (await o.journal()).length;
+    await o.ctx.setOffline(false); await o.pg.waitForTimeout(5000);
+    v("stockage qui refuse le retrait : chaque envoi part une fois, pas en boucle", (await o.journal()).length === avant + 2, ((await o.journal()).length - avant) + " ecriture(s)");
   }, "en");
 } finally { await nav.close().catch(() => {}); srv.close(); }
 

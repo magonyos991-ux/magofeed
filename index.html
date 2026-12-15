@@ -18401,12 +18401,14 @@ function ecrire(cle,val){
      - au retour du reseau, au lancement suivant, au retour au premier plan :
        envoisVider la rejoue, dans l'ordre, une a la fois.
    PAS DEUX FOIS : une confirmation est un +1, pas une valeur. Ce qui est
-   encore dans les mains du SDK (_envoisVol) n'est jamais rejoue, et un verrou
-   entre onglets empeche deux pages de vider la meme file.
+   encore dans les mains du SDK (_envoisVol) n'est jamais rejoue par cette
+   page, et un verrou entre onglets empeche deux pages de vider la file
+   ensemble. Reste un cas rare, accepte : l'accuse n'arrive pas, une AUTRE page
+   (second onglet, app relancee) rejoue, et le premier envoi etait bien passe.
    SEPT JOURS AU PLUS : au-dela, freshnessInfo ne tient plus une observation
    pour fraiche ; l'envoyer alerterait des gens pour un rayon d'il y a un mois. */
 var ENVOIS_CLE="magoEnvois",ENVOIS_AGE_MAX=7*86400000,ENVOIS_MAX=600,ENVOI_ACCUSE_MS=8000;
-var _envoisVol={},_envoisEnCours=null;
+var _envoisVol={},_envoisFinis={},_envoisEnCours=null;
 window._envoiGarde=false;window._envoiDit=0;
 function envoisLire(){
   return lireJSON(ENVOIS_CLE,[]).filter(function(e){return e&&e.id&&e.k&&e.sid&&Date.now()-Number(e.t)<ENVOIS_AGE_MAX;});
@@ -18475,15 +18477,18 @@ function _envoiPerdu(e){return /permission-denied|not-found|invalid-argument/.te
 function _envoisVider(){
   var partis=0;
   function suivant(){
-    var e=envoisLire().find(function(x){return !_envoisVol[x.id];});
+    var e=envoisLire().find(function(x){return !_envoisVol[x.id]&&!_envoisFinis[x.id];});
     if(!e||navigator.onLine===false)return partis;
     return window.fbRejouerEnvoi(e).then(function(r){
-      partis++;envoiRetirer(e.id);
+      /* Note AVANT de le retirer : si le stockage refusait le retrait, on
+         renverrait le meme +1 sans fin. */
+      partis++;_envoisFinis[e.id]=true;envoiRetirer(e.id);
       try{_envoiRecaler(e,r);}catch(x){}
       return suivant();
     },function(err){
       console.warn("envoi garde:",err);
       if(!_envoiPerdu(err))return partis;          // reseau encore mauvais : on reviendra
+      _envoisFinis[e.id]=true;
       envoiRetirer(e.id);
       return suivant();
     });
@@ -37501,7 +37506,10 @@ function deconnecterPartout(){
   });
 }
 function seDeconnecter(){
-  if(!confirm(tr("Te déconnecter de Magofeed ?")+"\n\n"+tr("Ton compte et tes points restent intacts : tu les retrouves en te reconnectant.")))return;
+  /* Hors ligne, les gestes gardes ne peuvent pas partir et ne doivent pas etre
+     signes par le compte suivant : ils seront effaces (fbSignOut). On le dit. */
+  var reste=envoisLire().length?"\n\n"+tr("Des signalements faits sans réseau ne sont pas encore partis : sans réseau, ils seront perdus."):"";
+  if(!confirm(tr("Te déconnecter de Magofeed ?")+reste+"\n\n"+tr("Ton compte et tes points restent intacts : tu les retrouves en te reconnectant.")))return;
   window.fbSignOut().then(function(){
     toast(tr("Déconnecté"));
     setTimeout(function(){location.reload();},700);
