@@ -90,11 +90,18 @@ const src = texteApp(RACINE);
 {
   const bloc = (src.match(/window\.fbAddDrinkToStore = async function[\s\S]*?\n};/) || [""])[0];
   dit("fbAddDrinkToStore existe", bloc.length > 0);
+  /* Depuis T-025, les champs ecrits sont prepares par _majAjout, la MEME
+     fonction pour l'envoi direct et pour l'envoi garde hors ligne. On exige
+     que fbAddDrinkToStore l'ecrive vraiment, puis on la lit, elle. */
+  const maj = (src.match(/\nfunction _majAjout\(envoi, recent\) \{[\s\S]*?\n\}/) || [""])[0];
+  dit("fbAddDrinkToStore ecrit bien ce que _majAjout prepare",
+    maj.length > 0 && /fbUpdateDoc\([^\n]*_majAjout\(envoi, 0\)\)/.test(bloc));
   dit("la confirmation part dans tous les cas, sans condition de distance",
-    /updates\["confirmations\." \+ drinkId\] = increment\(1\)/.test(bloc) && !/if \(vu\)/.test(bloc),
+    /updates\["confirmations\." \+ drinkId\] = increment\(1\)/.test(maj) && !/if \(vu\)/.test(bloc + maj) &&
+      maj.indexOf("increment(1)") < maj.indexOf("return updates"),
     "une garde sur la distance ici rend le signalement invisible");
   dit("l'heure de l'observation part avec elle",
-    /updates\["seenAt\." \+ drinkId\]/.test(bloc) && /updates\["confirmedBy\." \+ drinkId\]/.test(bloc));
+    /updates\["seenAt\." \+ drinkId\]/.test(maj) && /updates\["confirmedBy\." \+ drinkId\]/.test(maj));
 }
 {
   const m = src.match(/var MAGO_CHAMPS_LEGER = ([^;]+);/);
