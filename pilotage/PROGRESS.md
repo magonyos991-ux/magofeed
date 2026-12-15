@@ -2,6 +2,12 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 15/12/2026 (soir) — horaires : l'outil de mesure est prêt, la mesure attend un accès (T-026)
+- **Changé dans l'app** : rien, rien à voir sur l'iPhone.
+- `outils/mesurer-horaires.mjs` compte les magasins belges par origine de l'horaire (certifié, autre, fichier OpenStreetMap,
+  aucun) et par enseigne. Essai sur données fabriquées : 0/9 avant, 21/21 après.
+- **Pas fait : la mesure.** Le réseau des sessions refuse la base (`firestore.googleapis.com`). Tâche en `attente-ilias`.
+
 ## 15/12/2026 (matin) — confirmer sans réseau ne se perd plus (T-025)
 - **Changé dans l'app** : au fond d'un magasin sans réseau, confirmer, signaler une rupture, ajouter une boisson ou noter
   un prix est gardé sur le téléphone et envoyé au retour du réseau (ou à la prochaine ouverture), une seule fois, avec

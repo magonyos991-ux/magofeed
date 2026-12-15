@@ -1090,3 +1090,9 @@ Sans réseau, l'app disait « enregistré · +3 pts » et le geste était perdu 
 seulement en mémoire par le SDK. Les quatre écritures du stock (confirmer, ajouter, prix, rapport) sont maintenant décrites
 (envoiDecrire), gardées dans localStorage « magoEnvois » si le réseau manque ou si l'accusé tarde (8 s), puis rejouées par
 envoisVider. Aucune règle Firestore changée. Preuve : outils/essai-envoi-hors-ligne.mjs (faux SDK), branché dans pages.yml.
+
+### 15/12/2026 — horaires : un outil pour mesurer, pas encore de mesure (T-026)
+
+Avant d'ajouter des sources d'horaires, il faut savoir combien de magasins belges en ont un, et d'où il vient.
+outils/mesurer-horaires.mjs le compte en lecture seule, avec les vraies fonctions de l'app et le tracé de la frontière.
+La mesure n'est pas faite : le réseau des sessions refuse la base. Elle attend un accès d'Ilias. Aucun chiffre inventé.
