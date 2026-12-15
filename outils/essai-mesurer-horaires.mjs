@@ -154,8 +154,9 @@ const rejouer = async (nouveau, plus = []) => { mode = nouveau; recues.length = 
 const muet = (x) => x.code === 2 && !x.so.trim() && /RIEN mesur/.test(x.se);
 
 const net = await rejouer("normal"), mn = lire(net);
-v("lecture page par page : memes populations que par fichier",
-  m && mn && JSON.stringify(mn.populations) === JSON.stringify(m.populations), net.se || net.so);
+v("lecture page par page : exactement la meme mesure que par fichier, enseignes comprises",
+  m && mn && JSON.stringify(Object.entries(mn.enseignes).sort()) === JSON.stringify(Object.entries(m.enseignes).sort())
+    && JSON.stringify({ ...mn, enseignes: 0 }) === JSON.stringify({ ...m, enseignes: 0 }), net.se || net.so);
 v("toute la Belgique est demandee, du sud (49,50) au nord (51,50)", recues.length > 0 && recues.every((x) => { const b = JSON.parse(x.corps).structuredQuery.where.compositeFilter.filters.map((y) => y.fieldFilter.value.doubleValue).sort(); return b[0] <= 49.51 && b[1] >= 51.49; }));
 v("plusieurs pages, et uniquement des lectures (:runQuery)",
   recues.length >= 3 && recues.every((x) => x.methode === "POST" && /:runQuery$/.test(x.url)), recues.length);

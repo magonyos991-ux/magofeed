@@ -358,7 +358,7 @@ aucun champ qui dise d'où vient l'horaire. Donc :
 - tentatives: 1
 - source: Ilias 14/12 — horaires de plusieurs sources, fiables seulement
 - branche: auto/t-026
-- preuve: outil prêt (outils/mesurer-horaires.mjs), essai-mesurer-horaires 0/9 sans l'outil, 31/31 après (hors pages.yml : l'app n'en dépend pas) ; **la mesure elle-même n'est PAS faite**
+- preuve: outil prêt (outils/mesurer-horaires.mjs), essai-mesurer-horaires 0/18 sans l'outil, 31/31 après (hors pages.yml : l'app n'en dépend pas) ; **la mesure elle-même n'est PAS faite**
 Lecture seule. Part des magasins belges avec horaires, en populations SÉPARÉES : certifiés avec `hours` ; autres avec
 `hours` (copies OSM ou communautaire) ; seulement le fichier OSM ; aucun. Par enseigne. Écrire le résultat dans
 pilotage/TESTS.md (section Horaires) : c'est la référence avant/après des tâches suivantes.

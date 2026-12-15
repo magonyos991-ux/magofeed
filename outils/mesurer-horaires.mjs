@@ -4,7 +4,7 @@
    programme n'ecrit ni dans la base, ni dans le depot. Il imprime.
 
    QUATRE POPULATIONS, JAMAIS MELANGEES (regle du 14/12, pilotage/BACKLOG.md) :
-     certifie : hours rempli ET certified === true. La seule saisie « fiable ».
+     certifie : hours rempli ET certified === true. La seule que la regle tient pour « fiable ».
      autre    : hours rempli, magasin non certifie. Copie d'OpenStreetMap ou
                 saisie communautaire : la base ne dit pas laquelle.
      fichier  : pas de hours, mais une ligne dans data/horaires-osm-be.json.
@@ -21,9 +21,13 @@
    UN MAGASIN, PAS UNE FICHE. Des lieux portent deux fiches (981 mesures le
    16/09/2026) que l'app additionne a la lecture : on passe par sa propre
    fonction (fusionnerDoublons), sinon le jumeau nu gonfle « fichier » et
-   « aucun ». Seul ecart possible : quand les deux fiches ont des horaires
-   DIFFERENTS, l'app garde ceux de la fiche la plus confirmee, et cet outil ne
-   demande pas les confirmations. La population, elle, ne change pas.
+   « aucun ». Ecart connu avec l'app : elle garde la fiche la plus confirmee
+   ou possedee, et cet outil ne demande ni les confirmations ni le
+   proprietaire. Il peut donc garder l'autre jumelle : d'autres horaires, et,
+   si la fiche gardee par l'app n'a pas d'osmId, « fichier » au lieu
+   d'« aucun ». Rare (977 paires sur 981 avaient l'osmId le 16/09), non chiffre.
+   Apres fusion, « certifie » peut aussi porter des horaires venus de la
+   jumelle OpenStreetMap : c'est ce que l'app affiche, pas une preuve de saisie.
 
    TOUT OU RIEN. Une lecture coupee au milieu donnerait un pourcentage
    plausible et faux : dans ce cas, code 2, « RIEN mesure », aucun chiffre.
