@@ -22,3 +22,8 @@ Ouvrir → chercher → trouver un magasin vert → y aller → confirmer.
 
 ## Palier 3 — Croissance
 - Problème de la ville vide, fiabilité des signalements, commerçants partenaires (kit QR), contenu TikTok.
+
+## Palier 4 — Attractivité et rétention (EXPÉRIMENTAL, attend la validation d'Ilias)
+Voir `VISION-SOCIALE.md`. Ne démarre sur main qu'après le Palier 1 et le « oui » d'Ilias à la direction (D1).
+- Maquettes des trois directions, test avec 10-20 vraies personnes sur branche `exp/*`, mesure de retour anonyme.
+- Façade « produits » invisible (P1 du §8) ; autres catégories alimentaires : **éteintes**.

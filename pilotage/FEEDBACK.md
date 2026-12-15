@@ -3,6 +3,14 @@
 Sert aussi de MEMORY.md (préférences du créateur). Ajouter en haut de chaque section, daté.
 Le moteur autonome **ajoute ici** chaque retour d'Ilias (message, commentaire, PR ou Studio), mot pour mot.
 
+## 15/12/2026 [demandé] — deux textes fondateurs (fusionnés, pas remplaçants)
+« Ces deux prompts sont complémentaires et constituent désormais la vision stratégique de Magofeed. Ils ne remplacent pas nos précédentes décisions, nos fonctionnalités existantes, nos principes fondateurs ni notre système de développement autonome. »
+Priorités dites : préserver l'identité et les principes fondateurs ; résoudre l'attractivité et la rétention ; développer une vraie dimension sociale ; donner une raison **personnelle** de contribuer et de revenir ; **boissons seulement au lancement** ; anticiper techniquement tous les produits alimentaires ; **gratuit pour les particuliers** ; préserver la monétisation future.
+« Ne considère pas les idées proposées comme des obligations absolues. Tu es chargé de les remettre en question. » — « Je ne veux pas reconstruire Magofeed. Je veux le faire évoluer sans perdre ce qui fait son identité. »
+« Avant toute modification majeure, analyse l'existant, identifie les contradictions et présente-moi une vision consolidée. » → fait dans `VISION-SOCIALE.md` (branche `exp/vision-sociale`).
+Règles qu'il a posées : jamais de faux utilisateurs, commentaires, découvertes ou statistiques ; pas de mécanisme manipulateur ; ne pas favoriser la consommation excessive ; le scan doit être une satisfaction, pas un remplissage gratuit de ma base ; ne jamais confirmer un prix ou une disponibilité sans information fiable ; mesure respectueuse de la vie privée, jamais de résultat fabriqué ; ne jamais sacrifier l'expérience à une monétisation prématurée ; prototypes sur branche expérimentale sans toucher la version publique ; migrations réversibles, pas de renommage massif sans mesure.
+Grille pour toute fonction : (1) pertinente pour Magofeed aujourd'hui ? (2) pourra-t-elle évoluer avec lui demain ? Ne pas payer aujourd'hui une complexité hypothétique.
+
 ## Comment il veut qu'on travaille [demandé]
 - Français, phrases courtes, concret. Pas de théorie.
 - Il n'est pas développeur : **décider seul le technique**, ne demander que pour argent, clés, marque, stores, données réelles.

@@ -16,7 +16,10 @@ Format : date — décision — pourquoi — qui. Le détail est dans HISTORIQUE
 - **11/12 — Le moteur tourne par tâches planifiées claude.ai, 2 cycles par jour** (pas de VPS, pas de clé API payante) — zéro dépense nouvelle ; consomme le quota de l'abonnement — **Ilias**.
 - 11/12 — Priorité : parcours de base fiable ; succès mesuré en revenus — **Ilias**.
 
+- 15/12 — Vision sociale : deux textes fusionnés avec l'existant, boissons seulement au lancement, autres catégories anticipées et éteintes jusqu'à son oui — **Ilias**. Contenu consolidé et arbitrages : `VISION-SOCIALE.md`, **pas encore validé**.
+
 ## En attente d'Ilias (regroupées, le moteur ne les tranche jamais)
+0. **Vision sociale (15/12)** : huit décisions D1 à D8 dans `VISION-SOCIALE.md` §12 (direction, ligne VISION.md, série de jours, règle alcool des futurs aliments, design en options ou solo, Energy, compteurs anonymes, testeurs).
 1. Compte Apple Developer (~99 €/an) ou rester PWA.
 2. Continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/.
 3. Kombucha et kéfir : retirer de la liste « alcool » ?

@@ -415,3 +415,69 @@ qui contredit l'officiel (l'officiel gagne) et le désaccord de deux fiables. Me
 - preuve:
 Mesurer l'accord (définition ci-dessus) des horaires Overture avec les sources fiables. ≥ 95 % → on l'ajoute juste
 avant la devinette ; sinon on écrit le chiffre et on s'arrête là. Mesurer AUSSI l'accord d'OpenStreetMap, pour l'écrire.
+
+## Vision sociale (T-031 à T-036) — ajoutées le 15/12, **réservées à Ilias** tant que D1 n'est pas tranchée
+Le moteur ne les prend pas (`autonomie: ilias`). Détail et raisons : `VISION-SOCIALE.md`. Tout se fait sur des branches `exp/*`, jamais via livrer.mjs.
+
+## T-031 · Mesure de retour anonyme (J1 / J7 / J30)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 2
+- tentatives: 0
+- source: Ilias 15/12 §12 — « mesurer réellement l'attractivité, respectueux de la vie privée »
+- branche:
+- preuve:
+Compteurs agrégés par jour d'installation, sans identifiant (VISION-SOCIALE §9). Touche privacy.html et firestore.rules (fichier interdit au moteur) : décision D7.
+
+## T-032 · Maquettes des trois directions (Carnet / Radar / Cercle)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 2
+- tentatives: 0
+- source: Ilias 15/12 §14 — « trois directions réellement différentes, avec prototypes visuels »
+- branche:
+- preuve:
+Trois pistes en vraies maquettes dans l'identité actuelle (crème, Space Grotesk, orange, zéro émoji, sans vibration, sans voile d'opacité). Méthode commune des tâches de design.
+
+## T-033 · Catalogue : pays d'origine, saveur, édition limitée — sans rien inventer
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 3
+- tentatives: 0
+- depend: T-032
+- source: Ilias 15/12 §4 — collections par pays, saveur, éditions
+- branche:
+- preuve:
+Mesurer d'abord combien des 4 450 fiches ont un pays dans Open Food Facts. « Inconnu » reste « inconnu ». Touche les données réelles : l'exécution reste décision d'Ilias.
+
+## T-034 · Moment de découverte au scan (rangement immédiat, un seul geste facultatif)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 2
+- tentatives: 0
+- depend: T-032
+- source: Ilias 15/12 §8 — « repenser intégralement ce parcours »
+- branche:
+- preuve:
+Le scan range la boisson dans le carnet tout de suite ; prix facultatif, prérempli par le magasin proche (avec autorisation) ; jamais de prix ni de disponibilité confirmés sans information fiable.
+
+## T-035 · Carnet de trouvailles (collections curatées, objectifs, rareté par zone)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 3
+- tentatives: 0
+- depend: T-033, T-034
+- source: Ilias 15/12 §4
+- branche:
+- preuve:
+Rareté seulement sur données vérifiées et récentes, par zone ; « pas assez de données » plutôt qu'une rareté inventée. Aucun objectif sur Energy (D6).
+
+## T-036 · Façade « produits » invisible pour l'architecture universelle (P1)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 4
+- tentatives: 0
+- source: Ilias 15/12 (texte 2) — « architecture évolutive, sans casser l'existant »
+- branche:
+- preuve:
+Lecture `d.domaine||"boisson"`, point d'entrée unique, aucune migration. Essai qui prouve que l'app ne change pas d'un pixel. Les autres catégories restent éteintes.

@@ -9,6 +9,9 @@ Ilias, fondateur de Magofeed, à Bruxelles. Seul, non professionnel, francophone
 ## Le pilotage et le moteur autonome (depuis le 11/12/2026)
 Le dossier `pilotage/` est la mémoire permanente du projet (vision, goûts d'Ilias, backlog, critères de qualité, état). Lis `pilotage/LISEZ-MOI.md` après ce fichier. Un cycle autonome suit `pilotage/CYCLE.md` : une tâche du backlog, une branche `auto/*`, un essai rouge puis vert, `node outils/moteur/porte.mjs`, un contrôle par un sous-agent qui n'a pas vu le travail, puis la mise en ligne par `node outils/moteur/livrer.mjs`, **le seul chemin vers main pour le moteur** : il refuse sans porte PASSE complète et contrôle ACCEPTE sur le même code (décision d'Ilias du 11/12 au soir : « tout solo »). Pause, arrêt, retour au mode PR (`fusion_auto: false`) : `pilotage/moteur.json`.
 
+## Vision sociale et produits alimentaires (15/12/2026 — EN ATTENTE de validation d'Ilias)
+Lis `pilotage/VISION-SOCIALE.md`. Principes posés par Ilias (valables dès maintenant) : boissons SEULEMENT au lancement (autres catégories anticipées, **éteintes** jusqu'à son oui) ; gratuit pour les particuliers ; jamais de faux utilisateurs, commentaires, découvertes ou statistiques ; pas de mécanisme manipulateur ni d'incitation à consommer ; ne jamais renommer ni restructurer en masse (`DRINKS`, `drinkId`, collections) sans mesure et migration réversible ; tout prototype sur une branche `exp/*`, jamais via `livrer.mjs`. Toute nouvelle fonction se juge sur deux questions : utile aujourd'hui ? évolutive demain ? Les tâches T-031 à T-036 sont réservées à Ilias.
+
 ## L'app
 Magofeed localise des boissons sans alcool rares dans les commerces proches, grâce à la communauté (signalements, prix, photos, chasse aux boissons, commerçants certifiés).
 - Branche de production : main. Le site est déployé sur GitHub Pages à chaque push sur main (.github/workflows/pages.yml).
