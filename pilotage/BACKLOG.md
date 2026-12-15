@@ -319,12 +319,12 @@ grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix 
 « Explorer la carte » 15 px…) sans changer le dessin : zone de toucher élargie, pas d'icône plus grosse.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — app ouverte sans réseau : window.fbConfirmStock n'existe pas
-- branche:
+- branche: auto/t-025
 - preuve:
 Quand l'app s'ouvre sans réseau, le module Firebase ne se charge jamais. Une confirmation en rayon met à jour l'écran
 et annonce les points, mais n'est ni envoyée ni gardée : elle est perdue au prochain lancement. Cas réel : un rayon de
