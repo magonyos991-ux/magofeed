@@ -427,17 +427,17 @@ Le moteur ne les prend pas (`autonomie: ilias`). Détail et raisons : `VISION-SO
 - source: Ilias 15/12 §12 — « mesurer réellement l'attractivité, respectueux de la vie privée »
 - branche:
 - preuve:
-Compteurs agrégés par jour d'installation, sans identifiant (VISION-SOCIALE §9). Touche privacy.html et firestore.rules (fichier interdit au moteur) : décision D7.
+D7 accepté par Ilias le 15/12 sous réserve RGPD/consentement/minimisation. Compteurs agrégés par jour d'installation, sans identifiant (VISION-SOCIALE §9 et §14.4) ; vérifier d'abord privacy.html vs `presence`. Touche privacy.html et firestore.rules (fichier interdit au moteur) : décision D7.
 
 ## T-032 · Maquettes des trois directions (Carnet / Radar / Cercle)
-- statut: attente-ilias
+- statut: fait
 - autonomie: ilias
 - priorite: 2
 - tentatives: 0
 - source: Ilias 15/12 §14 — « trois directions réellement différentes, avec prototypes visuels »
 - branche:
 - preuve:
-Trois pistes en vraies maquettes dans l'identité actuelle (crème, Space Grotesk, orange, zéro émoji, sans vibration, sans voile d'opacité). Méthode commune des tâches de design.
+Fait le 15/12 : artefact « Magofeed — trois directions et leur fusion » (A, B, C et fusion D), en attente du choix d'Ilias. Trois pistes en vraies maquettes dans l'identité actuelle (crème, Space Grotesk, orange, zéro émoji, sans vibration, sans voile d'opacité). Méthode commune des tâches de design.
 
 ## T-033 · Catalogue : pays d'origine, saveur, édition limitée — sans rien inventer
 - statut: attente-ilias

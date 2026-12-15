@@ -125,3 +125,48 @@ Gratuit pour les particuliers [demandé]. Les chasses sponsorisées, les partena
 
 ## 13. Ce qui continue sans toi pendant que tu réponds
 Le backlog actuel du moteur (T-015 fiche boisson, T-016 images, T-017 liste, T-026 à T-030 horaires). Côté vision : maquettes des trois directions, plan de migration P1, mesure de couverture « pays / saveur » dans Open Food Facts pour les 4 450 fiches. Aucune de ces trois n'est mise en ligne.
+
+---
+
+## 14. Réponses d'Ilias du 15/12 (matin) et suite
+**D1** : le Carnet l'intéresse mais **n'est pas validé** comme direction principale. Magofeed ne doit pas devenir seulement un carnet ; la recherche, la géolocalisation, la disponibilité, les prix, les commerces et les contributions restent, avec une vraie dimension sociale. → quatre planches de maquettes (A, B, C et une **fusion D**) : artefact « Magofeed — trois directions et leur fusion ».
+**D5** : voir d'abord les trois propositions pour que Claude comprenne ses goûts ; **après validation de la direction, travail autonome** dans l'identité choisie ; Claude mémorise choix, critiques et préférences pour ne plus redemander.
+**D7** : compteurs anonymes **acceptés**, sous réserve RGPD, consentement et minimisation ; il veut comprendre pourquoi on revient ou on abandonne.
+**D8** : il recrute lui-même ; protocole dans `PROTOCOLE-TEST.md`.
+Consigne : tout doit pouvoir évoluer vers les autres aliments ; l'app doit être intéressante **seul chez soi**, sans intention de sortir ni d'acheter ; ne pas se limiter aux collections, badges et points.
+
+### 14.1 Le canapé : sept mécanismes sans achat ni sortie [déduit, à tester]
+1. **Magofeed raconte** : une micro-histoire par jour sur un produit (origine, pourquoi cette bouteille, d'où vient ce goût), **sourcée**, signée « par Magofeed ». Chaque histoire finit par une action : j'ai envie / où la trouver.
+2. **Découvrir** : des cartes à trier en trois gestes (« pas pour moi », « déjà goûtée », « j'ai envie »). Aucun achat. Sert à nourrir les envies et le profil de goût.
+3. **Duels de goûts** : « lequel tu préfères ? », un duel à la fois, jamais plus de quelques par jour.
+4. **Recommandations qui s'expliquent** : « parce que tu aimes l'acidulé et le yuzu ». Une recommandation sans raison visible est interdite.
+5. **Envies partagées** : deux amis comparent leurs envies ; un ami voit « il l'a trouvée à 900 m de toi » seulement si tu as activé la veille de cette boisson (cela existe).
+6. **Voyage** : une page par pays avec ce que Magofeed sait vraiment (voir 14.3), sans inventer.
+7. **Mystère de la semaine** (à tester, pas à promettre) : une boisson dont on découvre l'histoire par indices. À surveiller : la curiosité artificielle devient vite manipulatrice.
+
+### 14.2 Compatibilité gustative : ce qui la rend honnête
+- Calculée à partir des **réponses explicites** (envies, déjà goûté, duels), jamais devinée à partir de ce que la personne scanne ou d'où elle va.
+- Montrée **avec sa raison** (« 11 envies en commun, 4 marques en commun »), jamais un nombre seul.
+- Visible d'abord entre **amis**. La suggestion de personnes inconnues aux goûts proches est facultative, activée par chacun, avec pseudo seulement, et avec les protections qui existent déjà (blocage, signalement). **Pas de message à un inconnu** sans accord des deux.
+- Attention aux goûts qui trahissent autre chose (sans sucre, halal, végétarien : santé, religion). **On ne stocke pas ces étiquettes comme des catégories**, on garde des préférences que la personne choisit et peut effacer.
+- Fonctionne pour tous les aliments : le moteur compare des fiches et des réponses, pas des « boissons ».
+
+### 14.3 Mesure faite le 15/12 : le pays dans le catalogue
+Lecture des codes-barres de 4 260 fiches (sur ~4 450 : la lecture simple n'en voit pas davantage) ; 4 236 ont au moins un code. Préfixe GS1 = **pays d'enregistrement de l'entreprise**, pas pays d'origine du produit.
+Répartition (fiches avec au moins un code de ce pays) : France 1 573, Belgique/Luxembourg 714, Allemagne 383, autre 318, Royaume-Uni 315, États-Unis/Canada 235, Pays-Bas 216, Italie 184, Autriche 162, Espagne 143, … **Japon 10**.
+**Conclusion : le préfixe ne peut pas servir à « collection par pays ».** Les produits rares sont des imports : le code porte le pays de l'importateur, pas celui du produit (le Ramune vendu par un importateur européen a un préfixe européen). Le pays d'origine doit venir d'Open Food Facts (champ origines) ou d'une saisie contrôlée, et rester « inconnu » sinon (T-033).
+
+### 14.4 Mesure et RGPD (D7) — ce que j'ai trouvé
+- **Constat dans le code** : chaque app ouverte écrit un battement `presence/{uid}` toutes les 5 minutes, avec uid, position arrondie à ~1 km si autorisée, fuseau horaire, langue (lisible par l'administrateur seulement). **`privacy.html` ne le mentionne pas** (recherche sur « présence », « battement », « connexion »). À vérifier et à corriger **avant** d'ajouter quoi que ce soit : c'est exactement le sujet « minimisation » que demande Ilias.
+- **Proposition** : les nouveaux compteurs anonymes **remplacent** le besoin de la présence individuelle (qui pourrait alors garder le strict nécessaire, sans position, sans uid durable). Rien n'est modifié ici.
+- **Consentement** : stocker un jour d'installation sur l'appareil relève des règles ePrivacy ; l'exception « mesure d'audience » n'est pas uniforme selon les autorités. Je ne peux pas confirmer la position belge. **Option prudente** : un choix unique, clair, refus aussi simple qu'acceptation, rien de compté avant la réponse. À faire relire par un juriste ou par l'autorité compétente avant la mise en ligne.
+- **Abandon** : un compteur ne dit pas pourquoi. Le « pourquoi » vient des entretiens du protocole et du bouton de retour qui existe déjà.
+
+### 14.5 Les quatre décisions restantes du §12
+- **D2** Ligne VISION.md « un utilitaire, pas un réseau social » → **oui, à réécrire** : « un utilitaire qu'on a envie d'ouvrir : trouver d'abord, partager ensuite ». Elle contredit ta demande sociale.
+- **D3** Série de jours → **ne pas la toucher avant le test** (la changer fausserait la mesure), puis décider avec les chiffres. Si elle ne sert pas : la remplacer par une « semaine active » sans remise à zéro.
+- **D4** Alcool et autres aliments → **pas maintenant.** Avant d'ouvrir la première catégorie non-boisson, trois options : (a) tout aliment qui liste de l'alcool est exclu ; (b) on exclut les produits alcoolisés, et un ingrédient (vanille, vinaigre) est signalé par une mention visible ; (c) exclusion large avec liste blanche. Ma pente : (b). Ta règle « 100 % sans alcool » reste intacte pour les boissons.
+- **D6** Energy et jeunes → **aucun objectif de collection, rareté mise en avant ni points d'incitation sur Energy.** La catégorie reste cherchable. Reste à décider si une limite d'âge est demandée à l'inscription.
+
+### 14.6 Travaux indépendants en cours (aucun en production, aucune dépense)
+Maquettes (faites), protocole (fait), mesure du pays dans le catalogue (faite), audit RGPD des compteurs (fait, à relire par un juriste). À venir, toujours sur `exp/*` : plan P1 de la façade universelle, mesure de la couverture pays dans Open Food Facts (hors conteneur : à faire depuis un poste avec accès réseau).

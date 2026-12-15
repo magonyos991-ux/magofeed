@@ -19,7 +19,7 @@ Format : date — décision — pourquoi — qui. Le détail est dans HISTORIQUE
 - 15/12 — Vision sociale : deux textes fusionnés avec l'existant, boissons seulement au lancement, autres catégories anticipées et éteintes jusqu'à son oui — **Ilias**. Contenu consolidé et arbitrages : `VISION-SOCIALE.md`, **pas encore validé**.
 
 ## En attente d'Ilias (regroupées, le moteur ne les tranche jamais)
-0. **Vision sociale (15/12)** : huit décisions D1 à D8 dans `VISION-SOCIALE.md` §12 (direction, ligne VISION.md, série de jours, règle alcool des futurs aliments, design en options ou solo, Energy, compteurs anonymes, testeurs).
+0. **Vision sociale (15/12)** : `VISION-SOCIALE.md` §12 et §14. Répondues par Ilias le 15/12 : D1 (Carnet pas validé, voir 4 planches de maquettes puis trancher), D5 (voir les 3 propositions, puis travail autonome dans l'identité choisie), D7 (compteurs anonymes acceptés sous réserve RGPD), D8 (il recrute). **Encore ouvertes** : D1 (choix de la direction), D2, D3, D4, D6.
 1. Compte Apple Developer (~99 €/an) ou rester PWA.
 2. Continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/.
 3. Kombucha et kéfir : retirer de la liste « alcool » ?
