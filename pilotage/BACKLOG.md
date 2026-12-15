@@ -352,12 +352,12 @@ aucun champ qui dise d'où vient l'horaire. Donc :
 - Aucun service payant (Google = décision d'Ilias).
 
 ## T-026 · Horaires : mesurer la couverture actuelle, par source
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: Ilias 14/12 — horaires de plusieurs sources, fiables seulement
-- branche:
+- branche: auto/t-026
 - preuve:
 Lecture seule. Part des magasins belges avec horaires, en populations SÉPARÉES : certifiés avec `hours` ; autres avec
 `hours` (copies OSM ou communautaire) ; seulement le fichier OSM ; aucun. Par enseigne. Écrire le résultat dans
