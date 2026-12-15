@@ -319,13 +319,13 @@ grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix 
 « Explorer la carte » 15 px…) sans changer le dessin : zone de toucher élargie, pas d'icône plus grosse.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
-- statut: en-cours
+- statut: fait
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — app ouverte sans réseau : window.fbConfirmStock n'existe pas
 - branche: auto/t-025
-- preuve:
+- preuve: outils/essai-envoi-hors-ligne.mjs rouge avant (24 échecs sur 39), 39/39 après ; essai-parcours-base 20/20 (l'accroc T-025 y est devenu bloquant) ; branché dans pages.yml
 Quand l'app s'ouvre sans réseau, le module Firebase ne se charge jamais. Une confirmation en rayon met à jour l'écran
 et annonce les points, mais n'est ni envoyée ni gardée : elle est perdue au prochain lancement. Cas réel : un rayon de
 supermarché sans réseau. Garder la confirmation (IndexedDB) et l'envoyer quand le module est prêt, ou au minimum ne

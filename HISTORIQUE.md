@@ -1083,3 +1083,10 @@ Sur la fiche boisson, la carte plein écran restait SOUS la barre d'onglets malg
 transform, qui enferme la carte « fixe » dans son contexte d'empilement. Un doigt sur « Annuler » ou « Google Maps »
 touchait l'onglet dessous. La barre se retire tant que cette carte est en plein écran (app.css, body:has sur l'écran
 allumé). Le carré vide du bandeau reçoit une flèche. Preuve : essai-parcours-base, 2 ECHEC avant, 19/19 après.
+
+### 15/12/2026 — une confirmation faite sans réseau finit par partir (T-025)
+
+Sans réseau, l'app disait « enregistré · +3 pts » et le geste était perdu : module Firebase absent, ou écriture gardée
+seulement en mémoire par le SDK. Les quatre écritures du stock (confirmer, ajouter, prix, rapport) sont maintenant décrites
+(envoiDecrire), gardées dans localStorage « magoEnvois » si le réseau manque ou si l'accusé tarde (8 s), puis rejouées par
+envoisVider. Aucune règle Firestore changée. Preuve : outils/essai-envoi-hors-ligne.mjs (faux SDK), branché dans pages.yml.

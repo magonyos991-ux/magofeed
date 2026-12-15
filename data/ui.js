@@ -457,11 +457,21 @@ function toast(msg){
   var t=document.getElementById("toast");
   /* La traduction se fait ICI, et pas aux 165 endroits qui appellent toast().
      Le texte francais sert de cle : voir data/textes.js. */
-  t.textContent=(typeof tr==="function")?tr(msg):msg;
+  var texte=(typeof tr==="function")?tr(msg):msg,duree=2500;
+  /* Le geste qui vient d'etre annonce n'est pas parti : il est garde sur le
+     telephone (envoiGarder, index.html). « Enregistré · +3 pts » tout court
+     laissait croire que les autres le voyaient deja. La mention reste
+     allumee jusqu'a la fin du geste : un badge gagne au passage affiche son
+     message AVANT celui de la confirmation, et il la lui prenait (mesure). */
+  if(window._envoiGarde){
+    window._envoiDit=Date.now();
+    texte+=" \u00b7 "+tr("pas de réseau, envoyé plus tard");duree=4000;
+  }
+  t.textContent=texte;
   t.classList.add("show");
   /* Deux toasts rapproches : le minuteur du premier coupait le second au
      bout d'une demi-seconde (audit personas). Un seul minuteur a la fois. */
   clearTimeout(t._mino);
-  t._mino=setTimeout(function(){t.classList.remove("show");},2500);
+  t._mino=setTimeout(function(){t.classList.remove("show");},duree);
 }
 

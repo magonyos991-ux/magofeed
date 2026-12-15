@@ -132,6 +132,8 @@ try {
     await o.ouvrir(true); await o.magasins();
     await o.pg.evaluate(() => enregistrerStock("E1", 15, 1.3));
     const t = await o.toast();
+    /* Capture facultative du message, pour le regarder. */
+    if (process.env.MAGO_CAPTURE_TOAST) { await o.pg.waitForTimeout(500); await o.pg.screenshot({ path: process.env.MAGO_CAPTURE_TOAST }); }
     v("le message dit que ce sera envoye plus tard", /envoyé plus tard/.test(t), t);
     await o.pg.evaluate(() => toast("Autre message"));
     v("le message suivant n'herite pas de cette mention", (await o.toast()) === "Autre message", await o.toast());
@@ -242,7 +244,7 @@ try {
     v("avec reseau : envoye tout de suite, sans mention", !/later/i.test(enLigne) && (await o.journal()).length === 2 && (await o.file()).length === 0, enLigne);
     await o.ctx.setOffline(true);
     await o.pg.evaluate(() => enregistrerStock("E1", 16, null));
-    v("hors ligne, en anglais", /sent later/i.test(await o.toast()) && !/réseau|envoy/i.test(await o.toast()), await o.toast());
+    v("hors ligne, en anglais", /will be sent later/i.test(await o.toast()) && !/réseau|envoy/i.test(await o.toast()), await o.toast());
     await o.ctx.setOffline(false);
   }, "en");
 } finally { await nav.close().catch(() => {}); srv.close(); }

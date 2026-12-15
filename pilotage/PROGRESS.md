@@ -2,6 +2,14 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 15/12/2026 (matin) — confirmer sans réseau ne se perd plus (T-025)
+- **Changé dans l'app** : au fond d'un magasin sans réseau, confirmer, signaler une rupture, ajouter une boisson ou noter
+  un prix est gardé sur le téléphone et envoyé au retour du réseau (ou à la prochaine ouverture), une seule fois, avec
+  l'heure d'origine. Le message ajoute « pas de réseau, envoyé plus tard », dans les onze langues.
+- Avant : essai-envoi-hors-ligne 24 échecs sur 39. Après : 39/39.
+- Limites : gardé 7 jours au plus ; les découvertes (boissons inconnues), photos et messages ne sont pas concernés.
+  Si l'app est fermée pile entre l'envoi et l'accusé du serveur, un « +1 » peut compter deux fois (rare, accepté).
+
 ## 14/12/2026 (soir) — « Y aller » : les deux boutons répondent enfin (T-023)
 - **Changé dans l'app** : sur la fiche d'une boisson, après « Y aller », la barre d'onglets du bas se retire pendant que
   la carte est en plein écran. « Annuler » et « Google Maps » ne sont plus cachés dessous : le doigt les atteint.

@@ -3182,10 +3182,26 @@ window.fbEnsureStoresForDrink = async function(drinkId, lat, lng) {
 };
 
 // Confirmer stock dans Firebase
+/* T-025 : chaque ecriture est d'abord DECRITE (envoiDecrire), puis envoyee.
+   Sans reseau, la description est gardee sur le telephone et rejouee plus tard
+   par fbRejouerEnvoi, avec le pseudo et l'heure d'ALORS. Les deux chemins
+   passent par les memes fonctions _maj… / _docRapport : deux versions de la
+   meme ecriture finiraient par diverger.
+   `recent` : date de la derniere observation deja en base, connue seulement au
+   rejeu. Si quelqu'un est passe apres, son nom et sa date restent. */
 window.fbConfirmStock = async function(storeId, drinkId, value, gerant) {
+  var recu = null;
   try {
-    var s = window.STORES.find(function(x){ return x.id === storeId || x.fbId === storeId; });
-    if(!s || !s.fbId) return;
+    var envoi = window.envoiDecrire("conf", storeId, drinkId, { v: value, g: gerant ? 1 : 0 });
+    if (!envoi || window.envoiGarderSiCoupe(envoi)) return;
+    recu = window.envoiSuivre(envoi);
+    await window.fbUpdateDoc(window.fbDoc(window.db, "stores", envoi.sid), _majConf(envoi, 0));
+  } catch(e) {
+    console.warn("Firebase update error:", e);
+  } finally { if (recu) recu(); }
+};
+function _majConf(envoi, recent) {
+    var drinkId = envoi.did, value = envoi.v, gerant = envoi.g;
     var updates = {};
     /* LE GERANT NE VOTE PAS, IL SAIT. Deux clients ont signale une rupture
        (compteur a -2) : son ✓ ne faisait que remonter a -1, la fiche
@@ -3198,8 +3214,9 @@ window.fbConfirmStock = async function(storeId, drinkId, value, gerant) {
     /* « Vu par qui, quand » : le pseudo est deja public partout ailleurs
        (classement, decouvertes, signalements). La date reste grossiere a
        l'affichage (jour, jamais l'heure) — voir vuParInfo. */
-    var qui = (localStorage.getItem("magopseudo") || "Explorateur").slice(0, 24);
-    var quand = Math.floor(Date.now() / 3600000) * 3600000;   // a l'heure, jamais a la minute
+    var qui = envoi.qui;
+    var quand = Math.floor(envoi.t / 3600000) * 3600000;   // a l'heure, jamais a la minute
+    if (recent > quand) return updates;
     if (value > 0) {
       updates["seenAt."+drinkId] = quand;
       updates["confirmedBy."+drinkId] = qui;
@@ -3208,11 +3225,8 @@ window.fbConfirmStock = async function(storeId, drinkId, value, gerant) {
       updates["absentBy."+drinkId] = qui;
       updates["absentAt."+drinkId] = quand;
     }
-    await window.fbUpdateDoc(window.fbDoc(window.db, "stores", s.fbId), updates);
-  } catch(e) {
-    console.warn("Firebase update error:", e);
-  }
-};
+    return updates;
+}
 
 // Enregistrer un prix vu par la communauté (partagé entre tous les utilisateurs)
 // En plus du prix courant, on conserve un historique horodaté par boisson pour afficher
@@ -3220,6 +3234,7 @@ window.fbConfirmStock = async function(storeId, drinkId, value, gerant) {
 // n'accepte pas serverTimestamp() dans un élément de tableau ; une précision à la seconde
 // près n'est de toute façon pas nécessaire pour un graphique d'évolution.
 window.fbSavePrice = async function(storeId, drinkId, price) {
+  var recu = null;
   try {
     /* Aucun plafond n'existait : le dernier prix ecrit devenait LE prix montre
        a tout le monde. Un chiffre casse fait deplacer des gens pour rien —
@@ -3229,15 +3244,51 @@ window.fbSavePrice = async function(storeId, drinkId, price) {
     price = Number(price);
     if (!(price >= 0.20 && price <= 25)) return;
     price = Math.round(price * 100) / 100;
-    var s = window.STORES.find(function(x){ return x.id === storeId || x.fbId === storeId; });
-    if(!s || !s.fbId) return;
-    var updates = {};
-    updates["prices."+drinkId] = price;
-    updates["priceHistory."+drinkId] = arrayUnion({ p: price, t: Date.now() });
-    await window.fbUpdateDoc(window.fbDoc(window.db, "stores", s.fbId), updates);
+    var envoi = window.envoiDecrire("prix", storeId, drinkId, { v: price });
+    if (!envoi || window.envoiGarderSiCoupe(envoi)) return;
+    recu = window.envoiSuivre(envoi);
+    await window.fbUpdateDoc(window.fbDoc(window.db, "stores", envoi.sid), _majPrix(envoi, 0));
   } catch(e) {
     console.warn("Firebase price save error:", e);
+  } finally { if (recu) recu(); }
+};
+function _majPrix(envoi, recent) {
+  var updates = {};
+  // Un releve plus recent est deja en base : le notre n'entre que dans l'historique.
+  if (!(recent > envoi.t)) updates["prices."+envoi.did] = envoi.v;
+  updates["priceHistory."+envoi.did] = arrayUnion({ p: envoi.v, t: envoi.t });
+  return updates;
+}
+
+/* REJOUER UN ENVOI GARDE (appele par envoisVider, un a la fois).
+   La fiche est relue AU SERVEUR d'abord : cela prouve que le reseau passe
+   vraiment, et dit si quelqu'un est passe depuis. Une erreur remonte telle
+   quelle : c'est envoisVider qui decide de garder ou d'abandonner.
+   Rend le solde obtenu, pour remettre d'accord le magasin en memoire. */
+window.fbRejouerEnvoi = async function(envoi) {
+  var u = await ensureAuthed();
+  if (!u) throw new Error("pas d'identite");
+  if (envoi.k === "rep") {
+    await window.fbAddDoc(window.fbCollection(window.db, "reports"), _docRapport(envoi, u.uid));
+    return null;
   }
+  var ref = window.fbDoc(window.db, "stores", envoi.sid);
+  var snap = await getDocFromServer(ref);
+  if (!snap.exists()) { var ab = new Error("magasin supprime"); ab.code = "not-found"; throw ab; }
+  var d = snap.data() || {}, cle = String(envoi.did);
+  function lu(champ) { return Number((d[champ] || {})[cle]) || 0; }
+  if (envoi.k === "prix") {
+    var h = (d.priceHistory || {})[cle], dernier = 0;
+    (Array.isArray(h) ? h : []).forEach(function(x) { dernier = Math.max(dernier, Number(x && x.t) || 0); });
+    await window.fbUpdateDoc(ref, _majPrix(envoi, dernier));
+    return null;
+  }
+  var recent = Math.max(lu("confirmedAt"), lu("seenAt"), lu("absentAt"));
+  var depasse = recent > Math.floor(envoi.t / 3600000) * 3600000;
+  // Le gerant ne vote pas, il FIXE le solde : fixe en retard, il effacerait plus recent que lui.
+  if (envoi.g && depasse) return null;
+  await window.fbUpdateDoc(ref, envoi.k === "ajout" ? _majAjout(envoi, recent) : _majConf(envoi, recent));
+  return { solde: envoi.g ? (envoi.v > 0 ? 1 : -1) : lu("confirmations") + (envoi.k === "ajout" ? 1 : envoi.v), depasse: depasse };
 };
 
 // Classement des meilleurs contributeurs (points stockés dans users/ par fbSyncUserStats).
@@ -4221,42 +4272,42 @@ window.fbRafraichirPreuves = async function(essai) {
   } catch (e) {}
 };
 window.fbAddReport = async function(storeId, drinkId, type, plus) {
+  var envoi = window.envoiDecrire("rep", storeId, drinkId, { type: type, note: plus && plus.note });
+  if (!envoi || window.envoiGarderSiCoupe(envoi)) return;
   // Le credit est asynchrone (declencheur Firestore) : on relit dans 5 s, puis on insiste.
   setTimeout(function(){ try { window.fbRafraichirPreuves(0); } catch (e) {} }, 5000);
+  var recu = window.envoiSuivre(envoi);
   try {
     var uid = null;
     try { var u = await ensureAuthed(); uid = u && u.uid; } catch(e) {}
-    /* Le magasin, ecrit DANS le signalement. Avant, le fil d'administration
-       le cherchait dans la memoire de l'app : hors de la zone chargee, la
-       ligne n'affichait ni nom ni lieu. Position arrondie a ~1 km, comme
-       partout ailleurs : assez pour dire la ville, pas assez pour une adresse. */
-    var st = null;
-    try {
-      st = (window.STORES || []).find(function(x) {
-        return String(x.id) === String(storeId) || String(x.fbId) === String(storeId);
-      });
-    } catch (e) {}
-    var extra = {};
-    if (st) {
-      if (st.name) extra.storeName = String(st.name).slice(0, 60);
-      if (typeof st.lat === "number" && typeof st.lng === "number") {
-        extra.lat = Math.round(st.lat * 100) / 100;
-        extra.lng = Math.round(st.lng * 100) / 100;
-      }
-    }
-    try { extra.tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || "").slice(0, 48); } catch (e) {}
-    await window.fbAddDoc(window.fbCollection(window.db, "reports"), Object.assign({
-      storeId: storeId,
-      drinkId: drinkId,
-      type: type,
-      by: uid || null,
-      byPseudo: (localStorage.getItem("magopseudo") || "Explorateur").slice(0, 24),
-      createdAt: window.fbServerTimestamp()
-    }, extra, (plus && plus.note != null) ? { note: String(plus.note).slice(0, 300) } : {}));
+    /* Sans identite, la regle Firestore refuse le rapport (by == uid) : il
+       etait perdu. On le garde pour quand la connexion aboutira. */
+    if (!uid) { recu(); recu = null; window.envoiGarder(envoi); return; }
+    await window.fbAddDoc(window.fbCollection(window.db, "reports"), _docRapport(envoi, uid));
   } catch(e) {
     console.warn("Firebase report error:", e);
-  }
+  } finally { if (recu) recu(); }
 };
+/* Le magasin, ecrit DANS le signalement. Avant, le fil d'administration
+   le cherchait dans la memoire de l'app : hors de la zone chargee, la
+   ligne n'affichait ni nom ni lieu. Position arrondie a ~1 km, comme
+   partout ailleurs : assez pour dire la ville, pas assez pour une adresse.
+   Nom et position sont releves au moment du geste (envoiDecrire). */
+function _docRapport(envoi, uid) {
+  var d = {
+    storeId: envoi.sid,
+    drinkId: envoi.did,
+    type: envoi.type,
+    by: uid,
+    byPseudo: envoi.qui,
+    createdAt: window.fbServerTimestamp()
+  };
+  if (envoi.nom) d.storeName = envoi.nom;
+  if (typeof envoi.lat === "number" && typeof envoi.lng === "number") { d.lat = envoi.lat; d.lng = envoi.lng; }
+  try { d.tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || "").slice(0, 48); } catch (e) {}
+  if (envoi.note != null) d.note = String(envoi.note).slice(0, 300);
+  return d;
+}
 /* Un code-barres colle a la mauvaise boisson. On le fait remonter dans la
    collection "reports" existante — meme forme, meme regle, rien a redeployer.
    Le champ note porte le code lu et le nom reel annonce par la personne. */
@@ -5076,8 +5127,16 @@ window.fbAddDrinkToStore = async function(storeId, drinkId) {
   /* L'identifiant recu EST celui du document : les magasins importes gardent
      leur identifiant OpenStreetMap comme nom de document. On peut donc ecrire
      meme quand la fiche n'est dans aucune liste en memoire. */
-  var fbId = (s && s.fbId) || String(storeId || "");
-  if (!fbId) throw new Error("magasin inconnu");
+  var envoi = window.envoiDecrire("ajout", (s && s.fbId) || storeId, drinkId, {});
+  if (!envoi) throw new Error("magasin inconnu");
+  if (window.envoiGarderSiCoupe(envoi)) return;
+  var recu = window.envoiSuivre(envoi);
+  // Une erreur remonte a l'appelant, qui le dit (_rattachementEchoue).
+  try { await window.fbUpdateDoc(window.fbDoc(window.db, "stores", envoi.sid), _majAjout(envoi, 0)); }
+  finally { recu(); }
+};
+function _majAjout(envoi, recent) {
+  var drinkId = envoi.did;
   /* UN SIGNALEMENT COMPTE, D'OU QU'IL VIENNE.
      La version precedente n'ecrivait `confirmations` que pour une observation
      a moins de 500 metres. C'etait une erreur, et elle a rendu l'app inutile
@@ -5091,12 +5150,13 @@ window.fbAddDrinkToStore = async function(storeId, drinkId) {
   var updates = {};
   updates["drinks"] = arrayUnion(Number(drinkId) || drinkId);
   updates["confirmations." + drinkId] = increment(1);
-  var heure = Math.floor(Date.now() / 3600000) * 3600000;   // a l'heure, jamais a la minute
+  var heure = Math.floor(envoi.t / 3600000) * 3600000;   // a l'heure, jamais a la minute
+  if (recent > heure) return updates;
   updates["seenAt." + drinkId] = heure;
-  updates["confirmedBy." + drinkId] = (localStorage.getItem("magopseudo") || "Explorateur").slice(0, 24);
+  updates["confirmedBy." + drinkId] = envoi.qui;
   updates["confirmedAt." + drinkId] = heure;
-  await window.fbUpdateDoc(window.fbDoc(window.db, "stores", fbId), updates);
-};
+  return updates;
+}
 
 /* Memorise le magasin ou une decouverte a ete scannee : a la promotion,
    la boisson entrera au catalogue deja localisee dans ces magasins. */
@@ -6897,6 +6957,10 @@ window.fbSignOut = async function() {
   try { localStorage.removeItem("magoAuthProvider"); localStorage.removeItem("magoAuthEmail"); localStorage.removeItem("magoHasPassword"); } catch (e2) {}
   window._magoGoogleEnAttente = null;
   window._scansCharges = false;
+  /* Les envois gardes sont signes de CE compte : on les envoie maintenant si
+     le reseau passe (4 s au plus), et il n'en reste rien pour le suivant. */
+  try { await Promise.race([window.envoisVider(), new Promise(function(r) { setTimeout(r, 4000); })]); } catch (e3) {}
+  try { localStorage.removeItem("magoEnvois"); } catch (e4) {}
   await signOut(auth);
   return true;
 };
@@ -18322,6 +18386,141 @@ function ecrire(cle,val){
   }
   return false;
 }
+/* ══ SANS RESEAU, ON GARDE ET ON ENVOIE PLUS TARD (T-025) ═══════════════════
+   Au fond d'un supermarche, l'app disait « enregistré · +3 pts » et le geste
+   etait perdu. Deux raisons : ouverte sans reseau, l'app n'a pas le module
+   Firebase (window.fbConfirmStock n'existait pas, et chaque appelant fait
+   « if(window.fbConfirmStock) ») ; ouverte avec, le SDK ne garde l'ecriture
+   qu'en MEMOIRE, et elle meurt avec l'app.
+   Les quatre ecritures du stock (confirmer, ajouter, prix, rapport) passent
+   donc par ici, a UN seul endroit : aucun des appelants n'a change, et le
+   prochain en profitera sans le savoir.
+     - coupe (ou module absent) : la description va dans magoEnvois ;
+     - envoye mais sans accuse apres 8 s (le telephone se croit connecte) : on
+       la garde aussi, et l'accuse la retire ;
+     - au retour du reseau, au lancement suivant, au retour au premier plan :
+       envoisVider la rejoue, dans l'ordre, une a la fois.
+   PAS DEUX FOIS : une confirmation est un +1, pas une valeur. Ce qui est
+   encore dans les mains du SDK (_envoisVol) n'est jamais rejoue, et un verrou
+   entre onglets empeche deux pages de vider la meme file.
+   SEPT JOURS AU PLUS : au-dela, freshnessInfo ne tient plus une observation
+   pour fraiche ; l'envoyer alerterait des gens pour un rayon d'il y a un mois. */
+var ENVOIS_CLE="magoEnvois",ENVOIS_AGE_MAX=7*86400000,ENVOIS_MAX=600,ENVOI_ACCUSE_MS=8000;
+var _envoisVol={},_envoisEnCours=null;
+window._envoiGarde=false;window._envoiDit=0;
+function envoisLire(){
+  return lireJSON(ENVOIS_CLE,[]).filter(function(e){return e&&e.id&&e.k&&e.sid&&Date.now()-Number(e.t)<ENVOIS_AGE_MAX;});
+}
+function envoiRetirer(id){
+  var l=envoisLire().filter(function(e){return e.id!==id;});
+  if(l.length)ecrire(ENVOIS_CLE,l);else try{localStorage.removeItem(ENVOIS_CLE);}catch(e){}
+}
+function _envoiPoser(envoi){
+  var l=envoisLire().filter(function(e){return e.id!==envoi.id;});
+  l.push(envoi);
+  return ecrire(ENVOIS_CLE,l.slice(-ENVOIS_MAX));
+}
+/* Tout ce que l'ecriture aura besoin de savoir, releve MAINTENANT : au rejeu,
+   le magasin ne sera peut-etre plus en memoire (on est rentre chez soi), et
+   l'heure doit rester celle ou la personne a regarde le rayon. */
+function envoiDecrire(k,storeId,drinkId,plus){
+  var s=(window.STORES||[]).find(function(x){return String(x.id)===String(storeId)||String(x.fbId)===String(storeId);});
+  var sid=String(k==="rep"?(storeId==null?"":storeId):(s&&s.fbId)||(k==="ajout"&&storeId)||"");
+  if(!sid)return null;
+  var e={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),k:k,sid:sid,did:drinkId,
+    qui:(localStorage.getItem("magopseudo")||"Explorateur").slice(0,24),t:Date.now()};
+  if(k==="rep"&&s){
+    if(s.name)e.nom=String(s.name).slice(0,60);
+    if(typeof s.lat==="number"&&typeof s.lng==="number"){e.lat=Math.round(s.lat*100)/100;e.lng=Math.round(s.lng*100)/100;}
+  }
+  Object.keys(plus||{}).forEach(function(c){if(plus[c]!=null)e[c]=plus[c];});
+  return e;
+}
+function envoiGarder(envoi){
+  if(!envoi||!_envoiPoser(envoi))return false;
+  /* Le toast qui suit, dans le meme geste, portera « envoyé plus tard »
+     (data/ui.js). S'il n'y en a pas (rafale de scans), on le dit nous-memes. */
+  window._envoiGarde=true;
+  setTimeout(function(){
+    if(!window._envoiGarde)return;
+    window._envoiGarde=false;
+    if(Date.now()-window._envoiDit>5000){window._envoiDit=Date.now();toast("Pas de réseau : gardé, envoyé plus tard");}
+  },0);
+  return true;
+}
+function envoiGarderSiCoupe(envoi){return navigator.onLine===false&&envoiGarder(envoi);}
+/* Rend la fonction a appeler quand le serveur a repondu (oui ou non). */
+function envoiSuivre(envoi){
+  _envoisVol[envoi.id]=true;
+  var m=setTimeout(function(){m=null;_envoiPoser(envoi);},ENVOI_ACCUSE_MS);
+  return function(){
+    delete _envoisVol[envoi.id];
+    if(m)clearTimeout(m);else envoiRetirer(envoi.id);
+  };
+}
+function _envoiRecaler(e,r){
+  var s=r&&(window.STORES||[]).find(function(x){return String(x.fbId)===e.sid;});
+  if(!s)return;
+  if(!s.confirmations)s.confirmations={};
+  s.confirmations[e.did]=r.solde;
+  if(e.k==="ajout"){if(!s.drinks)s.drinks=[];if(!s.drinks.some(function(x){return Number(x)===Number(e.did);}))s.drinks.push(e.did);}
+  if(r.depasse)return;
+  var q=Math.floor(e.t/3600000)*3600000;
+  (e.k==="ajout"||e.v>0?[["seenAt",q],["confirmedAt",q],["confirmedBy",e.qui]]:[["absentAt",q],["absentBy",e.qui]]).forEach(function(c){
+    if(!s[c[0]])s[c[0]]={};s[c[0]][e.did]=c[1];
+  });
+}
+/* Refus definitif : recommencer ne changerait rien, et bloquerait la file. */
+function _envoiPerdu(e){return /permission-denied|not-found|invalid-argument/.test(String(e&&e.code));}
+function _envoisVider(){
+  var partis=0;
+  function suivant(){
+    var e=envoisLire().find(function(x){return !_envoisVol[x.id];});
+    if(!e||navigator.onLine===false)return partis;
+    return window.fbRejouerEnvoi(e).then(function(r){
+      partis++;envoiRetirer(e.id);
+      try{_envoiRecaler(e,r);}catch(x){}
+      return suivant();
+    },function(err){
+      console.warn("envoi garde:",err);
+      if(!_envoiPerdu(err))return partis;          // reseau encore mauvais : on reviendra
+      envoiRetirer(e.id);
+      return suivant();
+    });
+  }
+  return Promise.resolve(suivant());
+}
+function envoisVider(){
+  if(_envoisEnCours)return _envoisEnCours;
+  if(!window.fbRejouerEnvoi||navigator.onLine===false||!envoisLire().length)return Promise.resolve(0);
+  var p=(navigator.locks&&navigator.locks.request)
+    ?navigator.locks.request("magoEnvois",{ifAvailable:true},function(v){return v?_envoisVider():0;})
+    :_envoisVider();
+  _envoisEnCours=p.then(function(n){
+    _envoisEnCours=null;
+    if(n>0){
+      if(window.fbTouchCache)window.fbTouchCache();
+      toast("Réseau retrouvé : tes signalements sont envoyés");
+    }
+    return n;
+  },function(e){_envoisEnCours=null;console.warn("envois gardes:",e);return 0;});
+  return _envoisEnCours;
+}
+/* Remplacees par les vraies des que le module Firebase est la. */
+if(!window.fbConfirmStock)window.fbConfirmStock=function(sid,did,v,g){envoiGarder(envoiDecrire("conf",sid,did,{v:v,g:g?1:0}));};
+if(!window.fbSavePrice)window.fbSavePrice=function(sid,did,v){
+  v=Math.round(Number(v)*100)/100;
+  if(v>=0.20&&v<=25)envoiGarder(envoiDecrire("prix",sid,did,{v:v}));
+};
+if(!window.fbAddReport)window.fbAddReport=function(sid,did,type,plus){envoiGarder(envoiDecrire("rep",sid,did,{type:type,note:plus&&plus.note}));};
+if(!window.fbAddDrinkToStore)window.fbAddDrinkToStore=function(sid,did){
+  return envoiGarder(envoiDecrire("ajout",sid,did,{}))?Promise.resolve():Promise.reject(new Error("non garde"));
+};
+window.envoiDecrire=envoiDecrire;window.envoiGarder=envoiGarder;window.envoiGarderSiCoupe=envoiGarderSiCoupe;
+window.envoiSuivre=envoiSuivre;window.envoisVider=envoisVider;
+window.addEventListener("fbAuthChanged",function(e){if(e.detail)setTimeout(envoisVider,1500);});
+window.addEventListener("online",function(){setTimeout(envoisVider,1500);});
+document.addEventListener("visibilitychange",function(){if(!document.hidden)setTimeout(envoisVider,1500);});
 /* Les photos communautaires (data:, jusqu'à 250 Ko l'une) restent en mémoire
    pour la session mais ne sont plus sérialisées : 6 à 12 d'entre elles
    suffisaient à remplir le quota iOS, et chaque écriture du cache coûtait
