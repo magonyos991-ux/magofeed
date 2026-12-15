@@ -18,6 +18,13 @@
    LA BELGIQUE N'EST PAS UN RECTANGLE. Le sien contient Lille, Maastricht,
    Aix-la-Chapelle et Luxembourg : on tranche avec le trace de la frontiere.
 
+   UN MAGASIN, PAS UNE FICHE. Des lieux portent deux fiches (981 mesures le
+   16/09/2026) que l'app additionne a la lecture : on passe par sa propre
+   fonction (fusionnerDoublons), sinon le jumeau nu gonfle « fichier » et
+   « aucun ». Seul ecart possible : quand les deux fiches ont des horaires
+   DIFFERENTS, l'app garde ceux de la fiche la plus confirmee, et cet outil ne
+   demande pas les confirmations. La population, elle, ne change pas.
+
    TOUT OU RIEN. Une lecture coupee au milieu donnerait un pourcentage
    plausible et faux : dans ce cas, code 2, « RIEN mesure », aucun chiffre.
 
@@ -34,11 +41,18 @@ import { RACINE } from "./racine.mjs";
 import { texteApp } from "./source-app.mjs";
 
 const args = process.argv.slice(2);
-const option = (nom) => { const i = args.indexOf(nom); return i === -1 ? null : args[i + 1]; };
 /* process.exitCode + throw, pas process.exit : rien ne doit sortir sur stdout
    apres un arret, et stderr doit avoir le temps de partir. */
 class Arret extends Error {}
 const arreter = (raison) => { throw new Arret(raison); };
+/* Une option sans valeur s'arrete : « --fichier » tout court partirait sinon
+   lire la vraie base, a l'insu de celui qui l'a tape. */
+const option = (nom) => {
+  const i = args.indexOf(nom);
+  if (i === -1) return null;
+  if (!args[i + 1] || args[i + 1].startsWith("--")) arreter(nom + " attend une valeur");
+  return args[i + 1];
+};
 
 /* ── Les fonctions de l'app, telles qu'elle les execute ───────────────────── */
 function fonctionsApp() {
@@ -53,9 +67,10 @@ function fonctionsApp() {
   const fonction = (nom) => prendre(new RegExp("^function " + nom + "\\(.*(?:\\}$|(?:\\n(?!\\}).*)*\\n\\})", "m"), nom);
   const variable = (nom) => prendre(new RegExp("^var " + nom + "\\s*=[^;]*;", "m"), nom);
   const corps = [variable("_DAYMAP"), variable("_OSM_REPARE"), variable("_NORM_SAISI"),
-    ...["_formeOSM", "_reparerSeparateur", "normaliserHoraires", "parseOSMHours", "_horaireSaisi", "osmIdDe", "storeCertifie"].map(fonction)].join("\n");
+    ...["_formeOSM", "_reparerSeparateur", "normaliserHoraires", "parseOSMHours", "_horaireSaisi", "osmIdDe", "storeCertifie",
+      "_cleLieu", "_richesseFiche", "_absorber", "fusionnerDoublons"].map(fonction)].join("\n");
   return new Function(corps + `
-    return { osmIdDe: osmIdDe, storeCertifie: storeCertifie,
+    return { osmIdDe: osmIdDe, storeCertifie: storeCertifie, fusionnerDoublons: fusionnerDoublons,
       saisiLisible: function (s) { return !!(parseOSMHours(_horaireSaisi(s)) || parseOSMHours(s.hours)); },
       fichierLisible: function (t) { return !!parseOSMHours(_reparerSeparateur(t)); } };`)();
 }
@@ -76,29 +91,29 @@ function enBelgique(lat, lng) {
 
 /* ── L'enseigne : la marque si elle est remplie, sinon le nom ─────────────────
    Mots entiers seulement (« Sparadrap » n'est pas un Spar), et Louis Delhaize
-   AVANT Delhaize : ce sont deux enseignes sans rapport. */
+   AVANT Delhaize : ce sont deux enseignes sans rapport. Quand l'enseigne est
+   aussi un mot courant, une regle plus stricte (3e case) s'applique au nom :
+   « Action Sociale Match » n'est ni un Action ni un Match. */
 const ENSEIGNES = [
   ["Louis Delhaize", /\blouis delhaize\b/], ["Delhaize", /\bdelhaize\b|\bshop ?(&|and|n) ?go\b/],
   ["Carrefour", /\bcarrefour\b/], ["Colruyt", /\bcolruyt\b/], ["Okay", /\bokay\b/], ["Bio-Planet", /\bbio[- ]?planet\b/],
   ["Aldi", /\baldi\b/], ["Lidl", /\blidl\b/], ["Spar", /\bspar\b/], ["Intermarche", /\bintermarche\b/],
-  ["Albert Heijn", /\balbert heijn\b/], ["Jumbo", /\bjumbo\b/], ["Match", /\bmatch\b/], ["Cora", /\bcora\b/],
-  ["Action", /\baction\b/], ["Kruidvat", /\bkruidvat\b/], ["Press Shop / Relay", /\bpress shop\b|\brelay\b/],
-  ["Night & Day", /\bnight ?(&|and|n|en|et) ?day\b/], ["Total", /\btotal(energies)?\b/], ["Q8", /\bq8\b/],
+  ["Albert Heijn", /\balbert heijn\b/], ["Jumbo", /\bjumbo\b/], ["Match", /\bmatch\b/, /^match$/], ["Cora", /\bcora\b/],
+  ["Action", /\baction\b/, /^action$/], ["Kruidvat", /\bkruidvat\b/], ["Press Shop / Relay", /\bpress shop\b|\brelay\b/, /\bpress shop\b|^relay$/],
+  ["Night & Day", /\bnight ?(&|and|n|en|et) ?day\b/], ["Total", /\btotal(energies)?\b/, /^total\b|\btotalenergies\b/], ["Q8", /\bq8\b/],
   ["Shell", /\bshell\b/], ["Esso", /\besso\b/], ["Texaco", /\btexaco\b/],
 ];
 const plat = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 function enseigneDe(s) {
-  for (const t of [plat(s.brand), plat(s.name)]) {
-    const e = ENSEIGNES.find(([, re]) => re.test(t));
-    if (e) return e[0];
-  }
-  return "Independants et autres";
+  const marque = plat(s.brand).trim(), nom = plat(s.name).trim();
+  const e = ENSEIGNES.find(([, re]) => re.test(marque)) || ENSEIGNES.find(([, re, strict]) => (strict || re).test(nom));
+  return e ? e[0] : "Independants et autres";
 }
 
 /* ── Lire la base : page par page, curseur (lat, __name__) comme l'app ────── */
 const BASE = (process.env.MAGO_FIRESTORE || "https://firestore.googleapis.com")
   + "/v1/projects/magofeed-7f621/databases/(default)/documents:runQuery";
-const CHAMPS = ["name", "brand", "lat", "lng", "hours", "certified", "osm", "osmId"];
+const CHAMPS = ["name", "brand", "lat", "lng", "hours", "certified", "type", "osm", "osmId"];
 function valeur(v) {
   if (!v) return undefined;
   if (v.stringValue !== undefined) return v.stringValue;
@@ -129,6 +144,8 @@ async function lireBase(max) {
     } catch (e) { arreter("base injoignable apres " + out.length + " magasins (" + (rep ? "HTTP " + rep.status : String((e.cause && e.cause.message) || e.message)) + ")"); }
     const err = Array.isArray(rows) ? rows.map((x) => x.error).find(Boolean) : (rows && rows.error) || { status: "forme inattendue" };
     if (!rep.ok || err) arreter("la base a repondu une erreur apres " + out.length + " magasins (" + (err ? err.status + " " + (err.message || "") : "HTTP " + rep.status) + ")");
+    /* Une vraie fin porte un accuse (readTime). Un tableau vide n'en est pas une. */
+    if (!rows.length || !rows.every((x) => x.document || x.readTime)) arreter("reponse vide ou inattendue apres " + out.length + " magasins");
     const docs = rows.filter((x) => x.document).map((x) => x.document);
     for (const d of docs) {
       const s = { id: d.name.split("/").pop() };
@@ -146,10 +163,9 @@ const POP = ["certifie", "autre", "fichier", "aucun"];
 function mesurer(magasins, osm) {
   const F = fonctionsApp();
   const m = { total: 0, populations: { certifie: 0, autre: 0, fichier: 0, aucun: 0 }, illisibles: { certifie: 0, autre: 0, fichier: 0 }, certifiesSansHours: 0, enseignes: {} };
-  const vus = new Set();
-  for (const s of magasins) {
-    if (vus.has(s.id) || !enBelgique(s.lat, s.lng)) continue;
-    vus.add(s.id);
+  const uniques = [...new Map(magasins.map((s) => [s.id, { ...s }])).values()];
+  for (const s of F.fusionnerDoublons(uniques)) {
+    if (!enBelgique(s.lat, s.lng)) continue;
     const saisi = typeof s.hours === "string" && s.hours.trim() !== "";
     const cle = F.osmIdDe(s), ligne = cle && Object.hasOwn(osm, cle) ? osm[cle] : "";
     const pop = saisi ? (F.storeCertifie(s) ? "certifie" : "autre") : ligne ? "fichier" : "aucun";
@@ -167,8 +183,9 @@ function mesurer(magasins, osm) {
 const pc = (a, b) => (100 * a / b).toFixed(1).replace(".", ",") + " %";
 function tableau(m, dateOsm) {
   const noms = { certifie: "Certifiés, horaires dans la base", autre: "Non certifiés, horaires dans la base (copie OSM ou communauté)", fichier: "Seulement dans le fichier OpenStreetMap", aucun: "Aucun horaire" };
-  const l = ["Magasins belges : " + m.total + ". Mesuré le " + new Date().toISOString().slice(0, 10) + ", fichier OpenStreetMap du " + dateOsm + ".", "",
-    "| Population | Magasins | Part | Dont illisibles par l'app |", "|---|---|---|---|"];
+  const l = ["Magasins belges : " + m.total + ". Mesuré le " + new Date().toISOString().slice(0, 10) + ", fichier OpenStreetMap du " + dateOsm + ".",
+    "Fiches en double fusionnées comme dans l'app. Frontière approchée : à un kilomètre environ du trait, quelques magasins sont du mauvais côté ; l'enclave de Baerle-Duc n'est pas comptée.", "",
+    "| Population | Magasins | Part | Dont texte sans heure lisible |", "|---|---|---|---|"];
   for (const p of POP) l.push("| " + [noms[p], m.populations[p], pc(m.populations[p], m.total), p === "aucun" ? "—" : m.illisibles[p]].join(" | ") + " |");
   l.push("", "Certifiés sans horaires dans la base : " + m.certifiesSansHours + " (comptés dans les deux dernières lignes).", "",
     "| Enseigne | Magasins | Certifiés | Base, non certifiés | Fichier seul | Aucun |", "|---|---|---|---|---|---|");

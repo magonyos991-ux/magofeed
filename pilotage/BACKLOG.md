@@ -358,7 +358,7 @@ aucun champ qui dise d'où vient l'horaire. Donc :
 - tentatives: 1
 - source: Ilias 14/12 — horaires de plusieurs sources, fiables seulement
 - branche: auto/t-026
-- preuve: outil prêt (outils/mesurer-horaires.mjs), essai-mesurer-horaires 0/9 avant, 21/21 après ; **la mesure elle-même n'est PAS faite**
+- preuve: outil prêt (outils/mesurer-horaires.mjs), essai-mesurer-horaires 0/9 sans l'outil, 31/31 après (hors pages.yml : l'app n'en dépend pas) ; **la mesure elle-même n'est PAS faite**
 Lecture seule. Part des magasins belges avec horaires, en populations SÉPARÉES : certifiés avec `hours` ; autres avec
 `hours` (copies OSM ou communautaire) ; seulement le fichier OSM ; aucun. Par enseigne. Écrire le résultat dans
 pilotage/TESTS.md (section Horaires) : c'est la référence avant/après des tâches suivantes.
@@ -366,8 +366,8 @@ pilotage/TESTS.md (section Horaires) : c'est la référence avant/après des tâ
 magasins est illisible d'ici, et aucune copie n'existe dans le dépôt. Aucun chiffre n'a été inventé.
 **Ce qu'il faut** : Ilias ajoute `firestore.googleapis.com` aux domaines autorisés (claude.ai, Settings > Capabilities), puis
 remettre cette tâche à `a-faire`. Ensuite : `NODE_USE_ENV_PROXY=1 node outils/mesurer-horaires.mjs`, et coller la sortie dans
-TESTS.md, section Horaires. Coût : une lecture Firestore par magasin de la bande de latitude belge (34 137 magasins dans
-toute la base, au plus). T-027 à T-030 attendent cette référence.
+TESTS.md, section Horaires. Coût : une lecture Firestore par magasin de la bande de latitude belge (la base entière en
+comptait 34 137 le 16/09, elle a pu grossir) ; l'outil s'arrête à 60 000. T-027 à T-030 attendent cette référence.
 
 ## T-027 · Horaires des enseignes depuis leurs sites officiels
 - statut: a-faire
