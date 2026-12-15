@@ -25,7 +25,7 @@
    ou possedee, et cet outil ne demande ni les confirmations ni le
    proprietaire. Il peut donc garder l'autre jumelle : d'autres horaires, et,
    si la fiche gardee par l'app n'a pas d'osmId, « fichier » au lieu
-   d'« aucun ». Rare (977 paires sur 981 avaient l'osmId le 16/09), non chiffre.
+   d'« aucun », ou l'inverse. Rare (977 paires sur 981 avaient l'osmId le 16/09), non chiffre.
    Apres fusion, « certifie » peut aussi porter des horaires venus de la
    jumelle OpenStreetMap : c'est ce que l'app affiche, pas une preuve de saisie.
 
@@ -188,7 +188,7 @@ const pc = (a, b) => (100 * a / b).toFixed(1).replace(".", ",") + " %";
 function tableau(m, dateOsm) {
   const noms = { certifie: "Certifiés, horaires dans la base", autre: "Non certifiés, horaires dans la base (copie OSM ou communauté)", fichier: "Seulement dans le fichier OpenStreetMap", aucun: "Aucun horaire" };
   const l = ["Magasins belges : " + m.total + ". Mesuré le " + new Date().toISOString().slice(0, 10) + ", fichier OpenStreetMap du " + dateOsm + ".",
-    "Fiches en double fusionnées comme dans l'app. Frontière approchée : à un kilomètre environ du trait, quelques magasins sont du mauvais côté ; l'enclave de Baerle-Duc n'est pas comptée.", "",
+    "Fiches en double fusionnées comme dans l'app, à quelques cas près. Frontière approchée : à un kilomètre environ du trait, quelques magasins sont du mauvais côté ; l'enclave de Baerle-Duc n'est pas comptée.", "",
     "| Population | Magasins | Part | Dont texte sans heure lisible |", "|---|---|---|---|"];
   for (const p of POP) l.push("| " + [noms[p], m.populations[p], pc(m.populations[p], m.total), p === "aucun" ? "—" : m.illisibles[p]].join(" | ") + " |");
   l.push("", "Certifiés sans horaires dans la base : " + m.certifiesSansHours + " (comptés dans les deux dernières lignes).", "",

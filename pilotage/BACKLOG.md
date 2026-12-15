@@ -353,7 +353,7 @@ aucun champ qui dise d'où vient l'horaire. Donc :
 
 ## T-026 · Horaires : mesurer la couverture actuelle, par source
 - statut: attente-ilias
-- autonomie: auto
+- autonomie: ilias
 - priorite: 1
 - tentatives: 1
 - source: Ilias 14/12 — horaires de plusieurs sources, fiables seulement
@@ -365,7 +365,8 @@ pilotage/TESTS.md (section Horaires) : c'est la référence avant/après des tâ
 **Pourquoi c'est arrêté (15/12)** : le réseau des sessions du moteur refuse `firestore.googleapis.com`, donc la liste des
 magasins est illisible d'ici, et aucune copie n'existe dans le dépôt. Aucun chiffre n'a été inventé.
 **Ce qu'il faut** : Ilias ajoute `firestore.googleapis.com` aux domaines autorisés (claude.ai, Settings > Capabilities), puis
-remettre cette tâche à `a-faire`. Ensuite : `NODE_USE_ENV_PROXY=1 node outils/mesurer-horaires.mjs`, et coller la sortie dans
+remettre cette tâche à `statut: a-faire` et `autonomie: auto` (elle est à `ilias` parce que sa branche n'a pas pu être
+supprimée sur GitHub : le moteur la prendrait pour un cycle coupé et la relancerait pour rien). Ensuite : `NODE_USE_ENV_PROXY=1 node outils/mesurer-horaires.mjs`, et coller la sortie dans
 TESTS.md, section Horaires. Coût : une lecture Firestore par magasin de la bande de latitude belge (la base entière en
 comptait 34 137 le 16/09, elle a pu grossir) ; l'outil s'arrête à 60 000. T-027 à T-030 attendent cette référence.
 
