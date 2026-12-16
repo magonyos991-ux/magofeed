@@ -8,7 +8,9 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
   choisie. Avant, dès qu'un nom ou un nombre s'y glissait, ils restaient en français dans les dix autres langues.
 - Corrigé au passage, en français aussi : un magasin nommé « Fruits & Cie » s'affichait « Fruits &amp; Cie ».
 - Avant : essai-toast-a-trous, 39 messages en défaut. Après : 0, et 29 gestes joués en vrai dans les dix langues.
-- Pas fait : 95 phrases fixes (sans nom ni nombre) restent en français ; francais-restant.mjs les liste.
+- Contrôle indépendant : REFUSE d'abord (la connexion Google restait en français en chinois) ; corrigé, avec 21 autres
+  messages sans chinois, et l'essai vérifie maintenant toutes les phrases des messages.
+- Pas fait : 95 morceaux de phrase hors table (une partie est à l'administration), dont les notifications d'amitié.
 
 ## 15/12/2026 (soir) — horaires : l'outil de mesure est prêt, la mesure attend un accès (T-026)
 - **Changé dans l'app** : rien, rien à voir sur l'iPhone.

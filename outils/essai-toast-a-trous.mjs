@@ -27,8 +27,8 @@
         echanger un message d'Ilias contre un message d'utilisateur. Chaque
         appel fautif est maintenant range selon la fonction qui le contient.
         « rendre(msg) », qui ne fait que passer son texte a toast(), compte.
-     D. LES MODELES SONT COMPLETS : chaque modele de trh() affiche par un toast
-        existe dans les dix langues, AVEC LES MEMES TROUS. Un trou oublie dans
+     D. LES PHRASES SONT COMPLETES : chaque phrase de tr()/trh() affichee par un
+        toast existe dans les dix langues, AVEC LES MEMES TROUS. Un trou oublie dans
         une traduction efface le nom du magasin sans rien signaler.
      E. EN VRAI, DANS LES DIX LANGUES : on joue les gestes (noter, rattacher,
         ajouter, chercher un magasin, tester les notifications…) et on compare
@@ -71,6 +71,8 @@ function phraseFixe(n) {
 }
 function contientTexteColle(n) {
   if (!n || typeof n !== "object" || estTraduit(n)) return false;
+  /* `Déjà connu : ${nom}` est la meme faute, ecrite autrement. */
+  if (n.type === "TemplateLiteral" && n.expressions.length && n.quasis.some(q => FRANCAIS.test(q.value.cooked || ""))) return true;
   if (n.type === "BinaryExpression" && n.operator === "+" && phraseFixe(n) === null) {
     const morceaux = [];
     (function aplatir(x) { if (x.type === "BinaryExpression" && x.operator === "+" && phraseFixe(x) === null) { aplatir(x.left); aplatir(x.right); } else morceaux.push(x); })(n);
@@ -145,9 +147,12 @@ const srcTextes = readFileSync(join(R, "data/textes.js"), "utf8"), dT = srcTexte
 const TEXTES = new Function(srcTextes.slice(dT, srcTextes.indexOf("};", dT) + 2) + "; return TEXTES;")();
 const trous = t => (String(t).match(/\{\w+\}/g) || []).sort().join("");
 const aTrou = [...modeles].filter(m => trous(m));
-const incomplets = aTrou.filter(m => LANGUES.some(l => !(TEXTES[m] && TEXTES[m][l]) || trous(TEXTES[m][l]) !== trous(m)));
-ok(aTrou.length > 10 && incomplets.length === 0, "chaque modele a trous existe dans les dix langues, avec les memes trous",
-  aTrou.length + " modele(s)" + (incomplets.length ? ", incomplets : " + incomplets.join(" | ") : ""));
+/* TOUTES les phrases confiees a tr()/trh() dans un toast, pas seulement celles
+   qui ont un trou : tr("Connecté") + " · " + nom n'en a pas, et il lui manquait
+   le chinois. Releve par le controle independant du 16/12/2026. */
+const incomplets = [...modeles].filter(m => LANGUES.some(l => !(TEXTES[m] && TEXTES[m][l]) || trous(TEXTES[m][l]) !== trous(m)));
+ok(aTrou.length > 10 && incomplets.length === 0, "chaque phrase traduite d'un toast existe dans les dix langues, avec les memes trous",
+  modeles.size + " phrase(s) dont " + aTrou.length + " a trous" + (incomplets.length ? ", incompletes : " + incomplets.map(m => m + " [" + LANGUES.filter(l => !(TEXTES[m] && TEXTES[m][l])).join(",") + "]").join(" | ") : ""));
 const corpsSuppr = (/function deleteAccount\([\s\S]*?\n\}/.exec(html) || [""])[0];
 ok(corpsSuppr.length > 0 && !/toast\([^;]*"Compte supprim[^"]*"\s*\+/.test(corpsSuppr), "deleteAccount ne colle plus de texte avant traduction");
 

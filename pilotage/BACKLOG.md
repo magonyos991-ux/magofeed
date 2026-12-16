@@ -34,8 +34,11 @@ avec `trh()` et un modèle à trou traduit en 10 langues, et un garde-fou qui co
 - preuve: outils/essai-toast-a-trous.mjs étendu : rouge avant (39 messages d’utilisateur à trous, 14 épreuves en échec), vert après (0 ; 29 gestes joués dans les dix langues). Cran 94 → 58 : il ne reste que l’écran Administration, en français exprès.
 Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Baisser le cran à chaque lot.
 Fait aussi : un nom de magasin avec « & » s'affichait « &amp; » dans ces messages (échappé deux fois) ; les réponses de
-« Tester la notification » et les échecs de paiement, jamais traduits. Reste, hors de cette tâche : 95 phrases SANS trou
-encore en français pour tout le monde (liste : node outils/francais-restant.mjs) et les fenêtres confirm()/prompt().
+« Tester la notification » et les échecs de paiement, jamais traduits ; 25 messages (connexion, mot de passe, chasse) sans
+chinois. Le contrôle indépendant avait d'abord REFUSÉ : « Connecté · Ming » restait en français en chinois, l'essai ne
+vérifiait que les phrases à trou ; il les vérifie toutes. Reste, hors de cette tâche : 95 morceaux de phrase hors table
+(node outils/francais-restant.mjs ; une partie est à l'administration), les fenêtres confirm()/prompt(), et les
+notifications d'amitié (« veut devenir ton ami », « a accepté ta demande »), que des utilisateurs reçoivent en français.
 
 ## T-003 · Captures avant/après automatiques pour chaque changement
 - statut: fait
