@@ -1096,3 +1096,10 @@ envoisVider. Aucune règle Firestore changée. Preuve : outils/essai-envoi-hors-
 Avant d'ajouter des sources d'horaires, il faut savoir combien de magasins belges en ont un, et d'où il vient.
 outils/mesurer-horaires.mjs le compte en lecture seule, avec les vraies fonctions de l'app et le tracé de la frontière.
 La mesure n'est pas faite : le réseau des sessions refuse la base. Elle attend un accès d'Ilias. Aucun chiffre inventé.
+
+### 16/12/2026 — les messages « à trous » sont traduits (T-002)
+
+toast() cherche la phrase entière dans la table ; « Rattaché à » + nom + points n'y est jamais, donc 39 messages restaient
+en français dans les dix autres langues. Ils passent par trh() et un modèle (49 ajoutés). Au passage, les noms ne sont plus
+échappés avant toast(), qui écrit du texte (« & » devenait « &amp; »). Preuve : outils/essai-toast-a-trous.mjs, qui exige
+maintenant zéro hors administration et joue 29 gestes dans les dix langues.

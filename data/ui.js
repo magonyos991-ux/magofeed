@@ -450,6 +450,12 @@ function playSound(type,arg){
   }catch(e){}
 }
 
+/* Ce qu'on dit quand une ecriture echoue : la raison technique telle quelle
+   (elle sert a comprendre une capture d'ecran), dans une phrase traduite. */
+function texteEchec(e){
+  var m=(e&&e.message)||(typeof e==="string"?e:"");
+  return m?trh("Échec : {e}",{e:m}):tr("Échec — réessaie");
+}
 /* ================================
    TOAST
 ================================ */

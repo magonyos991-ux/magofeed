@@ -24,15 +24,18 @@ avec `trh()` et un modèle à trou traduit en 10 langues, et un garde-fou qui co
 à texte français concaténé (cran, ne peut que baisser).
 
 ## T-002 · Les autres messages « à trous » vus par les utilisateurs
-- statut: en-cours
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-001
 - source: audit 11/12 — 77 `toast()` avec texte français concaténé (beaucoup sont admin, en français volontairement)
 - branche: auto/t-002
-- preuve:
+- preuve: outils/essai-toast-a-trous.mjs étendu : rouge avant (39 messages d’utilisateur à trous, 14 épreuves en échec), vert après (0 ; 29 gestes joués dans les dix langues). Cran 94 → 58 : il ne reste que l’écran Administration, en français exprès.
 Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Baisser le cran à chaque lot.
+Fait aussi : un nom de magasin avec « & » s'affichait « &amp; » dans ces messages (échappé deux fois) ; les réponses de
+« Tester la notification » et les échecs de paiement, jamais traduits. Reste, hors de cette tâche : 95 phrases SANS trou
+encore en français pour tout le monde (liste : node outils/francais-restant.mjs) et les fenêtres confirm()/prompt().
 
 ## T-003 · Captures avant/après automatiques pour chaque changement
 - statut: fait

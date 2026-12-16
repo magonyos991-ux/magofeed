@@ -352,7 +352,7 @@ try{
         applyPseudoDisplays();
         userStats.pseudoMigrated=true;
         if(window.fbSyncUserStats)window.fbSyncUserStats(userStats);
-        toast("Ton pseudo : "+userPseudo+" (modifiable dans Profil)");
+        toast(trh("Ton pseudo : {p} (modifiable dans Profil)",{p:userPseudo}));
       }
     }catch(e2){}
   });

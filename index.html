@@ -2090,7 +2090,7 @@ window.fbLierGoogleEnAttente = async function(email, pass) {
 getRedirectResult(auth).then(function(res) {
   if (res && res.user) {
     recordGoogleLink(res.user);
-    try { toast("Connect\u00e9 \u00b7 " + (res.user.displayName || res.user.email || "Google")); } catch (e) {}
+    try { toast(tr("Connecté") + " · " + (res.user.displayName || res.user.email || "Google")); } catch (e) {}
   }
 }).catch(function(e) { if (e && e.code) console.warn("Retour de redirection :", e.code); });
 
@@ -9386,9 +9386,10 @@ function report(type){
   var _surPlaceRep=_surPlaceSignalement(s);
   if(type==="rupture"&&!_surPlaceRep)pts.rupture=0;
   if(type==="stock"&&!_surPlaceRep)pts.stock=1;
-  var msgs={stock:"✓ +"+pts.stock+(pts.stock>1?" pts":" pt"),
-            rupture:pts.rupture?("✕ +"+pts.rupture+" pts"):"✕ Rupture notée · merci",
-            contrefacon:"+3 pts",nouveau:"+2 pts"};
+  var _ptsDits=function(n){return "+"+n+" "+(n>1?tr("pts"):tr("pt"));};
+  var msgs={stock:"✓ "+_ptsDits(pts.stock),
+            rupture:"✕ "+(pts.rupture?_ptsDits(pts.rupture):tr("Rupture notée — merci !")),
+            contrefacon:_ptsDits(pts.contrefacon),nouveau:_ptsDits(pts.nouveau)};
   var now=new Date(),time=now.getHours()+":"+String(now.getMinutes()).padStart(2,"0");
   if(type==="stock"){
     if(!s.confirmations[d.id])s.confirmations[d.id]=0;s.confirmations[d.id]++;_noterObservation(s,d.id,true);userStats.confirms++;
@@ -9801,8 +9802,10 @@ function checkBadges(){
     if(tier>prev){
       earnedBadges[def.key]=tier;
       changed=true;
-      var tierName=def.special?"":" "+TIER_NAMES[tier-1];
-      toast("Badge "+def.name+tierName+" d\u00E9bloqu\u00E9 !");
+      /* Le palier porte une majuscule (« Bronze ») : c'est la forme que la
+         table connait, celle de la fiche du badge. */
+      var palier=def.special?"":" "+tr(TIER_NAMES[tier-1].charAt(0).toUpperCase()+TIER_NAMES[tier-1].slice(1));
+      toast(trh("Badge {b} débloqué !",{b:tr(def.name)+palier}));
       playSound("can");
     }
   });
@@ -10632,7 +10635,7 @@ function annoncerSanction(total){
   if(!vu)return;   // premiere lecture sur cet appareil : on ne re-annonce pas l'historique
   var perdu=total-vu;
   try{playSound("err");}catch(e){}
-  try{toast("-"+perdu+" points : un stock que tu avais annoncé n'y était pas");}catch(e){}
+  try{toast(trh("-{n} points : un stock que tu avais annoncé n'y était pas",{n:perdu}));}catch(e){}
   try{
     pushActivity({
       key:"pen:"+total,
@@ -12106,7 +12109,7 @@ function saveNewStore(){
     STORES.push(s);
     if(window.fbTouchCache)window.fbTouchCache();
     playSound("win");
-    toast("\u00AB "+name+" \u00BB enregistr\u00E9 pour tout le monde !");
+    toast(trh("« {s} » enregistré pour tout le monde !",{s:name}));
     if(createBtn){createBtn.disabled=false;createBtn.textContent=tr("Cr\u00E9er le magasin");}
     /* On laisse passer le message de creation avant d'ouvrir la fiche de
        relecture : toast() ne reinitialise pas sa minuterie, donc le message
@@ -12304,7 +12307,7 @@ function renderPriceAfterTag(s,did,ctx){
     if(window.fbSavePrice)window.fbSavePrice(s.fbId||sid,did,v);
     try{patchScanEntry(codeJournal,{price:v,priceAt:Date.now()});}catch(e){}
     if(window.fbAddReport)try{window.fbAddReport(s.fbId||sid,did,"prix",{note:String(v)});}catch(e){}
-    if(awardOnce("price:"+sid+":"+did,24)){userStats.pts+=2;toast(""+v.toFixed(2)+"\u20AC enregistr\u00E9 \u00B7 +2 pts");}
+    if(awardOnce("price:"+sid+":"+did,24)){userStats.pts+=2;toast(v.toFixed(2)+"€ "+tr("enregistré")+mentionPoints(2));}
     else{toast("Prix mis \u00e0 jour");}
     updateProfileStats();
     if(window.fbSyncUserStats)window.fbSyncUserStats(userStats);
@@ -12737,7 +12740,9 @@ function _ecrireRattachement(s,ctx){
   if(ctx.drinkId!=null&&!_reg.ok){ _refusTropLoin(); return; }
   var tagKey="tag:"+(ctx.drinkId!=null?ctx.drinkId:(ctx.discoveryId!=null?"d"+ctx.discoveryId:"b"+ctx.pendingBarcode))+":"+sid;
   if(!awardFree(tagKey,FOREVER)){
-    toast("D\u00e9j\u00e0 rattach\u00e9 \u00e0 "+sanitize(s.name));
+    /* Pas de sanitize() ici ni plus bas : toast() ecrit du TEXTE, pas du
+       HTML. Un nom echappe s'affichait « Fruits &amp; Cie ». */
+    toast(trh("Déjà rattaché à {s}",{s:s.name}));
     return;
   }
   if(ctx.drinkId!=null){
@@ -12797,7 +12802,7 @@ function _ecrireRattachement(s,ctx){
   if(awardOnce(tagKey,FOREVER)){
     if(_surPlaceSignalement(s)){
       userStats.pts+=3;flyPts(3);
-      toast("Rattach\u00E9 \u00E0 "+sanitize(s.name)+" \u00B7 +3 pts");
+      toast(trh("Rattaché à {s}",{s:s.name})+mentionPoints(3));
     }else{
       /* On ne promet plus de chiffre ici. Le serveur ne paie le plein tarif
          qu'a moins de 500 m (DIST_MAX_M) et verse 1 point a un « je l'ai vue »
@@ -12805,7 +12810,7 @@ function _ecrireRattachement(s,ctx){
          ce qui a fabrique des profils restes a zero apres deux signalements.
          Ce qui compte, et qui est vrai dans tous les cas, c'est que le
          signalement sert a tout le monde. */
-      toast(trh("Signal\u00E9 chez {s} \u00B7 visible par tout le monde (3 pts si tu es sur place)",{s:sanitize(s.name)}));
+      toast(trh("Signal\u00E9 chez {s} \u00B7 visible par tout le monde (3 pts si tu es sur place)",{s:s.name}));
     }
   }
   trackStoreContribution(sid);
@@ -12919,7 +12924,7 @@ function confirmFamilyFormat(family,barcode,fmt){
      marque, selecteur de catalogue, anti-doublon), on ne resoude jamais un
      code que cette personne a explicitement desavoue pour cette boisson. */
   if(barcodeDisavowed(barcode,family.id)){
-    toast("Tu as d\u00E9j\u00E0 dit que ce code n'est pas "+family.name);
+    toast(trh("Tu as déjà dit que ce code n'est pas {b}",{b:family.name}));
     playSound("err");
     return;
   }
@@ -13517,7 +13522,7 @@ function openBarcodeDispute(drink,code){
   var bNew=document.getElementById("dispute-new");
   bNew.onclick=function(){
     var nm=valider(); if(!nm)return;
-    toast("Merci \u2014 le code ne pointe plus vers "+drink.name);
+    toast(trh("Merci — le code ne pointe plus vers {b}",{b:drink.name}));
     addDiscovery(nm,offBrand,code,offCat);
   };
   bNew.onkeydown=function(ev){if(ev.key==="Enter")bNew.onclick();};
@@ -13623,9 +13628,9 @@ function onBarcodeDetected(r){
       if(_chasse){
         window.fbProposerCodeChasse(cible.id,cible.name,rawCode).then(function(r){
           toast(r&&r.pose
-            ? ("\u2713 " + cible.name + " se scanne maintenant, pour tout le monde")
-            : "Code propos\u00E9 \u00B7 une deuxi\u00E8me personne le confirmera");
-        }).catch(function(){ toast("Proposition de code non envoy\u00E9e \u2014 r\u00E9essaie"); });
+            ? "✓ "+trh("{b} se scanne maintenant, pour tout le monde",{b:cible.name})
+            : tr("Code proposé · une deuxième personne le confirmera"));
+        }).catch(function(){ toast(tr("Proposition de code non envoyée — réessaie")); });
       }
       confirmFamilyFormat(cible,rawCode,{});
       recordScan(rawCode,cible.name,cible.brand,cible.cat,"linked");
@@ -13738,7 +13743,7 @@ function onBarcodeDetected(r){
     res.appendChild(lien);
     recordScan(code,foundDiscovery.name,foundDiscovery.brand||"",foundDiscovery.cat||"","discovery");
     renderWhereFound({discoveryId:foundDiscovery.id,code:code});
-    playSound("win");toast("Déjà connu : "+foundDiscovery.name);
+    playSound("win");toast(trh("Déjà connu : {b}",{b:foundDiscovery.name}));
   } else if(findCachedScan(code)){
     // Deja scanne par cet utilisateur : reponse instantanee depuis la memoire locale,
     // sans dependre du reseau ni des humeurs d'OpenFoodFacts
@@ -13751,7 +13756,7 @@ function onBarcodeDetected(r){
     recordScan(code,cached.name,cached.brand,cached.cat,cached.src);
     var cachedDrink=drinkForBarcode(code);
     var cachedDisc=DISCOVERIES.find(function(x){return codeNu(x.barcode||x.id)===codeNu(code)&&!x.rejected&&!x.promoted;});
-    renderWhereFound(cachedDrink?{drinkId:cachedDrink.id,code:code}:(cachedDisc?{discoveryId:cachedDisc.id,code:code}:{pendingBarcode:code}));    playSound("win");toast("Déjà scanné : "+cached.name);
+    renderWhereFound(cachedDrink?{drinkId:cachedDrink.id,code:code}:(cachedDisc?{discoveryId:cachedDisc.id,code:code}:{pendingBarcode:code}));    playSound("win");toast(trh("Déjà scanné : {b}",{b:cached.name}));
   } else {
     res.className="scan-result";
     res.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:74px">'+magoLoader(true,"Recherche\u2026")+'</div>';
@@ -15055,8 +15060,11 @@ function offlineFallbackCheck(){
     STORES=data.stores;
     window.STORES=data.stores;
     var d=data.ts?new Date(data.ts):null;
-    var when=d?d.toLocaleDateString("fr-BE",{day:"numeric",month:"short"})+" "+String(d.getHours())+"h"+String(d.getMinutes()).padStart(2,"0"):"";
-    toast("Mode hors-ligne \u00B7 donn\u00E9es du "+when);
+    /* Le mois suit la langue : « data from 3 déc. » n'est traduit qu'a moitie.
+       Et « 9h05 » est une ecriture francaise ; ailleurs, c'est 9:05. */
+    var enFr=!curLang||curLang==="fr";
+    var when=d?d.toLocaleDateString(enFr?"fr-BE":curLang,{day:"numeric",month:"short"})+" "+String(d.getHours())+(enFr?"h":":")+String(d.getMinutes()).padStart(2,"0"):"";
+    toast(trh("Mode hors-ligne · données du {d}",{d:when}));
     if(curSel)renderStoreList();
     renderList();
   });
@@ -16691,6 +16699,11 @@ function closeDon(){
   try{document.body.classList.remove("sheet-open");}catch(e){}
   setTimeout(function(){ if(ov.parentNode)ov.remove(); },240);
 }
+/* Le meme message pour un don et pour la verification d'un commercant. */
+function textePaiementRefuse(e){
+  var m=String((e&&e.message)||(typeof e==="string"?e:"")).slice(0,80);
+  return m?trh("Paiement impossible : {e}",{e:m}):tr("Paiement impossible, réessaie");
+}
 /* centimes = 0 : voie « page de don externe », il n'y a pas de montant a
    choisir ici, la page s'en charge. */
 function donChoisir(centimes){
@@ -16716,7 +16729,7 @@ function donChoisir(centimes){
   };
   window.fbOuvrirDon(centimes).then(function(r){
     if(r&&r.ok&&r.url){ location.href=r.url; return; }
-    var why=(r&&r.reason)||"erreur";
+    var why=(r&&r.reason)||"";
     /* La fonction n'est pas deployee : si une page de don externe existe, on
        bascule dessus sans rien dire — la personne voulait donner, pas
        apprendre l'etat de notre infrastructure. */
@@ -16724,8 +16737,8 @@ function donChoisir(centimes){
       if(ouvrirLien())return;
       return rendre("Le don n’est pas encore actif — reviens bientôt");
     }
-    rendre("Paiement impossible : "+String(why).slice(0,80));
-  }).catch(function(e){ rendre("Paiement impossible ("+((e&&e.message)||"erreur")+")"); });
+    rendre(textePaiementRefuse(why));
+  }).catch(function(e){ rendre(textePaiementRefuse(e)); });
 }
 
 /* Retour de la page de paiement. « ?don=merci » ne PROUVE rien — cette adresse
@@ -19169,9 +19182,9 @@ function submitAddDrinks(){
     if(window.fbTouchCache)window.fbTouchCache();
     if(pts){userStats.pts+=pts;flyPts(pts);updateProfileStats();if(window.fbSyncUserStats)window.fbSyncUserStats(userStats);}
     playSound("win");
-    toast("\u2713 "+n+" boisson"+(n>1?"s":"")+" ajout\u00e9e"+(n>1?"s":"")+(pts?" \u00b7 +"+pts+" pts":""));
+    toast("✓ "+(n>1?trh("{n} boissons ajoutées",{n:n}):trh("{n} boisson ajoutée",{n:n}))+mentionPoints(pts));
     try{renderStoreDetail();}catch(e){}
-  }).catch(function(e){playSound("err");toast("\u00c9chec ("+(e&&e.message||"erreur")+")");});
+  }).catch(function(e){playSound("err");toast(texteEchec(e));});
 }
 /* ENVOYER UN MAGASIN A QUELQU'UN.
    Cette fonction ne vivait que dans la fiche d'un magasin, et lisait
@@ -22281,7 +22294,7 @@ function checkWatches(){
          l'aurait arretee pour rien. La chasse s'arrete a la validation, dans
          repondreVeille. */
       playSound("win");
-      toast(""+w.name+" signal\u00E9e chez "+sanitize(best.store.name)+(best.dist!=null?" ("+fmtDist(best.dist)+")":"")+" !");
+      toast(trh("{b} signalée chez {s} !",{b:w.name,s:best.store.name+(best.dist!=null?" ("+fmtDist(best.dist)+")":"")}));
       pushActivity({
         type:"found",
         title:"\u00AB "+w.name+" \u00BB rep\u00E9r\u00E9e pr\u00E8s de toi",
@@ -24861,7 +24874,7 @@ function rendreVitrine(st){
           window.fbSupprimerPhotoMagasin(sid,b.getAttribute("data-ph")).then(function(){
             hote.dataset.fait="0"; rendreVitrine(st);
             try{playSound("pop");}catch(e){}
-          }).catch(function(e){ toast("\u00C9chec : "+((e&&e.message)||e)); });
+          }).catch(function(e){ toast(texteEchec(e)); });
         };
       });
     }
@@ -24907,7 +24920,7 @@ function cablerVitrineGerant(st){
         var m=String((e&&e.message)||e);
         toast(m==="plein"
           ? trh("Ta vitrine est pleine ({n} photos) \u2014 retires-en une",{n:window.MAGO_PHOTOS_MAX||12})
-          : (/permission/.test(m) ? tr("Réservé au gérant du magasin, avec le pass complet") : "\u00C9chec : "+m));
+          : (/permission/.test(m) ? tr("Réservé au gérant du magasin, avec le pass complet") : texteEchec(e)));
         try{playSound("err");}catch(_e){}
       });
     },function(){ toast(tr("Photo illisible \u2014 réessaie")); },{maxSide:1200,maxKb:200});
@@ -25808,12 +25821,12 @@ function verifierParPaiement(){
   };
   window.fbOuvrirVerification(String(s.fbId||s.id)).then(function(r){
     if(r&&r.ok&&r.url){ location.href=r.url; return; }
-    var why=(r&&r.reason)||"erreur";
+    var why=(r&&r.reason)||"";
     if(why==="not-deployed")return rendre("Le paiement n'est pas encore actif — envoie ta demande à la main");
     if(/already-exists/.test(why))return rendre("Ce magasin est déjà tenu par un gérant vérifié");
     if(/permission-denied/.test(why))return rendre("Crée un vrai compte (Google ou e-mail) avant de vérifier ta boutique");
-    rendre("Paiement impossible : "+String(why).slice(0,80));
-  }).catch(function(e){ rendre("Paiement impossible ("+((e&&e.message)||"erreur")+")"); });
+    rendre(textePaiementRefuse(why));
+  }).catch(function(e){ rendre(textePaiementRefuse(e)); });
 }
 function closeClaim(){
   var ov=document.getElementById("claim-ov"); if(!ov)return;
@@ -25910,7 +25923,7 @@ function claimSubmit(){
       ? "La photo est trop lourde — reprends-la d'un peu plus loin"
       : String(code).indexOf("permission")!==-1
       ? "Ce magasin a déjà une demande en cours — écris-nous si c'est une erreur"
-      : "Envoi impossible : "+(code||"réessaie"));
+      : code ? trh("Envoi impossible : {e}",{e:code}) : "Envoi impossible, réessaie");
   });
 }
 function startRafale(){
@@ -26014,7 +26027,7 @@ function endRafale(silent){
   if(scanActive)try{stopScan();}catch(e){}
   if(silent)return;
   if(s)curStoreDetail=s;
-  if(n>0){playSound("win");toast(n+" boisson"+(n>1?"s":"")+" ajoutée"+(n>1?"s":"")+" à "+sanitize(s?s.name:"")+" !");}
+  if(n>0){playSound("win");toast(n>1?trh("{n} boissons ajoutées à {s}",{n:n,s:s?s.name:""}):trh("{n} boisson ajoutée à {s}",{n:n,s:s?s.name:""}));}
   else toast("Rafale terminée");
   if(s)openStoreDetail(s.id); else show("home");
 }
@@ -26138,11 +26151,11 @@ function addDrinkToStoreHere(d){
     }
     var _gain=_surPlaceSignalement(s)?3:1;
     userStats.pts+=_gain;flyPts(_gain);
-    toast("« "+d.name+" » ajoutée chez "+sanitize(s.name)+" · +"+_gain+(_gain>1?" pts":" pt"));
+    toast(trh("« {b} » ajoutée chez {s}",{b:d.name,s:s.name})+mentionPoints(_gain));
     /* La mission est validee par _noterObservation, que ce chemin appelle
        quelques lignes plus haut : la refaire ici sonnait deux fois. */
   }
-  else{toast("« "+d.name+" » est déjà chez "+sanitize(s.name));}
+  else{toast(trh("« {b} » est déjà chez {s}",{b:d.name,s:s.name}));}
   try{trackStoreContribution(String(s.id));}catch(e){}
   updateProfileStats();
   if(window.fbSyncUserStats)window.fbSyncUserStats(userStats);
@@ -26330,7 +26343,7 @@ function addDiscovery(name,brand,barcode,cat){
       already.name=name;if(brand)already.brand=brand;
     }
     if(hasVotedDiscovery(already.id)){
-      toast(already.name+" · déjà suggérée par toi");
+      toast(trh("{b} · déjà suggérée par toi",{b:already.name}));
     } else {
       already.votes=(already.votes||0)+1;
       markVotedDiscovery(already.id);
@@ -26973,7 +26986,7 @@ function autoImportZone(cLat,cLng){
           });
           _autoImportBusy=false;
           if(window.fbTouchCache)window.fbTouchCache();
-          toast("+"+done+" magasins d\u00e9couverts dans cette zone");
+          toast(done>1?trh("+{n} magasins découverts dans cette zone",{n:done}):trh("+{n} magasin découvert dans cette zone",{n:done}));
           playSound("pop");
           try{if(curSel)renderStoreList();}catch(e2){}
           try{renderNearby();}catch(e4){}
@@ -27650,7 +27663,7 @@ function submitProposal(){
     if(_deja){
       closeProposeForm();
       pick(_deja);
-      toast("\u00ab "+_deja.name+" \u00bb est d\u00e9j\u00e0 dans Magofeed \u2014 la voici");
+      toast(trh("« {b} » est déjà dans Magofeed",{b:_deja.name}));
       playSound("pop");
       return;
     }
@@ -27663,7 +27676,7 @@ function submitProposal(){
     });
     if(_dejaDisc){
       closeProposeForm();
-      toast("« "+_dejaDisc.name+" » est déjà proposée — elle attend des votes dans Découvertes");
+      toast(trh("« {b} » est déjà proposée — elle attend des votes dans Découvertes",{b:_dejaDisc.name}));
       show("discover");
       playSound("pop");
       return;
@@ -27676,7 +27689,7 @@ function submitProposal(){
   if(ai&&ai.existingId){
     var ex=DRINKS.find(function(x){return String(x.id)===String(ai.existingId);});
     closeProposeForm();
-    if(ex){pick(ex);toast("\u00AB "+ex.name+" \u00BB est d\u00E9j\u00E0 dans Magofeed");}
+    if(ex){pick(ex);toast(trh("« {b} » est déjà dans Magofeed",{b:ex.name}));}
     playSound("pop");
     return;
   }
@@ -27782,13 +27795,13 @@ function submitProposal(){
          communautaire. On le dit, c'est tout ce qui manquait. */
       if(!res||!res.ok||!res.entry){
         var pourquoi={
-          "no-verification":"L\u2019analyse a expir\u00E9 (15 min) \u2014 reprends la photo pour une validation directe.",
-          "name-mismatch":"Le nom a \u00E9t\u00E9 modifi\u00E9 apr\u00E8s l\u2019analyse : la communaut\u00E9 va voter.",
-          "already-decided":"Cette proposition a d\u00E9j\u00E0 \u00E9t\u00E9 trait\u00E9e.",
-          "not-owner":"Cette proposition n\u2019est pas la tienne.",
-          "no-discovery":"La proposition n\u2019est pas encore enregistr\u00E9e \u2014 r\u00E9essaie dans un instant."
-        }[(res&&res.reason)||""]||"La validation directe n\u2019a pas abouti.";
-        toast(pourquoi+" Ta proposition reste en vote.");
+          "no-verification":tr("L’analyse a expiré (15 min) — reprends la photo pour une validation directe."),
+          "name-mismatch":tr("Le nom a été modifié après l’analyse : la communauté va voter."),
+          "already-decided":tr("Cette proposition a déjà été traitée."),
+          "not-owner":tr("Cette proposition n’est pas la tienne."),
+          "no-discovery":tr("La proposition n’est pas encore enregistrée — réessaie dans un instant.")
+        }[(res&&res.reason)||""]||tr("La validation directe n’a pas abouti.");
+        toast(pourquoi+" "+tr("Ta proposition reste en vote."));
         try{playSound("pop");}catch(e){}
         return;
       }
@@ -27802,7 +27815,7 @@ function submitProposal(){
       }
       try{renderDiscoveries();}catch(e){}
       playSound("win");
-      toast("\u00AB "+res.entry.name+" \u00BB valid\u00E9e par l'IA \u2014 d\u00E9j\u00E0 dans le catalogue !");
+      toast(trh("« {b} » validée par l'IA — déjà dans le catalogue !",{b:res.entry.name}));
       /* LE GESTE QUI EVITE TOUT LE RESTE. La fiche vient de naitre sans
          code-barre (aucun code n'avait echoue au scan avant la photo) : sans
          lui, elle restera introuvable au scan pour toujours, et la personne
@@ -30222,7 +30235,7 @@ function exploreCadrerMagasins(q){
   }catch(e){ return 0; }
   var box=document.getElementById("explore-city-results");if(box)box.innerHTML="";
   var inp=document.getElementById("explore-city-q");if(inp)inp.blur();
-  toast(hits.length===1?("1 magasin trouv\u00E9 \u00B7 "+(proches[0].name||"")):(hits.length+" magasins trouv\u00E9s \u00B7 la carte s\u2019y d\u00E9place"));
+  toast(hits.length===1?trh("1 magasin trouvé · {s}",{s:proches[0].name||""}):trh("{n} magasins trouvés · la carte s’y déplace",{n:hits.length}));
   playSound("pop");
   return hits.length;
 }
@@ -31104,8 +31117,7 @@ function settingsTestPush(){
      d'appeler, donc il sautait précisément cette ligne. Il exerce maintenant
      les deux chemins, avec et sans jeton. */
   if(!window._pushToken){
-    toast("Ce téléphone n'a pas de jeton de notification en mémoire. "
-      +"Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
+    toast("Ce téléphone n'a pas de jeton de notification en mémoire. Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
     playSound("err");return;
   }
   if(!window.fbTestPush){toast("Indisponible ici");playSound("err");return;}
@@ -31136,9 +31148,7 @@ function settingsTestPush(){
          la même génération de serveur ; il avait été posé sur un bouton et pas
          sur l'autre. */
       if(r.appareils===undefined||r.parties===undefined){
-        toast("Google a accepté l'envoi. La partie serveur qui compte tes appareils "
-          +"n'est pas encore déployée, donc ce test ne peut pas dire combien ont été "
-          +"servis. Ferme l'app et regarde.");
+        toast("Google a accepté l'envoi. La partie serveur qui compte tes appareils n'est pas encore déployée, donc ce test ne peut pas dire combien ont été servis. Ferme l'app et regarde.");
         return;
       }
       var n=Number(r.parties)||0, m=Number(r.appareils)||0;
@@ -31147,19 +31157,14 @@ function settingsTestPush(){
          qu'un seul appareil. La version précédente avait une phrase dédiée
          pour ce cas ; la fusion des branches l'avait perdue. */
       if(m===0){
-        toast("Google a accepté l'envoi, mais le serveur ne voit AUCUN appareil sur ton "
-          +"compte. Éteins puis rallume les notifications dans Réglages, et refais ce test.");
+        toast("Google a accepté l'envoi, mais le serveur ne voit AUCUN appareil sur ton compte. Éteins puis rallume les notifications dans Réglages, et refais ce test.");
         return;
       }
       if(m===1){
-        toast("Google a accepté l'envoi vers ton seul appareil enregistré. "
-          +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir "
-          +"d'ici. Ferme l'app et regarde.");
+        toast("Google a accepté l'envoi vers ton seul appareil enregistré. Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir d'ici. Ferme l'app et regarde.");
         return;
       }
-      toast("Google a accepté l'envoi pour "+n+" de tes "+m+" appareils. "
-        +"Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir d'ici. "
-        +"Ferme l'app et regarde.");
+      toast(trh("Google a accepté l'envoi pour {n} de tes {m} appareils. Ça ne dit pas qu'une notification s'affichera : personne ne peut le savoir d'ici. Ferme l'app et regarde.",{n:n,m:m}));
     }
     /* LA BRANCHE QUI PART VRAIMENT, ET QUI DISAIT LA MEME CHOSE QUE LE
        28 NOVEMBRE. « Active d'abord les notifications » — alors que
@@ -31177,16 +31182,14 @@ function settingsTestPush(){
        RALLUMER, ce qui redemande un jeton et réécrit l'entrée de ce téléphone.
        « réactive » avait le même défaut. */
     else if(r&&r.reason==="no-token"){
-      toast("Le serveur ne voit aucun appareil enregistré pour ton compte. "
-        +"Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
+      toast("Le serveur ne voit aucun appareil enregistré pour ton compte. Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
       playSound("err");
     }
     else if(r&&r.reason==="stale-token"){
-      toast("Le jeton de ce téléphone a expiré. Dans Réglages, éteins les notifications "
-        +"puis rallume-les sur ce téléphone, et refais ce test.");
+      toast("Le jeton de ce téléphone a expiré. Dans Réglages, éteins les notifications puis rallume-les sur ce téléphone, et refais ce test.");
       playSound("err");
     }
-    else if(r&&r.reason==="refuse"){toast("Google a refusé : "+String((r.echecs&&r.echecs.join(" / "))||"sans code"));playSound("err");}
+    else if(r&&r.reason==="refuse"){toast(trh("Google a refusé : {e}",{e:(r.echecs&&r.echecs.join(" / "))||"?"}));playSound("err");}
     else if(r&&r.reason==="not-deployed"){toast("Fonction de test pas encore déployée côté serveur");playSound("err");}
     else{toast("Échec du test — réessaie");playSound("err");}
   });
@@ -32191,7 +32194,7 @@ function openGmaps(){
   if(!cands.length){toast("Aucun magasin ouvert avec cette boisson par ici");playSound("err");return;}
   var s=cands[0];
   var sure=storeVerifiedFor(s,did)||((s.confirmations||{})[did]||0)>0;
-  toast((sure?"\u2713 ":"")+sanitize(s.name)+(s.dist?" \u00b7 "+fmtDist(s.dist):""));
+  toast((sure?"✓ ":"")+s.name+(s.dist?" \u00b7 "+fmtDist(s.dist):""));
   showRouteToStore(s.lat,s.lng,s);
 }
 function openWaze(){
@@ -32675,7 +32678,7 @@ function renderRateSheet(){
 function setRating(val){
   if(!curSel)return;
   var prev=userRatings[curSel.id];
-  if(prev===val){toast("★ D\u00e9j\u00e0 not\u00e9 "+val+"/5");playSound("pop");return;}
+  if(prev===val){toast(trh("★ Déjà noté {n}/5",{n:val}));playSound("pop");return;}
   userRatings[curSel.id]=val;ecrire("mago_ratings",userRatings);
   var agg=drinkRatingsAgg[curSel.id]||{sum:0,count:0};
   if(prev){agg.sum+=val-prev;} // re-note : on REMPLACE, on n'empile pas
@@ -32683,7 +32686,7 @@ function setRating(val){
   drinkRatingsAgg[curSel.id]=agg;
   curSel.stars=Math.round((agg.sum/agg.count)*10)/10;
   if(!prev&&awardOnce("star:"+curSel.id,FOREVER)){toast("\u2605 "+val+"/5 "+tr("enregistré · merci"));}
-  else{toast("★ Note mise \u00e0 jour : "+val+"/5");}
+  else{toast(trh("★ Note mise à jour : {n}/5",{n:val}));}
   updateProfileStats();playSound("pop");
   renderStarPanel();
   try{var _rs=document.getElementById("rate-sheet");if(_rs&&_rs.style.display!=="none")renderRateSheet();}catch(e){}

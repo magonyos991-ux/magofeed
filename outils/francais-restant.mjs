@@ -343,12 +343,12 @@ if (promesses.size) {
    passe, le 127e texte echoue en se nommant. Et si un compteur DESCEND sous son
    cran, l'outil rougit aussi, pour qu'on abaisse le chiffre plutot que de le
    laisser trop large.
-   CE QUE CES 126 SONT VRAIMENT, pour qu'on ne croie pas a un detail : ce sont
+   CE QUE CES CHAINES SONT VRAIMENT (126 le 05/12, 95 le 16/12/2026), pour qu'on ne croie pas a un detail : ce sont
    des phrases que l'app affiche et qui ne seront jamais traduites, dans aucune
    des dix langues. Parmi elles des notifications — « veut devenir ton ami »,
    « a accepte ta demande », « Recherche impossible — verifie ta connexion ».
    Un utilisateur chinois ou arabe les recoit en francais. */
-const CRANS = { horsTable: 126, trSansEntree: 1 };
+const CRANS = { horsTable: 95, trSansEntree: 1 };
 const etats = [
   ["chaines francaises hors table", vus.length, CRANS.horsTable],
   ["appels tr() sans entree dans la table", promesses.size, CRANS.trSansEntree],

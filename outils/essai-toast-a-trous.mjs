@@ -45,9 +45,9 @@ import { ouvrirNavigateur } from "./navigateur.mjs";
 import { texteApp } from "./source-app.mjs";
 
 const R = RACINE;
-/* Le cran : mesure le 11/12/2026 APRES le correctif de deleteAccount.
-   Le baisser quand on en traduit d'autres ; ne jamais le monter. */
-const CRAN_TOAST_A_TROUS = 94;
+/* Le cran : 94 le 11/12/2026 (deleteAccount), 58 le 16/12/2026 (T-002). Il ne
+   reste que l'ecran d'administration, en francais expres. Le baisser quand on en traduit d'autres ; ne jamais le monter. */
+const CRAN_TOAST_A_TROUS = 58;
 
 const echecs = [];
 const ok = (cond, nom, detail = "") => { console.log(`${cond ? "ok  " : "NON "} ${nom}${detail ? " — " + detail : ""}`); if (!cond) echecs.push(nom); };
@@ -290,14 +290,22 @@ for (const lg of ["fr", ...LANGUES]) {
     for (const p of PORTE[k] || []) if (!r[k].includes(p)) fautes.push(k + " a perdu " + JSON.stringify(p) + " : " + r[k]);
     if (/&amp;|\{\w+\}|undefined|null/.test(r[k])) fautes.push(k + " mal rempli : " + r[k]);
     if (lg === "fr") continue;
-    if (r[k] === fr[k]) { fautes.push(k + " reste en francais : " + r[k]); continue; }
-    /* Deux mots francais de suite, intacts, dans une autre langue : un morceau
-       colle. Un mot seul (« Bronze », « Google ») peut etre le meme partout. */
-    const mots = (PORTE[k] || []).concat([]).reduce((t, p) => t.split(p).join(" | "), fr[k]).toLowerCase().match(/[a-zà-ÿœ'’]+|[^a-zà-ÿœ'’\s]+/g) || [];
-    for (let i = 0; i + 1 < mots.length; i++) {
-      const paire = mots[i] + " " + mots[i + 1];
-      if (/^[a-zà-ÿœ'’]{2,} [a-zà-ÿœ'’]{3,}$/.test(paire) && r[k].toLowerCase().includes(paire) && !NOM_BOISSON.toLowerCase().includes(paire)) { fautes.push(k + " garde « " + paire + " » : " + r[k]); break; }
-    }
+    /* Message par message : un geste en affiche parfois deux (« Ajout… » puis
+       le resultat), et le premier, reste en francais, se cachait derriere le
+       second, traduit. */
+    const dits = r[k].split(" // "), memes = fr[k].split(" // ").filter(m => dits.includes(m));
+    if (memes.length) { fautes.push(k + " reste en francais : " + memes.join(" // ")); continue; }
+    /* Deux signes d'un morceau reste en francais : trois mots de suite intacts,
+       ou un mot accentue entier (« enregistré », « déjà »). Deux mots ne
+       suffisent pas a accuser : « visible par(a) », « un stock » sont voisins
+       d'une langue latine a l'autre, et l'essai rougissait a tort. */
+    const decouper = t => " " + (t.toLowerCase().match(/[a-zà-ÿœğışżźćńłęąś'’]+|[^\s]/g) || []).join(" ") + " ";
+    const sansValeurs = [...(PORTE[k] || []), NOM_BOISSON].reduce((t, p) => t.split(p).join(" | "), fr[k]);
+    const mots = decouper(sansValeurs).trim().split(" "), dit = decouper(r[k]);
+    const restes = mots.filter(m => m.length > 3 && /[éèêëàâçùûîïôœ]/.test(m));
+    for (let i = 0; i + 2 < mots.length; i++) { const t = mots.slice(i, i + 3); if (t.every(m => /^[a-zà-ÿœ'’]{2,}$/.test(m))) restes.push(t.join(" ")); }
+    const garde = restes.find(x => dit.includes(" " + x + " "));
+    if (garde) fautes.push(k + " garde « " + garde + " » : " + r[k]);
   }
   ok(fautes.length === 0, "gestes en " + lg, fautes.length + " faute(s)" + (fautes.length ? "\n       " + fautes.slice(0, 40).join("\n       ") : ""));
 }
