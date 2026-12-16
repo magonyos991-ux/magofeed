@@ -24,13 +24,13 @@ avec `trh()` et un modèle à trou traduit en 10 langues, et un garde-fou qui co
 à texte français concaténé (cran, ne peut que baisser).
 
 ## T-002 · Les autres messages « à trous » vus par les utilisateurs
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-001
 - source: audit 11/12 — 77 `toast()` avec texte français concaténé (beaucoup sont admin, en français volontairement)
-- branche:
+- branche: auto/t-002
 - preuve:
 Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Baisser le cran à chaque lot.
 
