@@ -92,6 +92,12 @@ ok("10a. « ••• » ouvre les trois gestes et la fiche",["goutee","trouver"
 await pg.evaluate(()=>document.querySelector('.vt-feuille [data-vt-geste="pas"]').click());await pg.waitForTimeout(300);
 const r10=await pg.evaluate(id=>({stocke:!!vtPas()[id],encore:!!document.querySelector(`[data-pour-toi="${id}"]`),jour:document.querySelector("#vitrine-jour [data-vt-fiche]")?.getAttribute("data-vt-fiche")}),cible);
 ok("10b. « Pas pour moi » : retenue, et la boisson quitte les suggestions",r10.stocke&&!r10.encore,JSON.stringify(r10));
+const r10u=await pg.evaluate(async id=>{const t=document.querySelector(".vt-toast button");if(!t)return{toast:false};t.click();await new Promise(r=>setTimeout(r,200));return{toast:true,retire:!vtPas()[id],revenue:!!document.querySelector(`[data-pour-toi="${id}"]`)};},cible);
+ok("10e. « Pas pour moi » s'annule d'un toucher, et la boisson revient",r10u.toast&&r10u.retire&&r10u.revenue,JSON.stringify(r10u));
+const r10m=await pg.evaluate(async id=>{vtGeste("pas",id);await new Promise(r=>setTimeout(r,100));const l=document.querySelector("#pour-toi-card [data-vt-masquees]");if(!l)return{lien:false};l.click();await new Promise(r=>setTimeout(r,200));const b=document.querySelector(`.vt-feuille [data-vt-geste="remettre"][data-id="${id}"]`);if(!b)return{lien:true,feuille:false};b.click();await new Promise(r=>setTimeout(r,200));return{lien:true,feuille:true,retire:!vtPas()[id]};},cible);
+ok("10f. plus tard aussi : « boissons masquées · gérer » puis « Remettre »",r10m.lien&&r10m.feuille&&r10m.retire,JSON.stringify(r10m));
+const r10n=await pg.evaluate(()=>{const ids=DRINKS.filter(d=>!d.imp&&pourToiSaveurs(d.id).length).slice(0,4).map(d=>d.id);const g={};ids.forEach(i=>g[i]=1);const r=pourToiCalculer({drinks:DRINKS,favorites:[],ratings:{},scans:[],recos:[],goutees:g,pas:{},gouts:[],saveurs:pourToiSaveurs});return{assez:r.assez,signaux:r.signaux};});
+ok("10g. « Déjà goûtée » ne vaut pas « j'ai aimé » : quatre goûtées seules ne font aucun signal",!r10n.assez&&r10n.signaux===0,JSON.stringify(r10n));
 const r10c=await pg.evaluate(()=>{const ctx=pourToiContexte();const sans=pourToiCalculer(Object.assign({},ctx,{goutees:{}})).liste.map(c=>c.d.id);const id=sans[0];const g={};g[id]=Date.now();localStorage.setItem("magoGoutees",JSON.stringify(g));const avec=pourToiCalculer(pourToiContexte()).liste.map(c=>c.d.id);return{id,retire:avec.indexOf(id)<0};});
 ok("10c. « Déjà goûtée » retire la boisson des suggestions",r10c.retire,String(r10c.id));
 const r10d=await pg.evaluate(()=>{const d=DRINKS.find(x=>!x.imp&&!isWatched(x.id));try{vtGeste("trouver",d.id);}catch(e){return "erreur "+e.message;}return isWatched(d.id)||!!document.querySelector(".mago-sheet,.sheet,[role=dialog]")?"ok":"rien";});
@@ -115,6 +121,8 @@ await ctx.close();
 /* 13. sombre + vitesse */
 ({ctx,pg}=await ouvrir({magoDark:"1"},true));
 await poserMagasins(pg);
+const sombre=await pg.evaluate(()=>{document.body.classList.add("dark");const c=vtCouleur({color:"#e74c3c"});const h=c.replace("#","");const l=(0.299*parseInt(h.substr(0,2),16)+0.587*parseInt(h.substr(2,2),16)+0.114*parseInt(h.substr(4,2),16))/255;const n=document.querySelector('#nav .ntab[data-screen="scan"]').getBoundingClientRect();return{c,l,w:n.width};});
+ok("13a. en sombre, une carte rouge reste éclatante ; le scanner central fait au moins 56 px",sombre.l>0.3&&sombre.w>=56,JSON.stringify(sombre));
 const t=await pg.evaluate(()=>{const a=performance.now();for(let i=0;i<10;i++){renderVitrine();renderPourToi();}return (performance.now()-a)/10;});
 ok("13. découverte + saveurs + Pour toi se dessinent en moins de 40 ms",t<40,t.toFixed(1)+" ms");
 await ctx.close();

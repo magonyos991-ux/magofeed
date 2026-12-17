@@ -42,6 +42,17 @@ jobs:
           node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/compte.json","utf8"));if(c.project_id!==process.argv[1]){console.error("::error::La clé appartient au projet "+c.project_id+", pas au projet de test "+process.argv[1]+". Refus.");process.exit(1)}' "$PID"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/compte.json" >> "$GITHUB_ENV"
           echo "pid=$PID" >> "$GITHUB_OUTPUT"; echo "ok=1" >> "$GITHUB_OUTPUT"
+      - name: Installer le navigateur d'essai
+        if: steps.pret.outputs.ok == '1'
+        run: |
+          npm install playwright@1.55.0 --no-save
+          npx playwright install --with-deps chromium
+      # Le garde-fou : la page de test, chargée pour de vrai avec le SDK Firebase,
+      # ne doit tenter AUCUNE requête vers la production, et doit bien viser le test.
+      - name: Vérifier que le site de test ne parle qu'au projet de test
+        if: steps.pret.outputs.ok == '1'
+        env: { CI: "1" }
+        run: node outils/essai-isolation-test.mjs
       - name: Construire le site de test
         if: steps.pret.outputs.ok == '1'
         run: node outils/construire-test.mjs

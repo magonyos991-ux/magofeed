@@ -65,11 +65,12 @@ function pourToiCalculer(ctx){
   });
   (ctx.scans||[]).forEach(function(id){noter(id,1);});
   (ctx.recos||[]).forEach(function(id){noter(id,2);});
-  /* Les trois gestes de la Vitrine (app/85-vitrine.js) : « déjà goûtée » compte
-     comme un signal positif léger ; « pas pour moi » fait baisser sa marque et
-     ses saveurs, et la retire. Les saveurs choisies à l'accueil comptent chacune
+  /* Les trois gestes de la Vitrine (app/85-vitrine.js) : « déjà goûtée » ne dit
+     RIEN du goût (on peut avoir goûté et détesté) : la boisson est seulement
+     retirée des suggestions, poids zéro ; c'est la NOTE qui dira si elle a plu.
+     « pas pour moi » fait baisser sa marque et ses saveurs, et la retire. Les saveurs choisies à l'accueil comptent chacune
      comme un signal : trois saveurs suffisent pour démarrer. */
-  Object.keys(ctx.goutees||{}).forEach(function(id){noter(id,1);});
+  Object.keys(ctx.goutees||{}).forEach(function(id){noter(id,0);});
   Object.keys(ctx.pas||{}).forEach(function(id){noter(id,-1.5);});
   (ctx.gouts||[]).forEach(function(s){poids[s]=(poids[s]||0)+2;signaux++;});
   if(signaux<POUR_TOI_MIN)return{assez:false,signaux:signaux,liste:[]};
@@ -244,6 +245,10 @@ function renderPourToi(){
     });
     card.appendChild(rail);
   }
+  /* « Pas pour moi » n'est jamais définitif : le lien rouvre la liste. */
+  var nMasq=window.vtPas?Object.keys(vtPas()).length:0;
+  if(window.MAGO_VITRINE&&nMasq){var lm=document.createElement("button");lm.className="vt-masquees";lm.setAttribute("data-vt-masquees","1");
+    lm.textContent=nMasq===1?tr("1 boisson masquée · gérer"):trh("{n} boissons masquées · gérer",{n:nMasq});card.appendChild(lm);}
   host.appendChild(card);
 }
 window.renderPourToi=renderPourToi;
