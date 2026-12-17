@@ -8,7 +8,10 @@
      4. une boisson mal notée (1-2 étoiles) ne fait pas monter sa saveur ;
      5. une boisson confirmée près de toi passe devant et la carte le dit ;
      6. le tap sur une carte ouvre la fiche ;
-     7. zéro erreur JavaScript ; aucun appel réseau hors du serveur local. */
+     7. zéro erreur JavaScript ; aucun appel réseau hors du serveur local ;
+     8. DIVERSITÉ : jamais deux fiches de la même famille (« Fanta Citron Zéro » / « Fanta Zéro Citron »),
+        au plus 3 cartes pour la même raison, et au moins 4 marques différentes sur 8 cartes ;
+        vérifié sur 30 profils tirés du catalogue, pas sur un seul. */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -95,6 +98,24 @@ const ouvert=await pg.evaluate(()=>typeof curSel!=="undefined"&&curSel?String(cu
 ok("6. un tap sur la carte ouvre la fiche de cette boisson",ouvert===idCarte,ouvert+" / "+idCarte);
 ok("7. zéro erreur JavaScript, zéro appel réseau sortant",erreurs.length===0,erreurs.join(" | ")+" refusés:"+refusees);
 
+const div=await pg.evaluate(()=>{
+  const res=[];const sv=pourToiSaveurs;
+  const avecSaveur=DRINKS.filter(d=>!d.imp&&d.cat!=="Energy"&&sv(d.id).length);
+  for(let k=0;k<30;k++){
+    const fav=[0,1,2,3].map(i=>avecSaveur[(k*97+i*613)%avecSaveur.length].id);
+    const l=pourToiCalculer({drinks:DRINKS,favorites:fav,ratings:{},scans:[],recos:[],saveurs:sv}).liste;
+    const fam={},rs={};let dup=0,maxR=0;
+    l.forEach(c=>{const f=pourToiFamille(c.d);if(fam[f])dup++;fam[f]=1;const r=c.raison.type+c.raison.val;rs[r]=(rs[r]||0)+1;maxR=Math.max(maxR,rs[r]);});
+    res.push({n:l.length,dup,maxR,marques:new Set(l.map(c=>String(c.d.brand).toLowerCase())).size});
+  }
+  return res;
+});
+const pleins=div.filter(x=>x.n===8);
+ok("8a. aucun doublon de famille sur 30 profils",div.every(x=>x.dup===0),div.reduce((a,x)=>a+x.dup,0)+" doublons");
+ok("8b. au plus 3 cartes pour une même raison",div.every(x=>x.maxR<=3),"max "+Math.max(...div.map(x=>x.maxR)));
+ok("8c. au moins 4 marques sur 8 cartes",pleins.length>0&&pleins.every(x=>x.marques>=4),pleins.length+" profils pleins, min "+Math.min(...pleins.map(x=>x.marques))+" marques");
+const fanta=await pg.evaluate(()=>[pourToiFamille({name:"Fanta Citron Zéro"}),pourToiFamille({name:"Fanta Zéro Citron"})]);
+ok("8d. « Fanta Citron Zéro » et « Fanta Zéro Citron » sont une seule famille",fanta[0]===fanta[1],fanta.join(" / "));
 let ko=0;for(const [n,c,d] of etapes){if(!c)ko++;console.log((c?"ok    ":"ECHEC ")+"| "+n+(d?"  ["+d+"]":""));}
 console.log(ko?"\n"+ko+" ECHEC(S)":"\nTOUT EST CONFORME");
 await nav.close();srv.close();process.exit(ko?1:0);

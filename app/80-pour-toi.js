@@ -30,6 +30,13 @@
 var POUR_TOI_MIN=3;      /* signaux positifs minimum avant de proposer quoi que ce soit */
 var POUR_TOI_MAX=8;
 
+/* La « famille » d'une fiche : les mots de son nom, triés, sans les mots qui ne
+   changent que le sucre ou le format. « Fanta Zéro Citron » = « Fanta Citron ». */
+var POUR_TOI_NEUTRES={zero:1,light:1,diet:1,sans:1,sucre:1,sucres:1,sugar:1,free:1,max:1,cl:1,ml:1,l:1,pack:1,bio:1,original:1};
+function pourToiFamille(d){
+  var m=String(d.name||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]+/g," ").split(/\s+/);
+  return m.filter(function(x){return x&&!POUR_TOI_NEUTRES[x]&&!/^\d+$/.test(x);}).sort().join(" ");
+}
 function pourToiSaveurs(id){
   var s=(typeof SAVEURS!=="undefined"&&SAVEURS[id])||"";
   var out=[],LET="abcdefghijklmnopqrstuvwxyz0123456789";
@@ -69,17 +76,28 @@ function pourToiCalculer(ctx){
     if(wm>0){sc+=wm*0.8;if(wm*0.8>bw){bw=wm*0.8;best={type:"marque",val:d.brand};}}
     if(!best||sc<=0)return;
     var p=ctx.proche?ctx.proche(d.id):null;
-    if(p)sc+=1.5;                                   /* disponible près de toi : devant */
     cand.push({d:d,sc:sc,raison:best,proche:p});
   });
-  cand.sort(function(a,b){return b.sc-a.sc||Number(a.d.id)-Number(b.d.id);});
-  var out=[],parMarque={};
-  cand.forEach(function(c){
-    if(out.length>=POUR_TOI_MAX)return;
-    var mq=String(c.d.brand||"").toLowerCase();
-    if((parMarque[mq]||0)>=2)return;               /* pas huit fois la même marque */
-    parMarque[mq]=(parMarque[mq]||0)+1;out.push(c);
-  });
+  /* Disponible près de toi : DEVANT, toujours. Un simple bonus de score ne
+     suffisait pas (mesuré : rang 7 → 7) — or c'est la carte qui sert aujourd'hui. */
+  cand.sort(function(a,b){return (b.proche?1:0)-(a.proche?1:0)||b.sc-a.sc||Number(a.d.id)-Number(b.d.id);});
+  /* DIVERSITÉ, mesurée le 17/12 : sans ces règles, trois favoris donnaient
+     « Fanta Citron Zéro » ET « Fanta Zéro Citron » côte à côte — le même
+     produit deux fois — et huit cartes pouvaient toutes dire « mangue ».
+     Trois règles : une seule fiche par FAMILLE (mêmes mots du nom, une fois
+     retirés zéro, light, sans sucre…), une seule par marque au premier passage
+     (une deuxième seulement s'il manque des cartes), trois par raison au plus. */
+  var out=[],familles={},parMarque={},parRaison={};
+  function pass(maxMarque){
+    cand.forEach(function(c){
+      if(out.length>=POUR_TOI_MAX||c._pris)return;
+      var fam=pourToiFamille(c.d),mq=String(c.d.brand||"").toLowerCase(),rs=c.raison.type+":"+c.raison.val;
+      if(familles[fam]||(parMarque[mq]||0)>=maxMarque||(parRaison[rs]||0)>=3)return;
+      familles[fam]=1;parMarque[mq]=(parMarque[mq]||0)+1;parRaison[rs]=(parRaison[rs]||0)+1;
+      c._pris=1;out.push(c);
+    });
+  }
+  pass(1);pass(2);
   return{assez:true,signaux:signaux,liste:out};
 }
 
@@ -117,20 +135,28 @@ function pourToiRaisonTexte(r){
   if(r.type==="saveur"){var nomFr=POUR_TOI_NOM[r.val]||r.val;return trh("Une saveur que tu aimes : {s}",{s:tr(nomFr)});}
   return trh("Une marque que tu aimes : {m}",{m:r.val});
 }
+/* LA CARTE : la boisson d'abord. Même grammaire que « À découvrir » (.dcard),
+   pour que le bloc appartienne à l'app. Le POURQUOI tient en un mot dans une
+   pastille (« Mangue », « Fanta ») ; la phrase entière n'est dite qu'une fois,
+   sous le titre du bloc, et en entier au lecteur d'écran. Une ligne verte
+   « Vue à 400 m » quand la boisson est confirmée près de toi. */
+function pourToiMot(r){
+  var t=r.type==="saveur"?tr(POUR_TOI_NOM[r.val]||r.val):String(r.val||"");
+  return t.charAt(0).toUpperCase()+t.slice(1);
+}
 function pourToiCarteHTML(c){
   var d=c.d,nom=desechapper(d.name||"");
-  var ligne2=c.proche
-    ? trh("Vue chez {m}, à {d}",{m:c.proche.nom,d:nearbyDistLabel(c.proche.dist)})
-    : pourToiRaisonTexte(c.raison);
-  var vert=!!c.proche;
-  var aria=nom+". "+pourToiRaisonTexte(c.raison)+(c.proche?". "+ligne2:"");
-  return '<div role="button" tabindex="0" data-pour-toi="'+attr(String(d.id))+'" aria-label="'+attr(aria)+'" '+
-    'style="flex-shrink:0;width:148px;min-height:44px;display:flex;flex-direction:column;gap:7px;padding:10px 10px 11px;border-radius:14px;border:1.5px solid var(--border);background:var(--app-bg);cursor:pointer;-webkit-tap-highlight-color:transparent">'+
-    '<div style="display:flex;align-items:center;gap:8px">'+
-      '<span aria-hidden="true" style="position:relative;width:40px;height:40px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:'+(d.light||"var(--bg3)")+'">'+drinkIconHTML(d)+'</span>'+
-      '<span style="font-size:12px;font-weight:800;color:var(--s1);line-height:1.22;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+sanitize(nom)+'</span>'+
+  try{queueImageFetch(d);}catch(e){}
+  var aria=nom+". "+pourToiRaisonTexte(c.raison)+(c.proche?". "+trh("Vue chez {m}, à {d}",{m:c.proche.nom,d:nearbyDistLabel(c.proche.dist)}):"");
+  return '<div role="listitem" class="dcard" tabindex="0" data-pour-toi="'+attr(String(d.id))+'" aria-label="'+attr(aria)+'" style="flex-shrink:0;width:152px">'+
+    '<div class="dcard-photo" style="background:'+(d.light||"var(--bg3)")+'">'+drinkCardPhotoHTML(d)+'</div>'+
+    '<div class="dcard-info" style="padding:10px 12px 12px">'+
+      '<div class="dcard-name" aria-hidden="true">'+sanitize(nom)+'</div>'+
+      '<div aria-hidden="true" style="display:flex;align-items:center;gap:6px;margin-top:7px;min-height:22px;flex-wrap:nowrap;overflow:hidden">'+
+        '<span style="flex-shrink:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:800;color:#1a1714;background:#f3e6cf;border-radius:99px;padding:3px 9px">'+sanitize(pourToiMot(c.raison))+'</span>'+
+        (c.proche?'<span style="flex-shrink:0;font-size:11px;font-weight:800;color:var(--ok-txt);white-space:nowrap">'+sanitize(trh("Vue à {d}",{d:nearbyDistLabel(c.proche.dist)}))+'</span>':'')+
+      '</div>'+
     '</div>'+
-    '<div style="font-size:11px;font-weight:700;color:'+(vert?"var(--ok-txt)":"var(--s2)")+';line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+sanitize(ligne2)+'</div>'+
   '</div>';
 }
 function renderPourToi(){
@@ -145,6 +171,13 @@ function renderPourToi(){
   titre.style.cssText="font-size:13px;font-weight:800;color:var(--s1);margin-bottom:"+(res.assez?"10px":"6px");
   titre.textContent=tr("Pour toi");
   card.appendChild(titre);
+  if(res.assez&&res.liste.length){
+    titre.style.marginBottom="2px";
+    var st=document.createElement("div");
+    st.style.cssText="font-size:12px;font-weight:600;color:var(--s2);margin-bottom:10px";
+    st.textContent=tr("Choisies d'après tes favoris, tes notes et tes scans");
+    card.appendChild(st);
+  }
   if(!res.assez){
     var n=POUR_TOI_MIN-res.signaux;
     var p=document.createElement("div");
@@ -161,7 +194,7 @@ function renderPourToi(){
   }else{
     var rail=document.createElement("div");
     rail.setAttribute("role","list");rail.setAttribute("aria-label",tr("Pour toi"));
-    rail.style.cssText="display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;margin:0 -2px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch";
+    rail.style.cssText="display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;margin:0 -2px 2px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch";
     rail.innerHTML=res.liste.map(pourToiCarteHTML).join("");
     res.liste.forEach(function(c,i){
       var el=rail.children[i];if(!el)return;
@@ -175,3 +208,4 @@ function renderPourToi(){
 }
 window.renderPourToi=renderPourToi;
 window.pourToiCalculer=pourToiCalculer;
+window.pourToiFamille=pourToiFamille;

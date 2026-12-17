@@ -1013,6 +1013,11 @@ function toutesLesSources(depart, trouvees) {
     "outils/source-app.mjs",     // c'est lui qui lit, par definition
     "outils/coutures-index.mjs", // son SUJET est « ou couper index.html »
     "outils/alleger-site.mjs",   // il travaille sur _site/index.html, le fichier publie
+    /* construire-test travaille sur _test/index.html, la COPIE qu'il vient de
+       faire, pour y remplacer la configuration Firebase. Il copie app/ tel
+       quel, et il relit tout _test/ apres coup : si la configuration sortait un
+       jour dans une tranche, son controle de fuite le dirait en rouge. */
+    "outils/construire-test.mjs",
     /* QUATRIEME EXCEPTION, ET SA RAISON EST L'INVERSE DES AUTRES. Le travail de
        globalsFromIndexInline() est precisement de distinguer ce qui est ENCORE
        dans les blocs <script> en ligne de ce qui est SORTI dans une tranche :
