@@ -1105,3 +1105,4 @@ en français dans les dix autres langues. Ils passent par trh() et un modèle (4
 maintenant zéro hors administration et joue 29 gestes dans les dix langues.
 
 - 17/12/2026 : prototype interactif de la direction D (prototypes/fusion-d/, branche exp/prototype-fusion, hors production et hors moteur). Pour que la direction soit jugée sur un vrai ressenti iPhone avant tout code dans l'app.
+- 17/12/2026 : « Pour toi » sur l'accueil (app/80-pour-toi.js, branche exp/pour-toi, pas sur main). Suggestions calculées sur les favoris, notes, scans et recommandations de l'utilisateur + marque et saveurs lues dans le nom ; en dessous de 3 signaux, rien n'est proposé ; une boisson confirmée près de toi passe devant. Preuve : outils/essai-pour-toi.mjs (10 contrôles).

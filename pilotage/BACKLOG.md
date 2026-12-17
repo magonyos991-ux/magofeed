@@ -462,6 +462,7 @@ Fait le 15/12 : artefact « Magofeed — trois directions et leur fusion » (A, 
 - branche:
 - preuve:
 Mesurer d'abord combien des 4 450 fiches ont un pays dans Open Food Facts. « Inconnu » reste « inconnu ». Touche les données réelles : l'exécution reste décision d'Ilias.
+17/12 (accord d'Ilias) : SAVEURS faites — lues dans le nom, 2 562 fiches sur 4 450 (58 %), le reste « inconnu » (outils/extraire-saveurs.mjs → data/saveurs.js). PAYS : récolte Open Food Facts (origins + lieu de fabrication seulement ; ni pays de vente ni préfixe EAN) lancée par .github/workflows/origines.yml sur exp/donnees-origines, résultat dans data/origines-brut.json. Rien sur main.
 
 ## T-034 · Moment de découverte au scan (rangement immédiat, un seul geste facultatif)
 - statut: attente-ilias

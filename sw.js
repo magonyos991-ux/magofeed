@@ -54,6 +54,7 @@ const APP_SHELL = [
      de bouteilles (mesure : « langueTable 0, nutrition absente » apres un
      cache renouvele sans reseau). */
   "./data/nutrition.js",
+  "./data/saveurs.js",
   "./data/drinkart.js",
   /* LA PREMIERE TRANCHE DE index.html. Elle DOIT etre ici : sw.js installe
      sa coquille avec cache.addAll, qui rejette EN BLOC des qu une seule
@@ -63,6 +64,7 @@ const APP_SHELL = [
      d indentation exactement : le sed qui pose l empreinte ?v= dans
      pages.yml exige « ^(  "\./… » et ne touche pas une ligne indentee
      autrement. Un grep de pages.yml le verifie depuis le 05/12. */
+  "./app/80-pour-toi.js",
   "./app/90-demarrage.js",
   "./manifest.json",
   "./icons/icon-192.png",
