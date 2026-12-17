@@ -24,6 +24,12 @@ Ne jamais compter un « non mesuré » comme vert.
 **Au déploiement (pages.yml), 28 essais** : 25 verts, `site-allege` rouge (préexistant), `retour` et `carte-fiche`
 non mesurés ici — ils tournent sur GitHub, qui a le réseau.
 
+## Horaires (T-026) — référence avant/après de T-027 à T-030
+**Couverture des magasins : NON MESURÉE** (15/12/2026). La base est injoignable depuis les sessions du moteur ; voir T-026.
+L'outil est prêt : `outils/mesurer-horaires.mjs` (lecture seule, code 2 et aucun chiffre si la lecture est incomplète).
+Seul chiffre réel à ce jour, sur le fichier et pas sur les magasins : `data/horaires-osm-be.json` (récolte du 14/12) porte
+41 024 horaires, dont 675 (1,6 %) que l'app ne sait pas lire (« sur rendez-vous »…).
+
 ## Ce qui n'est couvert par aucun essai automatique
 Mesuré par recherche des noms de fonctions dans les essais (indicatif, pas une preuve d'absence) :
 - connexion / déconnexion (`signOut`), suppression de compte de bout en bout (seul son message est éprouvé, T-001) ;

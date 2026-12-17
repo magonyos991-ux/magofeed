@@ -24,4 +24,6 @@ Format : date — décision — pourquoi — qui. Le détail est dans HISTORIQUE
 2. Continuer l'app actuelle ou basculer sur la réécriture Expo de mobile/.
 3. Kombucha et kéfir : retirer de la liste « alcool » ?
 4. Lancer serveur.yml quoi=tout (4 trouvailles qui attendent des règles Firestore, voir HISTORIQUE 06/12).
-5. Ménage : la branche `claude/magofeed-feedback-bd202m` porte un ios.yml cassé qui échoue à chaque push.
+5. Autoriser `firestore.googleapis.com` pour les sessions du moteur (claude.ai, Settings > Capabilities) : sans lui, la
+   mesure des horaires (T-026) et la suite (T-027 à T-030) restent arrêtées.
+6. Ménage : la branche `claude/magofeed-feedback-bd202m` porte un ios.yml cassé qui échoue à chaque push.

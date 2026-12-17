@@ -2,6 +2,31 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 16/12/2026 (matin) — les messages avec un nom ou un nombre sont traduits (T-002)
+- **Changé dans l'app** : les petits messages du bas (« Rattaché à … · +3 pts », « 2 boissons ajoutées à … », « Déjà
+  scanné : … », « Badge … débloqué ! », test de notification, échec de paiement) sortent entièrement dans la langue
+  choisie. Avant, dès qu'un nom ou un nombre s'y glissait, ils restaient en français dans les dix autres langues.
+- Corrigé au passage, en français aussi : un magasin nommé « Fruits & Cie » s'affichait « Fruits &amp; Cie ».
+- Avant : essai-toast-a-trous, 39 messages en défaut. Après : 0, et 29 gestes joués en vrai dans les dix langues.
+- Contrôle indépendant : REFUSE d'abord (la connexion Google restait en français en chinois) ; corrigé, avec 21 autres
+  messages sans chinois, et l'essai vérifie maintenant toutes les phrases des messages.
+- Pas fait : 95 morceaux de phrase hors table (une partie est à l'administration), dont les notifications d'amitié.
+
+## 15/12/2026 (soir) — horaires : l'outil de mesure est prêt, la mesure attend un accès (T-026)
+- **Changé dans l'app** : rien, rien à voir sur l'iPhone.
+- `outils/mesurer-horaires.mjs` compte les magasins belges par origine de l'horaire (certifié, autre, fichier OpenStreetMap,
+  aucun) et par enseigne. Essai sur données fabriquées : 0/18 sans l'outil, 31/31 après.
+- Contrôle indépendant : REFUSE d'abord (les fiches en double, que l'app fusionne, étaient comptées deux fois) ; corrigé.
+- **Pas fait : la mesure.** Le réseau des sessions refuse la base (`firestore.googleapis.com`). Tâche en `attente-ilias`.
+
+## 15/12/2026 (matin) — confirmer sans réseau ne se perd plus (T-025)
+- **Changé dans l'app** : au fond d'un magasin sans réseau, confirmer, signaler une rupture, ajouter une boisson ou noter
+  un prix est gardé sur le téléphone et envoyé au retour du réseau (ou à la prochaine ouverture), une seule fois, avec
+  l'heure d'origine. Le message ajoute « pas de réseau, envoyé plus tard », dans les onze langues.
+- Avant : essai-envoi-hors-ligne 24 échecs sur 39. Après : 42/42.
+- Limites : gardé 7 jours au plus ; les découvertes (boissons inconnues), photos et messages ne sont pas concernés.
+  Si l'app est fermée pile entre l'envoi et l'accusé du serveur, un « +1 » peut compter deux fois (rare, accepté).
+
 ## 14/12/2026 (soir) — « Y aller » : les deux boutons répondent enfin (T-023)
 - **Changé dans l'app** : sur la fiche d'une boisson, après « Y aller », la barre d'onglets du bas se retire pendant que
   la carte est en plein écran. « Annuler » et « Google Maps » ne sont plus cachés dessous : le doigt les atteint.

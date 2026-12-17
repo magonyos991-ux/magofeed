@@ -196,7 +196,7 @@ console.log("entrées vérifiées : " + Object.keys(TEXTES).length);
 const CRANS = {
   "CLÉS ABSENTES DU CODE SOURCE (avertissement)": 429,
   "CLÉS ENCORE ÉCHAPPÉES": 0,
-  "TRADUCTIONS MANQUANTES": 107,
+  "TRADUCTIONS MANQUANTES": 82,
   "TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT": 0,
   /* ZERO, ET IL Y EN AVAIT 337 CE MATIN. Le chinois etait a 7 cles sur 337
      dans data/i18n.js, et sept autres langues manquaient msgSpotNoStore.

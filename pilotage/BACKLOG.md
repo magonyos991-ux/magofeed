@@ -24,15 +24,21 @@ avec `trh()` et un modèle à trou traduit en 10 langues, et un garde-fou qui co
 à texte français concaténé (cran, ne peut que baisser).
 
 ## T-002 · Les autres messages « à trous » vus par les utilisateurs
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-001
 - source: audit 11/12 — 77 `toast()` avec texte français concaténé (beaucoup sont admin, en français volontairement)
-- branche:
-- preuve:
+- branche: auto/t-002
+- preuve: outils/essai-toast-a-trous.mjs étendu : rouge avant (39 messages d’utilisateur à trous, 14 épreuves en échec), vert après (0 ; 29 gestes joués dans les dix langues). Cran 94 → 58 : il ne reste que l’écran Administration, en français exprès.
 Trier : admin (laisser) / utilisateur (passer à `trh()` + 10 traductions). Baisser le cran à chaque lot.
+Fait aussi : un nom de magasin avec « & » s'affichait « &amp; » dans ces messages (échappé deux fois) ; les réponses de
+« Tester la notification » et les échecs de paiement, jamais traduits ; 25 messages (connexion, mot de passe, chasse) sans
+chinois. Le contrôle indépendant avait d'abord REFUSÉ : « Connecté · Ming » restait en français en chinois, l'essai ne
+vérifiait que les phrases à trou ; il les vérifie toutes. Reste, hors de cette tâche : 95 morceaux de phrase hors table
+(node outils/francais-restant.mjs ; une partie est à l'administration), les fenêtres confirm()/prompt(), et les
+notifications d'amitié (« veut devenir ton ami », « a accepté ta demande »), que des utilisateurs reçoivent en français.
 
 ## T-003 · Captures avant/après automatiques pour chaque changement
 - statut: fait
@@ -319,13 +325,13 @@ grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix 
 « Explorer la carte » 15 px…) sans changer le dessin : zone de toucher élargie, pas d'icône plus grosse.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 1
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — app ouverte sans réseau : window.fbConfirmStock n'existe pas
-- branche:
-- preuve:
+- branche: auto/t-025
+- preuve: outils/essai-envoi-hors-ligne.mjs rouge avant (24 échecs sur 39), 42/42 après ; essai-parcours-base 20/20 (l'accroc T-025 y est devenu bloquant) ; branché dans pages.yml
 Quand l'app s'ouvre sans réseau, le module Firebase ne se charge jamais. Une confirmation en rayon met à jour l'écran
 et annonce les points, mais n'est ni envoyée ni gardée : elle est perdue au prochain lancement. Cas réel : un rayon de
 supermarché sans réseau. Garder la confirmation (IndexedDB) et l'envoyer quand le module est prêt, ou au minimum ne
@@ -352,16 +358,23 @@ aucun champ qui dise d'où vient l'horaire. Donc :
 - Aucun service payant (Google = décision d'Ilias).
 
 ## T-026 · Horaires : mesurer la couverture actuelle, par source
-- statut: a-faire
-- autonomie: auto
+- statut: attente-ilias
+- autonomie: ilias
 - priorite: 1
-- tentatives: 0
+- tentatives: 1
 - source: Ilias 14/12 — horaires de plusieurs sources, fiables seulement
-- branche:
-- preuve:
+- branche: auto/t-026
+- preuve: outil prêt (outils/mesurer-horaires.mjs), essai-mesurer-horaires 0/18 sans l'outil, 31/31 après (hors pages.yml : l'app n'en dépend pas) ; **la mesure elle-même n'est PAS faite**
 Lecture seule. Part des magasins belges avec horaires, en populations SÉPARÉES : certifiés avec `hours` ; autres avec
 `hours` (copies OSM ou communautaire) ; seulement le fichier OSM ; aucun. Par enseigne. Écrire le résultat dans
 pilotage/TESTS.md (section Horaires) : c'est la référence avant/après des tâches suivantes.
+**Pourquoi c'est arrêté (15/12)** : le réseau des sessions du moteur refuse `firestore.googleapis.com`, donc la liste des
+magasins est illisible d'ici, et aucune copie n'existe dans le dépôt. Aucun chiffre n'a été inventé.
+**Ce qu'il faut** : Ilias ajoute `firestore.googleapis.com` aux domaines autorisés (claude.ai, Settings > Capabilities), puis
+remettre cette tâche à `statut: a-faire` et `autonomie: auto` (elle est à `ilias` parce que sa branche n'a pas pu être
+supprimée sur GitHub : le moteur la prendrait pour un cycle coupé et la relancerait pour rien). Ensuite : `NODE_USE_ENV_PROXY=1 node outils/mesurer-horaires.mjs`, et coller la sortie dans
+TESTS.md, section Horaires. Coût : une lecture Firestore par magasin de la bande de latitude belge (la base entière en
+comptait 34 137 le 16/09, elle a pu grossir) ; l'outil s'arrête à 60 000. T-027 à T-030 attendent cette référence.
 
 ## T-027 · Horaires des enseignes depuis leurs sites officiels
 - statut: a-faire

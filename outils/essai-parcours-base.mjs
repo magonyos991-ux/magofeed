@@ -259,11 +259,12 @@ try {
   if (champPrix) { await prix.fill("1.30"); await carte2.locator('button[onclick^="confirmWithPrice"]').click(); }
   const confirme = await attendre((a) => userStats.confirms > a.confirms, avant);
   const apres = await pg.evaluate((did) => { const s = STORES.find(x => x.id === "E2"); return { conf: Number((s.confirmations || {})[did]) || 0, confirms: userStats.confirms, toast: (document.getElementById("toast") || {}).textContent || "" }; }, boisson.id);
-  /* Ouverte sans reseau, l'app n'a jamais charge le module Firebase :
-     fbConfirmStock n'existe pas, et rien ne garde la confirmation pour plus
-     tard. L'ecran dit pourtant « enregistre · +3 pts ». */
-  const envoi = await pg.evaluate(() => typeof window.fbConfirmStock);
-  accroc("T-025", "confirmation faite hors ligne : annoncee « enregistree », jamais envoyee ni gardee pour plus tard", envoi !== "function", "fbConfirmStock : " + envoi);
+  /* T-025 corrige : ex-accroc devenu bloquant. Ouverte sans reseau, l'app n'a
+     pas le module Firebase ; la confirmation doit etre gardee sur le telephone,
+     et l'ecran dire qu'elle partira plus tard. L'envoi lui-meme est eprouve
+     par outils/essai-envoi-hors-ligne.mjs. */
+  const gardes = await pg.evaluate(() => JSON.parse(localStorage.getItem("magoEnvois") || "[]").map(e => e.k + ":" + e.sid));
+  v("confirmer sans reseau : garde sur le telephone, et l'app le dit", ["conf:E2", "prix:E2", "rep:E2"].every(x => gardes.includes(x)) && /envoyé plus tard/.test(apres.toast), gardes.join(", ") + " « " + apres.toast + " »");
   v("confirmer : OK enregistre la confirmation et le prix", confirme && apres.conf === avant.conf + 1 && /1[.,]30/.test(apres.toast), "confirmations " + avant.conf + " -> " + apres.conf + ", mes confirmations " + avant.confirms + " -> " + apres.confirms + (apres.toast ? ", « " + apres.toast.trim().slice(0, 50) + " »" : ""));
 
   /* ─── 7. Retour a la liste de recherche ───────────────────────────────── */

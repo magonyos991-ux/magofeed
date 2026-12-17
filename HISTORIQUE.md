@@ -1083,3 +1083,23 @@ Sur la fiche boisson, la carte plein écran restait SOUS la barre d'onglets malg
 transform, qui enferme la carte « fixe » dans son contexte d'empilement. Un doigt sur « Annuler » ou « Google Maps »
 touchait l'onglet dessous. La barre se retire tant que cette carte est en plein écran (app.css, body:has sur l'écran
 allumé). Le carré vide du bandeau reçoit une flèche. Preuve : essai-parcours-base, 2 ECHEC avant, 19/19 après.
+
+### 15/12/2026 — une confirmation faite sans réseau finit par partir (T-025)
+
+Sans réseau, l'app disait « enregistré · +3 pts » et le geste était perdu : module Firebase absent, ou écriture gardée
+seulement en mémoire par le SDK. Les quatre écritures du stock (confirmer, ajouter, prix, rapport) sont maintenant décrites
+(envoiDecrire), gardées dans localStorage « magoEnvois » si le réseau manque ou si l'accusé tarde (8 s), puis rejouées par
+envoisVider. Aucune règle Firestore changée. Preuve : outils/essai-envoi-hors-ligne.mjs (faux SDK), branché dans pages.yml.
+
+### 15/12/2026 — horaires : un outil pour mesurer, pas encore de mesure (T-026)
+
+Avant d'ajouter des sources d'horaires, il faut savoir combien de magasins belges en ont un, et d'où il vient.
+outils/mesurer-horaires.mjs le compte en lecture seule, avec les vraies fonctions de l'app et le tracé de la frontière.
+La mesure n'est pas faite : le réseau des sessions refuse la base. Elle attend un accès d'Ilias. Aucun chiffre inventé.
+
+### 16/12/2026 — les messages « à trous » sont traduits (T-002)
+
+toast() cherche la phrase entière dans la table ; « Rattaché à » + nom + points n'y est jamais, donc 39 messages restaient
+en français dans les dix autres langues. Ils passent par trh() et un modèle (49 ajoutés). Au passage, les noms ne sont plus
+échappés avant toast(), qui écrit du texte (« & » devenait « &amp; »). Preuve : outils/essai-toast-a-trous.mjs, qui exige
+maintenant zéro hors administration et joue 29 gestes dans les dix langues.
