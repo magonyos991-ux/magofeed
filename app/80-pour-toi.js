@@ -65,6 +65,13 @@ function pourToiCalculer(ctx){
   });
   (ctx.scans||[]).forEach(function(id){noter(id,1);});
   (ctx.recos||[]).forEach(function(id){noter(id,2);});
+  /* Les trois gestes de la Vitrine (app/85-vitrine.js) : « déjà goûtée » compte
+     comme un signal positif léger ; « pas pour moi » fait baisser sa marque et
+     ses saveurs, et la retire. Les saveurs choisies à l'accueil comptent chacune
+     comme un signal : trois saveurs suffisent pour démarrer. */
+  Object.keys(ctx.goutees||{}).forEach(function(id){noter(id,1);});
+  Object.keys(ctx.pas||{}).forEach(function(id){noter(id,-1.5);});
+  (ctx.gouts||[]).forEach(function(s){poids[s]=(poids[s]||0)+2;signaux++;});
   if(signaux<POUR_TOI_MIN)return{assez:false,signaux:signaux,liste:[]};
 
   var cand=[];
@@ -115,6 +122,7 @@ function pourToiContexte(){
   var posSure=(typeof userLat==="number"&&!!userLat&&!window._posProvisional);
   return{
     drinks:DRINKS||[],favorites:favorites||[],ratings:userRatings||{},scans:scans,recos:recos,
+    goutees:window.vtGoutees?vtGoutees():{},pas:window.vtPas?vtPas():{},gouts:window.vtGouts?vtGouts():[],
     saveurs:pourToiSaveurs,
     proche:function(id){
       if(!posSure)return null;
@@ -144,7 +152,23 @@ function pourToiMot(r){
   var t=r.type==="saveur"?tr(POUR_TOI_NOM[r.val]||r.val):String(r.val||"");
   return t.charAt(0).toUpperCase()+t.slice(1);
 }
+/* Carte Vitrine : la boisson en grand, sur SA couleur ; l'illustration maison
+   déborde du haut de la carte. Le bouton « ••• » ouvre les trois gestes. */
+function pourToiCarteVitrine(c){
+  var d=c.d,nom=desechapper(d.name||""),col=vtCouleur(d),t=vtTexte(col);
+  var aria=nom+". "+pourToiRaisonTexte(c.raison)+(c.proche?". "+trh("Vue chez {m}, à {d}",{m:c.proche.nom,d:nearbyDistLabel(c.proche.dist)}):"");
+  return '<div role="listitem" class="vt-pt" data-pour-toi="'+attr(String(d.id))+'">'+
+    '<div class="vt-pt-art" aria-hidden="true">'+vtArt(d)+'</div>'+
+    '<div class="vt-pt-fond" role="button" tabindex="0" aria-label="'+attr(aria)+'" style="background:'+col+';color:'+t+'">'+
+      '<b>'+sanitize(nom)+'</b>'+
+      '<span class="vt-pt-bas"><span class="vt-pt-pastille" style="background:'+(t==="#ffffff"?"rgba(255,255,255,.22)":"rgba(26,23,20,.12)")+'">'+(c.raison.type==="saveur"?"♥ ":"")+sanitize(pourToiMot(c.raison))+'</span>'+
+      (c.proche?'<span class="vt-pt-proche">'+sanitize(trh("Vue à {d}",{d:nearbyDistLabel(c.proche.dist)}))+'</span>':'')+'</span>'+
+      '<button class="vt-pt-plus" aria-label="'+attr(tr("Plus d'options"))+'" data-vt-menu="'+attr(String(d.id))+'" style="color:'+t+'">•••</button>'+
+    '</div>'+
+  '</div>';
+}
 function pourToiCarteHTML(c){
+  if(window.MAGO_VITRINE&&window.vtCouleur)return pourToiCarteVitrine(c);
   var d=c.d,nom=desechapper(d.name||"");
   try{queueImageFetch(d);}catch(e){}
   var aria=nom+". "+pourToiRaisonTexte(c.raison)+(c.proche?". "+trh("Vue chez {m}, à {d}",{m:c.proche.nom,d:nearbyDistLabel(c.proche.dist)}):"");
@@ -178,7 +202,23 @@ function renderPourToi(){
     st.textContent=tr("Choisies d'après tes favoris, tes notes et tes scans");
     card.appendChild(st);
   }
-  if(!res.assez){
+  if(!res.assez&&window.MAGO_VITRINE&&typeof SAVEURS!=="undefined"){
+    /* Nouvel arrivant : il choisit des saveurs, les suggestions suivent tout de suite. */
+    var choix=window.vtGouts?vtGouts():[];
+    var p0=document.createElement("div");
+    p0.style.cssText="font-size:12.5px;font-weight:600;color:var(--s2);line-height:1.4;margin-bottom:10px";
+    p0.textContent=tr("Qu'est-ce qui te tente ? Choisis quelques saveurs : tes suggestions apparaissent tout de suite.");
+    card.appendChild(p0);
+    var gl=document.createElement("div");gl.className="vt-gouts";
+    ["mangue","fraise","citron","peche","litchi","the","cola","ananas","melon","pasteque","framboise","coco"].forEach(function(k){
+      var b=document.createElement("button");b.className="vt-gout"+(choix.indexOf(k)>=0?" on":"");
+      b.setAttribute("aria-pressed",choix.indexOf(k)>=0?"true":"false");
+      var lib=tr(POUR_TOI_NOM[k]||k);b.innerHTML='<i style="background:'+((window.VT_TEINTE&&VT_TEINTE[k])||"#c69a57")+'"></i>'+sanitize(lib.charAt(0).toUpperCase()+lib.slice(1));
+      b.onclick=function(){var g=vtGouts(),i=g.indexOf(k);if(i>=0)g.splice(i,1);else g.push(k);ecrire("magoGouts",g);try{playSound("pop");}catch(e){}renderPourToi();};
+      gl.appendChild(b);
+    });
+    card.appendChild(gl);
+  }else if(!res.assez){
     var n=POUR_TOI_MIN-res.signaux;
     var p=document.createElement("div");
     p.style.cssText="font-size:12.5px;font-weight:600;color:var(--s2);line-height:1.4";

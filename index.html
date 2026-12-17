@@ -539,6 +539,7 @@ try{
         <div class="searchbox" onclick="show('search')" style="flex:1;margin-bottom:0">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="var(--s3)" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="var(--s3)" stroke-width="2" stroke-linecap="round"/></svg>
           <input placeholder="Rechercher…" readonly id="t-placeholder">
+          <span class="vt-scan-pill" data-vt-scan="1" role="button" tabindex="0" aria-label="Scanner"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M4 12h16"/></svg></span>
         </div>
         <div onclick="openExploreMap()" role="button" tabindex="0" aria-label="Explorer la carte des magasins" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openExploreMap();}" style="flex-shrink:0;width:52px;border-radius:16px;background:var(--bg2);border:1.5px solid var(--border);box-shadow:0 2px 10px rgba(12,10,8,.06);display:flex;align-items:center;justify-content:center;color:var(--s1);cursor:pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg></div>
       </div>
@@ -549,15 +550,19 @@ try{
       <!-- ACCUEIL ÉPURÉ : l'essentiel d'abord — autour de toi, ce que tu attends
            (alertes + chasses), puis à découvrir. Le reste est plus bas. -->
       <div id="nearby-card" style="margin-bottom:16px"></div>
+      <div id="vitrine-jour" style="margin-bottom:18px;display:none"></div>
       <div id="pour-toi-card" style="margin-bottom:16px"></div>
+      <div id="vitrine-saveurs" style="margin-bottom:10px;display:none"></div>
       <!-- Alertes et chasses ne sont plus ici : elles vivent dans l'onglet
            Chasse, qui porte leur compteur sur son badge de navigation.
            L'accueil s'ouvre sur l'accueil. -->
+      <div id="vt-trends-wrap"><!-- enveloppe sans style : la Vitrine range ce bloc selon les habitudes -->
       <div class="sec-hd">
         <div class="t-section" id="t-trends">À découvrir</div>
         <div class="sec-count" id="trends-count"></div>
       </div>
       <div class="grid" id="trends"></div>
+      </div>
       <!-- LES MISSIONS SONT HORS DE #home-extras, et volontairement.
            Ce bloc est masque des qu'une categorie est filtree ; la feuille de
            la boule flottante etait alors le SEUL acces aux missions, et elle
@@ -16227,6 +16232,7 @@ function presRailHTML(liste){
 }
 function renderNearby(){
   try{if(window.renderPourToi)renderPourToi();}catch(e){}   /* « Pour toi » se redessine avec « Près de toi » : meme position, memes declencheurs */
+  try{if(window.renderVitrine)renderVitrine();}catch(e){}   /* idem pour la découverte du jour et les saveurs (app/85-vitrine.js) */
   var host=document.getElementById("nearby-card");if(!host)return;
   sanitizeAutoStores();
   // Masque en mode filtre categorie (comme les autres sections "parcourir").
@@ -16305,6 +16311,7 @@ function renderNearby(){
     b1.onkeydown=function(ev){if(ev.key==="Enter"){b1.onclick();}};
     row.appendChild(b1);c.appendChild(row);
     card.appendChild(c);
+    if(window.vitrinePoserRadar&&vitrinePoserRadar(host,card,"sans-position",{activer:b1.onclick}))return;
     host.innerHTML="";host.appendChild(card);
     return;
   }
@@ -16322,6 +16329,7 @@ function renderNearby(){
     eb.onclick=function(){playSound("pop");openExploreMap();};
     eb.onkeydown=function(ev){if(ev.key==="Enter"){eb.onclick();}};
     b.appendChild(eb);card.appendChild(b);
+    if(window.vitrinePoserRadar&&vitrinePoserRadar(host,card,"zone-vide",{}))return;
     host.innerHTML="";host.appendChild(card);
     return;
   }
@@ -16456,6 +16464,9 @@ function renderNearby(){
     rail.appendChild(pill);
   });
   card.appendChild(rail);
+  /* Vitrine : la carte entiere part dans une feuille, l'accueil garde une ligne. */
+  if(window.vitrinePoserRadar){var _vtOuv=null;try{if(typeof _horairesEtat!=="undefined"&&_horairesEtat===2){var _vo=trierParOuverture(near);if(_vo.ouverts.length+_vo.fermes.length)_vtOuv=_vo.ouverts.length;}}catch(eV){}
+    if(vitrinePoserRadar(host,card,"vivante",{n:count,ouverts:_vtOuv,proche:closest&&typeof closest.dist==="number"?nearbyDistLabel(closest.dist):"",pres:_pres}))return;}
   host.innerHTML="";host.appendChild(card);
 }
 /* \u2500\u2500 Inviter un ami : LE levier viral. Partage natif du telephone si dispo,
@@ -17186,6 +17197,7 @@ function applyHomeFilter(){
      dans le document, elle n'est donc plus masquee par ce filtre. Lui rendre
      un display en JavaScript ne servait a rien — un enfant d'un parent masque
      reste masque. */
+  try{if(window.renderVitrine)renderVitrine();}catch(e){}   /* la Vitrine se range aussi quand on filtre */
   var tt=document.getElementById("t-trends");
   if(tt)tt.textContent=filtering?curCat:"À découvrir";
 }
@@ -17357,6 +17369,9 @@ function renderDeals(){
     el.innerHTML=h;
     return;
   }
+  /* Vitrine : « Boisson du moment » est devenue la « Découverte du jour », en
+     haut de l'accueil, avec la meme regle de choix. On ne la montre pas deux fois. */
+  if(window.MAGO_VITRINE){el.innerHTML="";return;}
   // Cold-start : boisson du moment (rotation par jour, parmi les mieux notees)
   // D'abord les boissons REELLEMENT bien notees par la communaute ; repli sur
   // l'amorcage interne tant qu'il n'y a pas assez d'avis reels.
@@ -40085,6 +40100,7 @@ function langueDuTelephone(){
 }
 </script>
 <script src="app/80-pour-toi.js"></script>
+<script src="app/85-vitrine.js"></script>
 <script src="app/90-demarrage.js"></script>
 </body>
 </html>

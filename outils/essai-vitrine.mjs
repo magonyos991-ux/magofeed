@@ -1,0 +1,125 @@
+/* ══ ACCUEIL VITRINE, DANS LA VRAIE APP ══════════════════════════════════
+   Verrouille ce que app/85-vitrine.js promet, sur un iPhone 13 simulé :
+   Radar d'une ligne (et sa carte complète dans la feuille), découverte du jour
+   de 220 px au plus et jamais une boisson déjà connue, surprise facultative,
+   saveurs aux vrais comptes, choix de saveurs pour un nouvel arrivant, les trois
+   gestes qui changent vraiment les suggestions, l'ordre qui suit les habitudes,
+   l'interrupteur qui rend l'accueil d'avant, zéro erreur, et un rendu rapide.
+   Les magasins sont posés par l'essai (Firebase n'est pas joint d'ici) : ils
+   éprouvent l'affichage, pas les données. */
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
+import { RACINE } from "./racine.mjs";
+import { ouvrirNavigateur, playwright } from "./navigateur.mjs";
+const R=RACINE, M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
+const srv=createServer(async(q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u==="/")u="/index.html";
+  try{const b=await readFile(join(R,u));s.writeHead(200,{"content-type":M[extname(u)]||"application/octet-stream"});s.end(b);}catch{s.writeHead(404);s.end("");}});
+await new Promise(r=>srv.listen(0,r));const port=srv.address().port;
+let nav,devices;
+try{devices=(await playwright()).devices;nav=await ouvrirNavigateur({});}
+catch(e){console.error("ARRET : aucun navigateur utilisable — cet essai n'a RIEN mesure");srv.close();process.exit(2);}
+const etapes=[];const ok=(n,c,d)=>etapes.push([n,!!c,d||""]);
+const erreurs=[];
+async function ouvrir(stock,sombre){
+  const ctx=await nav.newContext({...devices["iPhone 13"],locale:"fr-BE",colorScheme:sombre?"dark":"light",geolocation:{latitude:50.8466,longitude:4.3528},permissions:["geolocation"]});
+  const pg=await ctx.newPage();
+  pg.on("pageerror",e=>erreurs.push(String(e.message).slice(0,160)));
+  await pg.route("**/*",r=>r.request().url().startsWith(`http://127.0.0.1:${port}/`)?r.continue():r.abort());
+  await pg.addInitScript(st=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(k=>localStorage.setItem(k,"1"));for(const k in st)localStorage.setItem(k,st[k]);}catch(e){}},stock||{});
+  await pg.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:"domcontentloaded"});
+  await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&window.renderVitrine,{timeout:40000});
+  await pg.evaluate(()=>{document.getElementById("onboarding")?.remove();});
+  return {ctx,pg};
+}
+/* des magasins proches, avec une boisson confirmée, pour l'état « zone vivante » */
+const poserMagasins=pg=>pg.evaluate(()=>{
+  userLat=50.8466;userLng=4.3528;window._posProvisional=false;
+  const ids=DRINKS.filter(d=>!d.imp).slice(0,3).map(d=>d.id);
+  const base=[[50.8470,4.3530,"Essai A"],[50.8480,4.3520,"Essai B"],[50.8490,4.3550,"Essai C"],[50.8500,4.3500,"Essai D"]];
+  base.forEach((b,i)=>{const c={};c[ids[i%3]]=2;STORES.push({id:"essai"+i,name:b[2],lat:b[0],lng:b[1],dist:120+i*150,confirmations:c,brand:"essai"});});
+  renderNearby();
+});
+
+/* 1-4 : l'accueil d'un habitué */
+let {ctx,pg}=await ouvrir({});
+await poserMagasins(pg);await pg.waitForTimeout(400);
+const r1=await pg.evaluate(()=>{const l=document.querySelector("#nearby-card .vt-radar");return{cls:document.documentElement.classList.contains("vitrine"),h:l?l.getBoundingClientRect().height:0,txt:l?l.textContent:""};});
+ok("1. Vitrine active et Radar sur une ligne (moins de 80 px)",r1.cls&&r1.h>0&&r1.h<80,Math.round(r1.h)+" px · "+r1.txt.slice(0,60));
+await pg.evaluate(()=>document.querySelector("#nearby-card .vt-radar").click());await pg.waitForTimeout(500);
+const r2=await pg.evaluate(()=>{const f=document.querySelector(".vt-feuille-radar");return{f:!!f,carte:!!(f&&f.querySelector(".zone-card")),mags:f?f.querySelectorAll("[aria-label*='voir sur la carte']").length:0,btn:!!(f&&f.querySelector(".vt-carte-btn"))};});
+ok("2. la feuille du Radar contient la carte complète d'avant (magasins un par un, bouton carte)",r2.f&&r2.carte&&r2.mags>=3&&r2.btn,r2.mags+" magasins");
+await pg.evaluate(()=>vtFermerFeuille());
+const r3=await pg.evaluate(()=>{const j=document.querySelector("#vitrine-jour .vt-jour");if(!j)return{h:0};const id=j.querySelector("[data-vt-fiche]").getAttribute("data-vt-fiche");return{h:j.getBoundingClientRect().height,id,fav:favorites.indexOf(Number(id))>=0};});
+ok("3. découverte du jour : 220 px au plus",r3.h>100&&r3.h<=220,Math.round(r3.h)+" px");
+await pg.evaluate(id=>{favorites.push(Number(id));renderVitrine();},r3.id);
+const r3b=await pg.evaluate(()=>document.querySelector("#vitrine-jour [data-vt-fiche]").getAttribute("data-vt-fiche"));
+ok("4. une boisson mise en favori ne revient pas en découverte du jour",r3b!==r3.id,r3.id+" → "+r3b);
+await pg.evaluate(()=>document.querySelector("#vitrine-jour .vt-jour-nom").click());await pg.waitForTimeout(600);
+const r4=await pg.evaluate(()=>typeof curSel!=="undefined"&&curSel?String(curSel.id):"");
+ok("4b. toucher le nom ouvre sa fiche",r4===r3b,r4);
+await pg.evaluate(()=>{try{show("home");}catch(e){}});await pg.waitForTimeout(400);
+
+/* 5. surprise facultative */
+const r5=await pg.evaluate(()=>{document.querySelector("#vitrine-jour [data-vt-menu]").click();document.querySelector(".vt-feuille [data-vt-surprise]").click();const on=localStorage.getItem("magoSurprise");localStorage.setItem("magoRevele","2000-1-1");renderVitrine();const m=!!document.querySelector("#vitrine-jour .vt-mystere");document.querySelector("[data-vt-devoiler]")?.click();return{on,m,apres:!!document.querySelector("#vitrine-jour .vt-jour")};});
+ok("5. la surprise s'allume sur demande, depuis le menu de la découverte, et le mystère se dévoile d'un toucher",r5.on==="1"&&r5.m&&r5.apres,JSON.stringify(r5));
+
+/* 6. saveurs : vrais comptes */
+const r6=await pg.evaluate(()=>{const t=[...document.querySelectorAll("#vitrine-saveurs .vt-saveur")];const mot=t[0]&&t[0].getAttribute("data-vt-saveur");
+  const cle=Object.keys(POUR_TOI_NOM).find(k=>POUR_TOI_NOM[k]===mot);const vrai=DRINKS.filter(d=>!d.imp&&pourToiSaveurs(d.id).indexOf(cle)>=0).length;
+  return{n:t.length,mot,aff:t[0]?t[0].querySelector("small").textContent:"",vrai};});
+ok("6. explorer par saveur : au moins 4 tuiles, le compte affiché est le compte réel",r6.n>=4&&r6.aff.indexOf(String(r6.vrai))>=0,r6.n+" tuiles · "+r6.mot+" : "+r6.aff+" / "+r6.vrai);
+await pg.evaluate(()=>document.querySelector("#vitrine-saveurs .vt-saveur").click());await pg.waitForTimeout(900);
+const r6b=await pg.evaluate(()=>({on:!!document.querySelector("#s-search.on"),q:(document.getElementById("q")||{}).value}));
+ok("6b. toucher une saveur ouvre la recherche sur ce mot",r6b.on&&r6b.q===r6.mot,JSON.stringify(r6b));
+await pg.evaluate(()=>{try{show("home");}catch(e){}});await pg.waitForTimeout(400);
+const scan=await pg.evaluate(async()=>{const p=document.querySelector(".vt-scan-pill");const b=p&&p.getBoundingClientRect();p&&p.click();await new Promise(r=>setTimeout(r,700));return{w:b?b.width:0,on:!!document.querySelector("#s-scan.on"),ecran:[...document.querySelectorAll(".screen.on")].map(e=>e.id).join(",")};});
+ok("7. le bouton scanner de la recherche ouvre le scanner (cible d'au moins 36 px)",scan.on&&scan.w>=36,JSON.stringify(scan));
+await ctx.close();
+
+/* 8-10 : un nouvel arrivant, les gestes */
+({ctx,pg}=await ouvrir({}));
+const r8=await pg.evaluate(()=>{favorites.length=0;Object.keys(userRatings).forEach(k=>delete userRatings[k]);window.scanHist=[];localStorage.removeItem("magoGouts");renderPourToi();
+  return{choix:document.querySelectorAll("#pour-toi-card .vt-gout").length,cartes:document.querySelectorAll("#pour-toi-card [data-pour-toi]").length};});
+ok("8. nouvel arrivant : un choix de saveurs, aucune carte inventée",r8.choix>=8&&r8.cartes===0,JSON.stringify(r8));
+for(const k of ["mangue","litchi","fraise"]){await pg.evaluate(k=>{[...document.querySelectorAll("#pour-toi-card .vt-gout")][["mangue","fraise","citron","peche","litchi"].indexOf(k)].click();},k);await pg.waitForTimeout(120);}
+const r9=await pg.evaluate(()=>[...document.querySelectorAll("#pour-toi-card [data-pour-toi]")].map(e=>e.getAttribute("data-pour-toi")));
+ok("9. trois saveurs choisies : des suggestions apparaissent tout de suite",r9.length>=3,r9.length+" cartes");
+const cible=r9[0];
+await pg.evaluate(id=>document.querySelector(`[data-pour-toi="${id}"] [data-vt-menu]`).click(),cible);await pg.waitForTimeout(300);
+const menu=await pg.evaluate(()=>[...document.querySelectorAll(".vt-feuille .vt-act")].map(b=>b.getAttribute("data-vt-geste")));
+ok("10a. « ••• » ouvre les trois gestes et la fiche",["goutee","trouver","pas","fiche"].every(g=>menu.indexOf(g)>=0),menu.join(","));
+await pg.evaluate(()=>document.querySelector('.vt-feuille [data-vt-geste="pas"]').click());await pg.waitForTimeout(300);
+const r10=await pg.evaluate(id=>({stocke:!!vtPas()[id],encore:!!document.querySelector(`[data-pour-toi="${id}"]`),jour:document.querySelector("#vitrine-jour [data-vt-fiche]")?.getAttribute("data-vt-fiche")}),cible);
+ok("10b. « Pas pour moi » : retenue, et la boisson quitte les suggestions",r10.stocke&&!r10.encore,JSON.stringify(r10));
+const r10c=await pg.evaluate(()=>{const ctx=pourToiContexte();const sans=pourToiCalculer(Object.assign({},ctx,{goutees:{}})).liste.map(c=>c.d.id);const id=sans[0];const g={};g[id]=Date.now();localStorage.setItem("magoGoutees",JSON.stringify(g));const avec=pourToiCalculer(pourToiContexte()).liste.map(c=>c.d.id);return{id,retire:avec.indexOf(id)<0};});
+ok("10c. « Déjà goûtée » retire la boisson des suggestions",r10c.retire,String(r10c.id));
+const r10d=await pg.evaluate(()=>{const d=DRINKS.find(x=>!x.imp&&!isWatched(x.id));try{vtGeste("trouver",d.id);}catch(e){return "erreur "+e.message;}return isWatched(d.id)||!!document.querySelector(".mago-sheet,.sheet,[role=dialog]")?"ok":"rien";});
+ok("10d. « Je veux la trouver » passe par la vraie veille",r10d==="ok",r10d);
+await ctx.close();
+
+/* 11. l'ordre suit les habitudes, au démarrage */
+({ctx,pg}=await ouvrir({magoHabitudes:JSON.stringify({"vitrine-saveurs":6,_j:Math.floor(Date.now()/86400000)})}));
+await pg.waitForTimeout(300);
+const r11=await pg.evaluate(()=>{const a=document.getElementById("vitrine-saveurs"),b=document.getElementById("pour-toi-card");return !!(a.compareDocumentPosition(b)&4);});
+ok("11. les saveurs, souvent touchées, passent avant « Pour toi »",r11);
+await ctx.close();
+
+/* 12. l'interrupteur rend l'accueil d'avant */
+({ctx,pg}=await ouvrir({magoVitrine:"0"}));
+await poserMagasins(pg);await pg.waitForTimeout(300);
+const r12=await pg.evaluate(()=>({ligne:!!document.querySelector(".vt-radar"),carte:!!document.querySelector("#nearby-card .zone-card"),jour:document.getElementById("vitrine-jour").innerHTML.length,pill:getComputedStyle(document.querySelector(".vt-scan-pill")).display}));
+ok("12. magoVitrine=0 : l'accueil d'avant, intact",!r12.ligne&&r12.carte&&r12.jour===0&&r12.pill==="none",JSON.stringify(r12));
+await ctx.close();
+
+/* 13. sombre + vitesse */
+({ctx,pg}=await ouvrir({magoDark:"1"},true));
+await poserMagasins(pg);
+const t=await pg.evaluate(()=>{const a=performance.now();for(let i=0;i<10;i++){renderVitrine();renderPourToi();}return (performance.now()-a)/10;});
+ok("13. découverte + saveurs + Pour toi se dessinent en moins de 40 ms",t<40,t.toFixed(1)+" ms");
+await ctx.close();
+ok("14. zéro erreur JavaScript sur tous les parcours",erreurs.length===0,erreurs.join(" | "));
+
+let ko=0;for(const [n,c,d] of etapes){if(!c)ko++;console.log((c?"ok    ":"ECHEC ")+"| "+n+(d?"  ["+d+"]":""));}
+console.log(ko?"\n"+ko+" ECHEC(S)":"\nTOUT EST CONFORME");
+await nav.close();srv.close();process.exit(ko?1:0);

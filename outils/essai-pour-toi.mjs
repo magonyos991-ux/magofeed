@@ -36,8 +36,9 @@ await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100&&window.pourToiCal
 await pg.evaluate(()=>{try{document.getElementById("onboarding")?.remove();}catch(e){}});
 
 /* 1. aucun signal */
-const vide=await pg.evaluate(()=>{window.favorites.length=0;try{window.scanHist=[];}catch(e){} renderPourToi();const c=document.getElementById("pour-toi-card");return{txt:c.textContent,cartes:c.querySelectorAll("[data-pour-toi]").length};});
-ok("1. sans signal : aucune carte, le texte dit ce qu'il manque",vide.cartes===0&&/3 boissons/.test(vide.txt),vide.txt.slice(0,90));
+const vide=await pg.evaluate(()=>{window.favorites.length=0;try{window.scanHist=[];}catch(e){} renderPourToi();const c=document.getElementById("pour-toi-card");return{txt:c.textContent,cartes:c.querySelectorAll("[data-pour-toi]").length,choix:c.querySelectorAll(".vt-gout").length};});
+/* Sans la Vitrine : une phrase dit combien il manque. Avec : un choix de saveurs. Jamais de carte. */
+ok("1. sans signal : aucune carte, et l'écran dit quoi faire",vide.cartes===0&&(/3 boissons/.test(vide.txt)||vide.choix>=8),vide.txt.slice(0,90));
 
 /* 2-4. des goûts : trois boissons aux saveurs claires, + une mal notée */
 const prep=await pg.evaluate(()=>{
