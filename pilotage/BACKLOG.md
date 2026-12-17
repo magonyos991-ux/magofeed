@@ -202,13 +202,13 @@ vignette de carte en haut) : la 1. L'info utile d'abord (quelle boisson, où, à
 de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écrit, pas en maquettes séparées.
 
 ## T-015 · Fiche boisson : design des détails
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-014
 - source: Ilias 11/12 — « le design des détails de boisson »
-- branche:
+- branche: auto/t-015
 - preuve:
 L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
 
