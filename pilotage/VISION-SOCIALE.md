@@ -170,3 +170,11 @@ Répartition (fiches avec au moins un code de ce pays) : France 1 573, Belgique/
 
 ### 14.6 Travaux indépendants en cours (aucun en production, aucune dépense)
 Maquettes (faites), protocole (fait), mesure du pays dans le catalogue (faite), audit RGPD des compteurs (fait, à relire par un juriste). À venir, toujours sur `exp/*` : plan P1 de la façade universelle, mesure de la couverture pays dans Open Food Facts (hors conteneur : à faire depuis un poste avec accès réseau).
+
+## 15. Réponse du 17/12/2026 — direction D validée (orientation), design NON validé
+- Ilias valide la direction D (Fusion) comme orientation stratégique. Il ne valide pas les maquettes comme design final : « trop fonctionnelles, trop statiques, encore des tableaux de bord ». Il veut une app immersive, avec une personnalité, digne d'une app mobile professionnelle ; couleurs et composants des maquettes non validés (l'identité existante reste le point de départ).
+- Contenu d'un profil de goût : top perso, recommandations expliquées, notes et avis, collections, découvertes récentes, envies, marques et saveurs, amis, compatibilités, publications. Compatibilité : uniquement à partir d'informations réelles, méthode explicable, JAMAIS de pourcentage inventé.
+- Accueil intéressant chez soi : recommandations, nouveautés, découvertes d'amis, comparaisons, éditorial, sondages, listes ; chaque bloc relié au catalogue, aux profils, aux collections ou au Radar.
+- Non négociables inchangés ; aucune modification de la production sans sa validation.
+- Prototype : `prototypes/fusion-d/` (branche exp/prototype-fusion, jamais déployée). `node construire.cjs` assemble `index.html` ; `node essai.mjs` joue le parcours à 390×844. Boissons et dessins réels ; magasins, amis, histoires = démo étiquetée ; pays et saveurs = attribution manuelle de démo (à remplacer par Open Food Facts, T-033). Compatibilité = moyenne de 3 indices de recouvrement (boissons, marques, saveurs) sur réponses explicites, minimum 6 réponses de chaque côté.
+- Ordre : accueil, profils de goût, carnet, intégration Radar. À valider par Ilias sur iPhone avant toute reprise dans l'app.

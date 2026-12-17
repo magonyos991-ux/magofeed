@@ -1103,3 +1103,5 @@ toast() cherche la phrase entière dans la table ; « Rattaché à » + nom + po
 en français dans les dix autres langues. Ils passent par trh() et un modèle (49 ajoutés). Au passage, les noms ne sont plus
 échappés avant toast(), qui écrit du texte (« & » devenait « &amp; »). Preuve : outils/essai-toast-a-trous.mjs, qui exige
 maintenant zéro hors administration et joue 29 gestes dans les dix langues.
+
+- 17/12/2026 : prototype interactif de la direction D (prototypes/fusion-d/, branche exp/prototype-fusion, hors production et hors moteur). Pour que la direction soit jugée sur un vrai ressenti iPhone avant tout code dans l'app.

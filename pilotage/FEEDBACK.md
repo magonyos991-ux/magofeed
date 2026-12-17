@@ -81,3 +81,6 @@ mise à jour. Lui rappeler que la version se lit dans Réglages (« build xxxxxx
 
 ## [inconnu] — goûts pas encore connus
 Animations (sobres ou expressives ?), densité d'information, ton des textes, place de la gamification.
+
+## 17/12/2026 [demandé] — direction D et critique des maquettes
+Direction D validée comme orientation. Maquettes jugées trop fonctionnelles, statiques, « tableaux de bord » : veut immersion, personnalité, photo produit, cartes soignées, typo, animations fluides. Pas de pourcentage inventé. Prototype interactif testable sur iPhone, étape par étape, sans toucher à la production.
