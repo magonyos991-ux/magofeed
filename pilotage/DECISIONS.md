@@ -3,6 +3,10 @@
 Format : date — décision — pourquoi — qui. Le détail est dans HISTORIQUE.md.
 
 ## Prises
+- 18/12 — Plus aucune mise en ligne en production par le moteur : les cycles du matin et du soir continuent, mais leur
+  résultat va sur le site de test (magofeed-test) et attend le oui d'Ilias (avant : « tout solo », mise en ligne
+  directe par livrer.mjs, 11/12) — **Ilias**. Le réglage fusion_auto de main reste à passer à false : c'est une
+  session avec Ilias qui le fera, car modifier main redéploie la production.
 - 11/12 — La veille catalogue hebdo passe par la porte et livrer.mjs (elle poussait sur main sans contrôle) — **Ilias**.
 - 11/12 — Animation : pop sans vibration ; zones denses : points discrets + piles — **Ilias**.
 - 22/07 — Monde entier, pas ville par ville — vision multinationale — Ilias.

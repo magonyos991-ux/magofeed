@@ -19,6 +19,14 @@ Grille pour toute fonction : (1) pertinente pour Magofeed aujourd'hui ? (2) pour
 - Finir chaque message par : fait / pas fait / ce qu'il doit faire lui-même.
 - 11/12 : veut que l'équipe **anticipe** les bugs au lieu qu'il les découvre en testant chaque bouton.
 
+## 18/12 [demandé] — fiche boisson et site de test
+« Je valide la première proposition visuelle pour la fiche boisson. » Exigences : distinguer clairement confirmé et
+possible ; jamais l'info d'une autre boisson pendant le chargement ; le plus proche vraiment le plus proche quel que soit
+le tri ; noms en entier ; marges iPhone ; cohérence avec la Vitrine (scanner central orange) ; dix langues, deux modes.
+« Tu peux déployer le résultat sur magofeed-test après validation des contrôles, mais pas en production. » « Je souhaite
+conserver tes cycles autonomes du matin et du soir, mais les modifications doivent rester dans l'environnement de test
+jusqu'à ma validation. » Une autre discussion travaille sur la Vitrine : ne jamais écraser son travail.
+
 ## Réponses du 11/12/2026 [demandé]
 - Moteur autonome : **allumé, 2 cycles par jour**.
 - Priorité : **parcours de base fiable** avant les stores et la croissance.
