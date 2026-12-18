@@ -100,6 +100,19 @@ try {
     v(l + " px : « Y aller » se touche sans defiler", m.touche && m.bas <= m.nav && m.hb >= 44, "bas du bouton " + Math.round(m.bas) + ", barre du bas " + Math.round(m.nav) + ", haut. " + Math.round(m.hb));
     v(l + " px : la carte garde sa taille (Ilias : « la carte en petit est une catastrophe »)", m.carteH >= 205, Math.round(m.carteH) + " px");
     v(l + " px : rien ne deborde", m.coupe === 0 && m.large <= l, m.coupe + " element(s), page " + m.large);
+    /* LE BAS DE LA FICHE, une fois defilee au bout : les derniers boutons ne
+       doivent passer ni sous la barre d'onglets, ni sous le disque orange du
+       scanner que la Vitrine fait depasser de 30 px au-dessus d'elle. */
+    const bas = await pg.evaluate(async () => {
+      const sc = document.querySelector("#s-results > div"); sc.scrollTop = sc.scrollHeight;
+      await new Promise(r => setTimeout(r, 300));
+      const vitrine = document.documentElement.classList.contains("vitrine");
+      const cibles = [...document.querySelectorAll("#s-results .extbtn")];
+      const caches = cibles.filter(b => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(t === b || b.contains(t)); });
+      sc.scrollTop = 0;
+      return { vitrine, n: cibles.length, caches: caches.map(b => b.textContent.trim()) };
+    });
+    v(l + " px : en bas de la fiche, rien n'est sous la barre" + (bas.vitrine ? " ni sous le scanner orange" : ""), bas.n > 0 && bas.caches.length === 0, bas.n + " bouton(s), caches : " + (bas.caches.join(", ") || "aucun"));
     if (process.env.MAGO_CAPTURE_FICHE) await pg.screenshot({ path: process.env.MAGO_CAPTURE_FICHE + "-" + l + ".png" });
     await ctx.close();
   }

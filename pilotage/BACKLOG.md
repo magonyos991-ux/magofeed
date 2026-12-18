@@ -202,15 +202,20 @@ vignette de carte en haut) : la 1. L'info utile d'abord (quelle boisson, où, à
 de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écrit, pas en maquettes séparées.
 
 ## T-015 · Fiche boisson : design des détails
-- statut: en-cours
-- autonomie: auto
+- statut: attente-ilias
+- autonomie: ilias
 - priorite: 2
 - tentatives: 0
 - depend: T-014
-- source: Ilias 11/12 — « le design des détails de boisson »
+- source: Ilias 11/12 — « le design des détails de boisson » ; piste A validée par Ilias le 18/12
 - branche: auto/t-015
-- preuve:
+- preuve: outils/essai-fiche-boisson.mjs rouge avant (23 échecs sur 32), vert ×3 après (34/34), aussi sur la Vitrine fusionnée (exp/fiche-boisson) ; porte et contrôle indépendant : voir pilotage/etat/
 L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
+Pistes maquettées sur le vrai écran (17/12) : A carte réponse au-dessus de la carte ; B réponse dans l'en-tête sombre ;
+C réponse collée sous une carte réduite. **A, validée par Ilias le 18/12** : l'info utile d'abord, la carte garde ses
+210 px (« la carte en petit est une catastrophe »), rien d'empilé dans l'en-tête.
+**Attente (18/12)** : en ligne sur le site de test seulement (branche exp/fiche-boisson = Vitrine + T-015). PR ouverte
+vers main, non fusionnée : la production attend le oui d'Ilias. Ne pas reprendre en cycle.
 
 ## T-016 · Images des boissons sans photo officielle
 - statut: a-faire
