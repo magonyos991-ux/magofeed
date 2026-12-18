@@ -37988,7 +37988,13 @@ function registerServiceWorker(){
        (mesure : 5 Mo de coquille, plusieurs secondes sur un mauvais reseau),
        personne ne tape, et sans ceci la bascule attendrait la prochaine mise
        en arriere-plan. */
-    if(window._majVoulue||document.visibilityState==="hidden"){appliquerMaj();return;}
+    /* JUSTE APRÈS L'OUVERTURE, AVANT LE PREMIER GESTE : on bascule tout de
+       suite. Rien n'est encore tapé, rien ne peut être perdu, et une version
+       trouvée au lancement ne reste plus « en attente » jusqu'au prochain
+       passage en arrière-plan (mesuré le 18/12 : sur iPhone, l'app de test
+       restait sur une version d'avant-veille). Les données locales ne sont
+       pas touchées : seul le cache des fichiers de l'app change. */
+    if(window._majVoulue||document.visibilityState==="hidden"||(!window._premierGeste&&performance.now()<6000)){appliquerMaj();return;}
     var t=document.getElementById("toast");
     if(!t){return;}
     /* Pas toast() : il efface au bout de 2,5 s, trop court pour un geste
@@ -38049,6 +38055,9 @@ function registerServiceWorker(){
   document.addEventListener("visibilitychange",function(){
     if(document.visibilityState==="hidden")appliquerMaj();
   });
+  /* Le premier toucher ou la première touche : après lui, plus jamais de
+     rechargement sans geste (voir annoncerMaj). */
+  ["pointerdown","keydown"].forEach(function(t){document.addEventListener(t,function(){window._premierGeste=true;},{capture:true,once:true,passive:true});});
   navigator.serviceWorker.register("sw.js").then(function(reg){
     window._swReg=reg;
     surveillerMaj(reg);

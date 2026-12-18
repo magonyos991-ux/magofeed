@@ -20,6 +20,7 @@
    Usage : node outils/construire-test.mjs   (code 1 si config vide ou fuite) */
 import { readFileSync, writeFileSync, rmSync, mkdirSync, cpSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, extname } from "node:path";
+import { execFileSync } from "node:child_process";
 import { RACINE } from "./racine.mjs";
 const R=RACINE, OUT=join(R,"_test");
 const PROD=["magofeed-7f621","227802468654","25e03050520d0bdced6abf","AIzaSyCjeQJcdpDJJdlqGX6Eb3MLKPCMP1YsNRM"];
@@ -42,9 +43,24 @@ h=h.replace(/var MAGO_FICHE_URL="https:\/\/europe-west1-magofeed-7f621\.cloudfun
 h=h.replace(/window\.MAGO_VAPID_KEY = "[^"]*";/,'window.MAGO_VAPID_KEY = "";');
 /* Bandeau visible : on ne doit jamais confondre le site de test avec la vraie app. */
 h=h.replace(/<body([^>]*)>/,'<body$1><div id="mago-bandeau-test" style="position:fixed;left:0;right:0;top:0;z-index:2147483647;pointer-events:none;background:#b91c1c;color:#fff;font:800 11px/1.6 system-ui,sans-serif;text-align:center;padding-top:env(safe-area-inset-top,0px)">VERSION DE TEST · données séparées de la vraie app</div>');
+/* L'EMPREINTE DE VERSION. pages.yml estampille sw.js et index.html à chaque
+   déploiement ; ce script ne le faisait pas (mesuré le 18/12 : Ilias voyait
+   encore, sur son iPhone, la version du 17/12 après trois déploiements). Un
+   sw.js identique d'un déploiement à l'autre, c'est un navigateur qui ne voit
+   JAMAIS qu'il y a du neuf, et qui ressert sa copie en cache indéfiniment. */
+const sha=(process.env.GITHUB_SHA||(()=>{try{return execFileSync("git",["rev-parse","HEAD"],{cwd:R}).toString().trim();}catch(e){return "local";}})()).slice(0,7);
+const quand=new Date().toLocaleString("fr-BE",{timeZone:"Europe/Brussels",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(",","");
+const empreinte=sha+" · test · "+quand;
+h=h.replace("build __BUILD_ID__","build "+empreinte);
+h=h.replace("VERSION DE TEST · données séparées de la vraie app","VERSION DE TEST · "+sha+" · données séparées");
+let sw=readFileSync(join(OUT,"sw.js"),"utf8");
+sw=sw.replace("magofeed-__BUILD_ID__","magofeed-test-"+sha+"-"+Date.now().toString(36));
+writeFileSync(join(OUT,"sw.js"),sw);
 h=h.replace(/<meta name="robots"[^>]*>/,"");
 h=h.replace("<head>","<head>\n<meta name=\"robots\" content=\"noindex,nofollow\">");
 writeFileSync(join(OUT,"index.html"),h);
+for(const f of ["index.html","sw.js"]){if(readFileSync(join(OUT,f),"utf8").includes("__BUILD_ID__")){console.error("ARRET : "+f+" porte encore __BUILD_ID__ : l'estampillage n'a pas mordu, le site de test resterait figé.");process.exit(1);}}
+console.log("version estampillée : "+empreinte);
 
 /* Relecture de TOUT le site produit. */
 const fuites=[];

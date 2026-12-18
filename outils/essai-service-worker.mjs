@@ -108,7 +108,7 @@ const etapes = [];
 function verifier(nom, cond, detail) { etapes.push([nom, !!cond, detail || ""]); }
 
 /* ── Les quatre deploiements, fabriques comme pages.yml le fait ──────────── */
-const SHA = { A: "a".repeat(40), B: "b".repeat(40), C: "c".repeat(40), D: "d".repeat(40) };
+const SHA = { A: "a".repeat(40), B: "b".repeat(40), C: "c".repeat(40), D: "d".repeat(40), E: "e".repeat(40) };
 const bac = await mkdtemp(join(tmpdir(), "magofeed-sw-"));
 /* L'etape « Stamp service worker cache version », lue dans le workflow : si
    quelqu'un retouche le sed la-bas, c'est ce qui tourne ici. */
@@ -324,6 +324,10 @@ verifier("A2 : la page tourne en version B, pilotee, verrou anti-boucle pose", a
 verifier("A2 : l'ancien cache est parti, seul B reste", (await listeCaches(pg)).join() === "magofeed-" + "b".repeat(12), (await listeCaches(pg)).join());
 
 /* ─── A2 : version C, et cette fois on TOUCHE le toast ───────────────────── */
+/* Un geste d'abord : depuis le 18/12, une version trouvée AVANT tout geste,
+   juste après l'ouverture, s'applique d'elle-même (voir A16). Le toast, lui,
+   ne concerne que la personne qui a déjà commencé à se servir de l'app. */
+await pg.keyboard.press("Shift");
 VERSION = "C";
 await demanderMaj(pg);
 await attendreEnAttente(pg);
@@ -345,6 +349,22 @@ await pret(pg);
 await pg.waitForTimeout(1000);
 verifier("A2 : ... sur la NOUVELLE version (D), pas sur l'ancien worker", (await pg.evaluate(() => window.__V)) === "D" && (await listeCaches(pg)).join() === "magofeed-" + "d".repeat(12), "v=" + (await pg.evaluate(() => window.__V)) + " caches=" + (await listeCaches(pg)).join());
 
+/* ─── A16 : une version trouvée À L'OUVERTURE, avant tout geste ──────────
+   Mesuré le 18/12 sur iPhone : une version prête restait en attente jusqu'au
+   prochain passage en arrière-plan, et Ilias testait une version d'avant-veille.
+   Désormais, tant que personne n'a touché l'écran (les 6 premières secondes),
+   la bascule est immédiate : rien n'est tapé, rien ne peut être perdu. Les
+   données locales (localStorage) ne sont jamais touchées. */
+await pg.evaluate(() => { localStorage.setItem("essaiGarde", "intact"); });
+VERSION = "E";
+const rechargeE = rechargement(pg, 30000);
+await pg.reload({ waitUntil: "domcontentloaded" });
+verifier("A16 : à l'ouverture, une version neuve s'applique seule, sans attendre un geste ni l'arrière-plan", await rechargeE && await rechargement(pg, 30000), "loads=" + loads);
+await pret(pg);
+await pg.waitForTimeout(1000);
+const apresE = await pg.evaluate(() => ({ v: window.__V, garde: localStorage.getItem("essaiGarde") }));
+verifier("A16 : ... la page tourne en version E, et les données locales sont intactes", apresE.v === "E" && apresE.garde === "intact" && (await listeCaches(pg)).join() === "magofeed-" + "e".repeat(12), JSON.stringify(apresE) + " " + (await listeCaches(pg)).join());
+
 /* ─── A5 : hors ligne, sans cache (la « recuperation automatique » a tout vide) */
 await pg.evaluate(() => caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))));
 await ctx.setOffline(true);
@@ -357,7 +377,7 @@ verifier("A5 : ... lisible, dans la langue de l'app (nl), avec un lien pour rees
 await ctx.setOffline(false);
 await pg.reload({ waitUntil: "domcontentloaded" });
 await pret(pg);
-verifier("A5 : le reseau revient -> l'app repart, le cache se remplit", (await pg.evaluate(() => window.__V)) === "D" && (await listeCaches(pg)).indexOf("magofeed-" + "d".repeat(12)) !== -1, (await listeCaches(pg)).join());
+verifier("A5 : le reseau revient -> l'app repart, le cache se remplit", (await pg.evaluate(() => window.__V)) === "E" && (await listeCaches(pg)).indexOf("magofeed-" + "e".repeat(12)) !== -1, (await listeCaches(pg)).join());
 /* Une URL que ni le cache du service worker ni le cache HTTP n'ont vue. */
 await ctx.setOffline(true);
 const ressource = await pg.evaluate(() => fetch("data/alias.js?v=jamais-vue").then((r) => "reponse " + r.status + " type=" + r.type, (e) => "erreur:" + e.name));

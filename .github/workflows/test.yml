@@ -63,9 +63,15 @@ jobs:
         run: |
           cat > firebase.test.json <<'JSON'
           {
-            "hosting": { "public": "_test", "headers": [ { "source": "sw.js", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] } ] },
+            "hosting": { "public": "_test", "headers": [ { "source": "sw.js", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] }, { "source": "index.html", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] }, { "source": "/", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] } ] },
             "firestore": { "rules": "functions-a-deployer/firestore.rules", "indexes": "functions-a-deployer/firestore.indexes.json" }
           }
           JSON
           npx -y firebase-tools@13 deploy --config firebase.test.json --only hosting,firestore --project "${{ steps.pret.outputs.pid }}" --non-interactive
+          # Vérifie la version RÉELLEMENT servie, pas seulement les fichiers envoyés.
+          sleep 5
+          SERVI=$(curl -s https://${{ steps.pret.outputs.pid }}.web.app/sw.js | grep -o 'magofeed-test-[0-9a-f]\{7\}' | head -1)
+          ATTENDU="magofeed-test-${GITHUB_SHA::7}"
+          if [ "$SERVI" != "$ATTENDU" ]; then echo "::error::Le site sert « $SERVI », attendu « $ATTENDU »."; exit 1; fi
+          echo "Version servie vérifiée : $SERVI"
           echo "### Site de test en ligne : https://${{ steps.pret.outputs.pid }}.web.app (branche ${GITHUB_REF_NAME})" >> "$GITHUB_STEP_SUMMARY"
