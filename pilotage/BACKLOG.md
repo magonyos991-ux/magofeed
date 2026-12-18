@@ -213,13 +213,13 @@ de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écri
 L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
 
 ## T-016 · Images des boissons sans photo officielle
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-003
 - source: Ilias 11/12 — « les images de boissons qui n'ont pas de photo officiel »
-- branche:
+- branche: auto/t-016
 - preuve:
 Partir de data/drinkart.js (gabarits par marque + gabarit générique). Mesurer d'abord combien de fiches tombent sur le
 gabarit générique. Viser un dessin propre et reconnaissable (forme du contenant, couleurs de la saveur, nom écrit en texte).
