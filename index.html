@@ -635,6 +635,11 @@ try{
           </div>
         </div>
       </div>
+      <!-- LA REPONSE EN TOUT PREMIER, avant la carte (T-015). « Ou l'acheter
+           pres de moi » est la question qu'on vient poser : elle se lisait
+           sous 210 px de carte, et « Y aller » passait sous la barre du bas
+           sur un petit iPhone. La carte garde sa taille, juste dessous. -->
+      <div id="drink-reponse"></div>
       <div class="gps-bar" id="gps-bar" style="display:none">
         <div style="width:8px;height:8px;border-radius:50%;background:#22c55e;flex-shrink:0"></div>
         <span id="gps-addr" style="flex:1;font-size:12px;font-weight:500"></span>
@@ -653,9 +658,6 @@ try{
            melangees a une action (« Donne ton avis ») et a une information
            (« Canette 50cl ») — trois natures differentes, dessinees pareil.
            Elles coiffent desormais la liste qu'elles comptent. -->
-      <!-- La reponse se place AVANT le titre de la liste : c'est une reponse,
-           pas un element de liste. -->
-      <div id="drink-reponse"></div>
       <!-- Ce qu'il y a dedans. Vide tant qu'OpenFoodFacts n'a rien a dire :
            sur deux boissons sur trois, cette zone reste absente, et c'est
            voulu. -->
@@ -15247,6 +15249,7 @@ function pick(d){
     var subEl=document.getElementById("res-sub");if(subEl)subEl.textContent=d.brand+" · "+d.cat;
     var starsEl=document.getElementById("res-stars");if(starsEl)starsEl.textContent=noteEnTete(d);
     var favElSkel=document.getElementById("res-fav");if(favElSkel)favElSkel.innerHTML=heartSVG(favorites.indexOf(d.id)!==-1,22);
+    viderReponse();
     var listEl=document.getElementById("store-list");if(listEl)listEl.innerHTML=storeSkeletonHTML();
     /* ══ LE SUCRE NE DEPEND PAS DE FIREBASE ════════════════════════════════
        Cette branche attend Firebase avant de dessiner la fiche, et elle a
@@ -16198,6 +16201,15 @@ function presFraicheur(quand){
   if(j===0)return tr("vue aujourd'hui");
   if(j===1)return tr("vue hier");
   return trh("vue il y a {n} j",{n:j});
+}
+/* Le jour d'une observation, en mots traduits et sans verbe : sert apres
+   « Absente », ou « vue hier » se lirait de travers. */
+function presJour(quand){
+  var ms=Number(quand);if(!ms||!isFinite(ms))return "";
+  var j=Math.floor((Date.now()-ms)/86400000);if(j<0)j=0;
+  if(j===0)return tr("aujourd'hui");
+  if(j===1)return tr("hier");
+  return trh("il y a {n} j",{n:j});
 }
 function presRailHTML(liste){
   return liste.map(function(e){
@@ -23284,6 +23296,7 @@ function renderStoreList(){
     window._fbExpandedFor=window._fbExpandedFor||{};
     window._fbExpandedFor[curSel.id]=true;
     var sidAtCall=curSel.id;
+    viderReponse();
     var listElSkel=document.getElementById("store-list");if(listElSkel)listElSkel.innerHTML=storeSkeletonHTML();
     var badgesElSkel=document.getElementById("res-badges");if(badgesElSkel)badgesElSkel.innerHTML='<span class="rbadge">Recherche élargie…</span>';
     /* ══ LE SUCRE N'ATTEND PAS LE RESEAU ═══════════════════════════════════
@@ -23425,7 +23438,10 @@ function renderStoreList(){
     dem.textContent=(n>=5)?trh("{n} personnes l\u2019ont cherch\u00e9e ce mois-ci",{n:n}):"";
   }
   var rep=document.getElementById("drink-reponse");
-  if(rep)rep.innerHTML=stores.length?drinkReponseHTML(stores):"";
+  /* allStores, pas stores : la reponse porte sur la BOISSON. Un tri, un filtre
+     d'enseigne ou la coupe a six cartes ne changent pas le magasin le plus
+     proche qui l'a. */
+  if(rep)rep.innerHTML=drinkReponseHTML(allStores);
   var nut=document.getElementById("drink-nutri");
   if(nut)nut.innerHTML=nutriHTML(curSel);
   el.innerHTML=stores.length?priceBarHTML(_stats)+renderSortBar(advToggle)+advWrap:renderSortBar(advToggle)+advWrap+
@@ -33164,57 +33180,109 @@ window.alternativesDe=alternativesDe;
    l'achete, maintenant ». Cette question n'etait repondue nulle part en haut
    de l'ecran : il fallait depasser une carte de 250 px, une banniere, un gros
    bouton et sept petits avant d'apercevoir le premier magasin.
-   Cette carte y repond en premier, avec le nom du magasin, la distance et
-   l'heure de fermeture.
+   Cette carte y repond en premier, au-dessus de la carte (T-015), avec le nom
+   du magasin, la distance, la date de la derniere vue, l'ouverture et le prix.
    ELLE NE MENT PAS. Tant que personne n'a confirme le stock sur place, elle le
    dit en toutes lettres et reste grise ; un magasin qui « devrait » l'avoir
    n'est jamais presente comme un magasin qui l'a. */
+/* « Le plus proche » se CHERCHE, il ne se lit pas dans la liste. La carte
+   prenait le premier magasin de la liste triee : en tri « Fiable » ou
+   « Ouvert », « le plus proche qui l'a » designait le plus confirme ou le plus
+   ouvert, parfois a l'autre bout de la ville. Et la liste est coupee a six
+   cartes : une vue fraiche en septieme position n'existait pas.
+   Trois rangs : vu (et pas perime), possible ou a reconfirmer, signale sans.
+   Un « non » recent l'emporte sur le referencement au catalogue : la liste
+   range deja ce magasin apres les possibles, la reponse ne le peint pas en
+   vert. Dans un rang, la distance seule decide.
+   LA DISTANCE EST RECALCULEE DEPUIS LA POSITION. s.dist peut venir du cache
+   d'un passage precedent (T-022 : 380 m affiches pour 349 m reels) : un
+   magasin peut donc paraitre plus proche qu'un autre alors qu'il ne l'est
+   plus. Sans position, on garde s.dist ; sans rien, l'ordre recu. */
+function reponseMagasin(stores,sid){
+  var choix=null,pos=(typeof userLat==="number"&&userLat&&typeof userLng==="number");
+  stores.forEach(function(s){
+    var c=confBornee(s,sid),cat=storeVerifiedFor(s,sid),fr=freshnessInfo(s,sid);
+    var perime=!!(fr&&fr.f<=0.4)&&!cat;
+    /* LA DERNIERE OBSERVATION COMPTE AUTANT QUE LE SOLDE. Deux « oui » il y
+       a trois semaines puis un « non » ce matin laissent +1 : le solde dit
+       « en stock », la liste dessous dit « Absente · aujourd'hui ». Un « non »
+       recent (moins d'un mois) range le magasin avec les absents. */
+    var vu=vuParInfo(s,sid),nonRecent=!!(vu&&!vu.positif&&!vu.vieux);
+    var rang=nonRecent||c<0?2:((((cat&&c>=0)||c>0)&&!perime)?0:1);
+    var d=(pos&&typeof s.lat==="number"&&typeof s.lng==="number")?haversine(userLat,userLng,s.lat,s.lng)
+      :((typeof s.dist==="number"&&s.dist>0)?s.dist:Infinity);
+    if(!choix||rang<choix.rang||(rang===choix.rang&&d<choix.d))choix={s:s,rang:rang,d:d,perime:perime&&c>0};
+  });
+  return choix;
+}
 function drinkReponseHTML(stores){
   if(!stores||!stores.length||!window.curSel)return "";
   var sid=curSel.id;
-  var sur=null;
-  for(var i=0;i<stores.length&&!sur;i++){
-    var st=stores[i];
-    var fr=freshnessInfo(st,sid);
-    var perime=!!(fr&&fr.f<=0.4)&&!storeVerifiedFor(st,sid);
-    if((storeVerifiedFor(st,sid)||confBornee(st,sid)>0)&&!perime)sur=st;
-  }
-  var s0=sur||stores[0];
-  var dist=(typeof s0.dist==="number"&&s0.dist>0)
-    ? (s0.dist<1000?Math.round(s0.dist)+" m":(s0.dist/1000).toFixed(1).replace(".",",")+" km")
-    : "";
+  var choix=reponseMagasin(stores,sid);
+  var s0=choix.s,vert=choix.rang===0,absente=choix.rang===2;
+  var dist=choix.d===Infinity?"":(choix.d<1000?Math.round(choix.d)+" m":(choix.d/1000).toFixed(1).replace(".",",")+" km");
+  /* CE QU'ON SAIT, EN UNE LIGNE : quand elle a ete vue, si c'est ouvert, le
+     prix. « En rayon » ne disait pas depuis quand, alors que c'est la date qui
+     decide de se deplacer. Chaque morceau est une phrase entiere de
+     data/textes.js : « ouvert », mis en minuscules, n'y etait pas et restait en
+     francais dans les dix autres langues. */
+  var faits=[];
+  if(vert){
+    var vu=vuParInfo(s0,sid);
+    faits.push(confBornee(s0,sid)>0?presFraicheur(vu&&vu.positif?vu.quand:0):tr("Au catalogue"));
+  }else if(choix.perime){
+    /* Confirme, mais il y a longtemps : c'est un fait date, pas une absence
+       de fait. On le dit comme la liste juste dessous (« A reconfirmer »). */
+    var vuP=vuParInfo(s0,sid);
+    faits.push(tr("\u00c0 reconfirmer"));
+    if(vuP&&vuP.positif)faits.push(presFraicheur(vuP.quand));
+  }else if(absente){
+    var vuA=vuParInfo(s0,sid);
+    faits.push(tr("Absente"));
+    if(vuA&&!vuA.positif)faits.push(presJour(vuA.quand));
+  }else faits.push(tr("Pas encore confirm\u00e9 ici"));
   /* openLabel rend « Ouvert », « Sans doute ouvert », « Ferme » ou rien du
      tout quand les horaires sont inconnus — et rien du tout est la bonne
      reponse dans ce cas : on n'invente pas une ouverture. */
   var horaire=openLabel(s0);
-  var etat=sur?tr("En rayon"):tr("Pas encore confirm\u00e9 ici");
-  var vert=!!sur;
-  /* LE SUR-TITRE A DEJA POUR SEUL ROLE DE DIRE D'OU VIENT L'AFFIRMATION : il
-     bascule entre « Le plus proche qui l'a » et « Le plus proche qui la
-     reference ». Une annonce de marque est un troisieme etat de cette MEME
-     ligne, et c'est pour ca qu'elle ne coute pas un pixel. Le cadre reste
-     gris, la ligne d'etat dessous continue de dire « Pas encore confirme
-     ici » : rien ne devient vert, seule la provenance est nommee. */
-  var _d0=(!vert&&window.declarationPour)?window.declarationPour(s0,sid):null;
-  return '<div style="padding:12px 20px 0">'+
-    '<div style="border:1.5px solid '+(vert?"#16a34a":"var(--border)")+';border-radius:18px;padding:14px 15px;'+
-      'background:'+(vert?"color-mix(in srgb,#16a34a 8%,transparent)":"var(--bg2)")+'">'+
-      '<div style="font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:'+(vert?"#16a34a":"var(--s3)")+'">'+
-        (vert?tr("Le plus proche qui l\u2019a"):(_d0?trh("Annonc\u00e9 par {m}",{m:_d0.marque}):tr("Le plus proche qui la r\u00e9f\u00e9rence")))+'</div>'+
-      '<div style="font-size:17px;font-weight:800;letter-spacing:-.01em;color:var(--s1);margin:3px 0 1px">'+
-        sanitize(s0.name)+(dist?' \u2014 '+dist:'')+'</div>'+
-      '<div style="font-size:12px;color:var(--s2)">'+etat+(horaire?' \u00b7 '+horaire.toLowerCase():'')+'</div>'+
-      '<button onclick="goToStore('+s0.lat+','+s0.lng+')" style="width:100%;margin-top:11px;padding:13px;border-radius:13px;border:0;'+
-        'background:var(--s1);color:var(--app-bg);font-size:14.5px;font-weight:800;cursor:pointer">'+tr("Y aller")+'</button>'+
+  if(horaire)faits.push(tr(horaire));
+  /* Le prix seulement s'il a ete releve cette semaine. Plus vieux ou sans
+     date, il reste dans la liste, ou son age est ecrit a cote : ici, sans
+     cet age, il se lirait comme le prix du jour. */
+  var prix=Number(getStorePrice(s0,sid)),prixLe=prixVuLe(s0,sid);
+  if(vert&&prix>0&&prixLe&&!prixSuffixe(prixLe))faits.push(fmtPrix(prix));
+  /* LE SUR-TITRE DIT D'OU VIENT L'AFFIRMATION : « qui l'a » (un humain l'a
+     vue, cadre et point verts), « qui la reference » (possible, point ambre),
+     une annonce de marque (meme etat que possible, provenance nommee), ou un
+     signalement d'absence (point rouge). Le vert n'est jamais prete a une
+     supposition. */
+  var _d0=(!vert&&!absente&&window.declarationPour)?window.declarationPour(s0,sid):null;
+  return '<div class="rep-carte'+(vert?" sure":(absente?" absente":""))+'" data-carte-reponse="1">'+
+      '<div class="rep-titre"><span class="rep-point" aria-hidden="true"></span>'+
+        sanitize(vert?tr("Le plus proche qui l\u2019a"):absente?tr("Signal\u00e9e absente au plus proche"):(_d0?trh("Annonc\u00e9 par {m}",{m:_d0.marque}):tr("Le plus proche qui la r\u00e9f\u00e9rence")))+'</div>'+
+      /* La distance ne se coupe jamais et ne se colle plus au nom : un nom
+         long passe a la ligne a cote d'elle. */
+      '<div class="rep-lieu"><span class="rep-nom">'+sanitize(s0.name)+'</span>'+
+        (dist?'<span class="rep-dist" dir="ltr">'+dist+'</span>':'')+'</div>'+
+      '<div class="rep-faits">'+sanitize(faits.join(" \u00b7 "))+'</div>'+
+      '<button class="rep-go" onclick="goToStore('+Number(s0.lat)+','+Number(s0.lng)+')">'+tr("Y aller")+'</button>'+
       /* Quand rien n'est confirme, l'offre d'alerte se place ICI, sous le
          constat qui la motive — et non dans une banniere separee qui repetait
          la meme phrase deux centimetres plus bas. */
       ((!vert&&!isWatched(sid))
-        ? '<button onclick="toggleWatch(curSel)" style="width:100%;min-height:44px;margin-top:8px;padding:11px;border-radius:13px;'+
-          'border:1.5px solid var(--border);background:transparent;color:var(--s1);font-size:13px;font-weight:700;cursor:pointer">'+
+        ? '<button class="rep-alerte" onclick="toggleWatch(curSel)">'+
           tr("Pr\u00e9viens-moi quand quelqu\u2019un l\u2019y voit")+'</button>'
         : "")+
-    '</div></div>';
+    '</div>';
+}
+/* LA REPONSE D'UNE BOISSON NE SURVIT PAS A L'OUVERTURE D'UNE AUTRE. Les deux
+   attentes (Firebase pas pret, recherche elargie) posaient un squelette dans
+   la liste mais laissaient la carte reponse et les pastilles de la boisson
+   PRECEDENTE : « Coca-Cola » affichait « En rayon » pour un Rockstar. */
+function viderReponse(){
+  ["drink-reponse","res-badges","res-demande"].forEach(function(id){
+    var e=document.getElementById(id);if(e)e.innerHTML="";
+  });
 }
 /* ══ CE QU'IL Y A DEDANS : SUCRE ET CALORIES ══════════════════════════════
    Les valeurs viennent d'OpenFoodFacts, via les codes-barres de la fiche.
@@ -33557,7 +33625,7 @@ function drinkOutilsHTML(){
     outil("shareDrink(curSel)",tr("Partager"),'<svg '+I+'><path d="M12 17V5"/><path d="M7 10l5-5 5 5"/><path d="M4 19h16"/></svg>',false)+
   '</div>';
 }
-window.drinkReponseHTML=drinkReponseHTML;window.drinkOutilsHTML=drinkOutilsHTML;
+window.drinkReponseHTML=drinkReponseHTML;window.viderReponse=viderReponse;window.drinkOutilsHTML=drinkOutilsHTML;
 
 /* ══ UNE RANGEE NE MELANGE PLUS LES ACTIONS ET LES TRIS ═══════════════════
    Cette barre portait sept boutons cote a cote : « J'ai vu ca ici », une

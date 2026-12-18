@@ -1103,3 +1103,8 @@ toast() cherche la phrase entière dans la table ; « Rattaché à » + nom + po
 en français dans les dix autres langues. Ils passent par trh() et un modèle (49 ajoutés). Au passage, les noms ne sont plus
 échappés avant toast(), qui écrit du texte (« & » devenait « &amp; »). Preuve : outils/essai-toast-a-trous.mjs, qui exige
 maintenant zéro hors administration et joue 29 gestes dans les dix langues.
+
+18/12/2026 — Fiche boisson (T-015, piste A validée par Ilias) : la réponse « le plus proche qui l'a » passe au-dessus de la
+carte, cherchée dans tous les magasins (le tri la faussait), avec date de la vue, ouverture et prix de la semaine, traduite
+dans les dix langues ; plus de réponse d'une autre boisson pendant un chargement ; noms de boisson en entier. Preuve :
+outils/essai-fiche-boisson.mjs (23 échecs sur 32 avant, 40/40 après ; contrôle indépendant refusé deux fois, 6 défauts corrigés). Sur le site de test seulement, pas en production.
