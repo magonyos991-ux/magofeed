@@ -16202,6 +16202,15 @@ function presFraicheur(quand){
   if(j===1)return tr("vue hier");
   return trh("vue il y a {n} j",{n:j});
 }
+/* Le jour d'une observation, en mots traduits et sans verbe : sert apres
+   « Absente », ou « vue hier » se lirait de travers. */
+function presJour(quand){
+  var ms=Number(quand);if(!ms||!isFinite(ms))return "";
+  var j=Math.floor((Date.now()-ms)/86400000);if(j<0)j=0;
+  if(j===0)return tr("aujourd'hui");
+  if(j===1)return tr("hier");
+  return trh("il y a {n} j",{n:j});
+}
 function presRailHTML(liste){
   return liste.map(function(e){
     var d=e.d,s=e.s,nom=desechapper(d.name||""),dist=nearbyDistLabel(e.dist);
@@ -33194,7 +33203,12 @@ function reponseMagasin(stores,sid){
   stores.forEach(function(s){
     var c=confBornee(s,sid),cat=storeVerifiedFor(s,sid),fr=freshnessInfo(s,sid);
     var perime=!!(fr&&fr.f<=0.4)&&!cat;
-    var rang=(((cat&&c>=0)||c>0)&&!perime)?0:(c<0?2:1);
+    /* LA DERNIERE OBSERVATION COMPTE AUTANT QUE LE SOLDE. Deux « oui » il y
+       a trois semaines puis un « non » ce matin laissent +1 : le solde dit
+       « en stock », la liste dessous dit « Absente · aujourd'hui ». Un « non »
+       recent (moins d'un mois) range le magasin avec les absents. */
+    var vu=vuParInfo(s,sid),nonRecent=!!(vu&&!vu.positif&&!vu.vieux);
+    var rang=nonRecent||c<0?2:((((cat&&c>=0)||c>0)&&!perime)?0:1);
     var d=(pos&&typeof s.lat==="number"&&typeof s.lng==="number")?haversine(userLat,userLng,s.lat,s.lng)
       :((typeof s.dist==="number"&&s.dist>0)?s.dist:Infinity);
     if(!choix||rang<choix.rang||(rang===choix.rang&&d<choix.d))choix={s:s,rang:rang,d:d,perime:perime&&c>0};
@@ -33222,7 +33236,11 @@ function drinkReponseHTML(stores){
     var vuP=vuParInfo(s0,sid);
     faits.push(tr("\u00c0 reconfirmer"));
     if(vuP&&vuP.positif)faits.push(presFraicheur(vuP.quand));
-  }else faits.push(tr(absente?"Absente":"Pas encore confirm\u00e9 ici"));
+  }else if(absente){
+    var vuA=vuParInfo(s0,sid);
+    faits.push(tr("Absente"));
+    if(vuA&&!vuA.positif)faits.push(presJour(vuA.quand));
+  }else faits.push(tr("Pas encore confirm\u00e9 ici"));
   /* openLabel rend « Ouvert », « Sans doute ouvert », « Ferme » ou rien du
      tout quand les horaires sont inconnus — et rien du tout est la bonne
      reponse dans ce cas : on n'invente pas une ouverture. */
@@ -33245,7 +33263,7 @@ function drinkReponseHTML(stores){
       /* La distance ne se coupe jamais et ne se colle plus au nom : un nom
          long passe a la ligne a cote d'elle. */
       '<div class="rep-lieu"><span class="rep-nom">'+sanitize(s0.name)+'</span>'+
-        (dist?'<span class="rep-dist">'+dist+'</span>':'')+'</div>'+
+        (dist?'<span class="rep-dist" dir="ltr">'+dist+'</span>':'')+'</div>'+
       '<div class="rep-faits">'+sanitize(faits.join(" \u00b7 "))+'</div>'+
       '<button class="rep-go" onclick="goToStore('+Number(s0.lat)+','+Number(s0.lng)+')">'+tr("Y aller")+'</button>'+
       /* Quand rien n'est confirme, l'offre d'alerte se place ICI, sous le

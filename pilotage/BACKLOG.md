@@ -209,7 +209,7 @@ de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écri
 - depend: T-014
 - source: Ilias 11/12 — « le design des détails de boisson » ; piste A validée par Ilias le 18/12
 - branche: auto/t-015
-- preuve: outils/essai-fiche-boisson.mjs rouge avant (23 échecs sur 32), vert ×3 après (38/38 ; le contrôle indépendant a d'abord REFUSÉ : demande d'une autre boisson restée affichée, distance du cache, confirmation ancienne dite « pas encore confirmée », bouton orange vers un magasin signalé absent, vert sur catalogue + absente — corrigés, épreuves ajoutées, rouges puis vertes), aussi sur la Vitrine fusionnée (exp/fiche-boisson) ; porte et contrôle indépendant : voir pilotage/etat/
+- preuve: outils/essai-fiche-boisson.mjs rouge avant (23 échecs sur 32), vert ×3 après (38/38 ; le contrôle indépendant a d'abord REFUSÉ : demande d'une autre boisson restée affichée, distance du cache, confirmation ancienne dite « pas encore confirmée », bouton orange vers un magasin signalé absent, vert sur catalogue + absente — corrigés ; puis REFUSÉ encore : vert sur un magasin signalé absent le jour même avec un solde positif — corrigé, épreuves ajoutées, rouges puis vertes), aussi sur la Vitrine fusionnée (exp/fiche-boisson) ; porte et contrôle indépendant : voir pilotage/etat/
 L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
 Pistes maquettées sur le vrai écran (17/12) : A carte réponse au-dessus de la carte ; B réponse dans l'en-tête sombre ;
 C réponse collée sous une carte réduite. **A, validée par Ilias le 18/12** : l'info utile d'abord, la carte garde ses

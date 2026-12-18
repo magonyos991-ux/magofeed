@@ -59,7 +59,7 @@ async function page(largeur, hauteur) {
       return { id, fbId: id, name: nom, brand: "", type: "superette", lat: 50.8793 + dist / 111000, lng: 4.3511, dist,
         hours: o.hours === undefined ? "24/7" : o.hours, drinks: [did],
         confirmations: o.c ? { [did]: o.c } : {}, seenAt: o.vu !== undefined ? { [did]: t - o.vu * J } : {},
-        prices: o.prix ? { [did]: o.prix } : {}, priceHistory: o.prix ? { [did]: [{ p: o.prix, t: t - (o.prixVu || 0) * J }] } : {} }; };
+        prices: o.prix ? { [did]: o.prix } : {}, absentAt: o.absent !== undefined ? { [did]: t - o.absent * J } : {}, priceHistory: o.prix ? { [did]: [{ p: o.prix, t: t - (o.prixVu || 0) * J }] } : {} }; };
     /* La fiche elle-meme, sans la carte plein ecran que pick() ouvre par-dessus. */
     window.__fiche = (d, mags, tri) => {
       window.userLat = 50.8793; window.userLng = 4.3511;
@@ -149,6 +149,15 @@ try {
   t = await pg.evaluate(() => { const c = __mag("c", "Catalogue", 100, __d.id, { c: -3, vu: 1 }); c.drinksVerified = [__d.id];
     __fiche(__d, [c, __mag("p", "Possible", 400, __d.id)]); return __rep(); });
   v("au catalogue mais signalee absente : pas de vert", !/qui l.a/i.test(t), t.slice(0, 80));
+
+  /* Second controle independant (18/12) : deux « oui » puis un « non » du jour
+     laissent un solde positif. La derniere observation est negative : pas de vert. */
+  const recent = await pg.evaluate(() => { __fiche(__d, [__mag("r", "RecentAbsent", 200, __d.id, { c: 1, vu: 20, absent: 0.04 })]);
+    const g = document.querySelector("#drink-reponse .rep-go"); return { t: __rep(), fond: g ? getComputedStyle(g).backgroundColor : "" }; });
+  v("signalee absente aujourd'hui malgre un solde positif : pas de vert ni d'orange", !/qui l.a/i.test(recent.t) && /Absente/.test(recent.t) && recent.fond !== "rgb(230, 126, 34)", recent.t.slice(0, 90) + " / " + recent.fond);
+  const ar = await pg.evaluate(() => { setLang("ar"); __fiche(__d, [__mag("b", "Bravo", 349, __d.id, { c: 3, vu: 1 })]);
+    const e = document.querySelector("#drink-reponse .rep-dist"); const r = e ? getComputedStyle(e).direction : ""; setLang("fr"); return r; });
+  v("en arabe, la distance se lit « 350 m », pas « m 350 »", ar === "ltr", ar);
 
   /* ─── 3. Ce que la reponse dit, et ce qu'elle tait ────────────────────── */
   await pg.evaluate(() => __fiche(__d, [__mag("b", "Bravo", 349, __d.id, { c: 3, vu: 1, prix: 1.35, prixVu: 1 })]));

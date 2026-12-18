@@ -1107,4 +1107,4 @@ maintenant zéro hors administration et joue 29 gestes dans les dix langues.
 18/12/2026 — Fiche boisson (T-015, piste A validée par Ilias) : la réponse « le plus proche qui l'a » passe au-dessus de la
 carte, cherchée dans tous les magasins (le tri la faussait), avec date de la vue, ouverture et prix de la semaine, traduite
 dans les dix langues ; plus de réponse d'une autre boisson pendant un chargement ; noms de boisson en entier. Preuve :
-outils/essai-fiche-boisson.mjs (23 échecs sur 32 avant, 38/38 après ; contrôle indépendant refusé une fois, 5 défauts corrigés). Sur le site de test seulement, pas en production.
+outils/essai-fiche-boisson.mjs (23 échecs sur 32 avant, 40/40 après ; contrôle indépendant refusé deux fois, 6 défauts corrigés). Sur le site de test seulement, pas en production.
