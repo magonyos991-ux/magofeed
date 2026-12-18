@@ -116,7 +116,7 @@ try {
   await pg.evaluate(() => __fiche(__d, [1, 2, 3, 4, 5, 6, 7].map(i => __mag("p" + i, "Perime " + i, 100 * i, __d.id, { c: 2, vu: 60 })).concat([__mag("f", "Frais", 1500, __d.id, { c: 1, vu: 1 })])));
   let t = await rep();
   v("une vue fraiche au-dela des six premieres cartes est trouvee", /Frais/.test(t) && /qui l.a/i.test(t), t.slice(0, 80));
-  await pg.evaluate(() => __fiche(__d, [__mag("n", "Negatif", 100, __d.id, { c: -2, vu: 1 }), __mag("o", "Peut-etre", 400, __d.id)]));
+  await pg.evaluate(() => __fiche(__d, [__mag("n", "Negatif", 100, __d.id, { c: -2, vu: 1 }), __mag("p", "Peut-etre", 400, __d.id)]));
   t = await rep();
   v("un magasin signale sans la boisson n'est pas propose s'il y en a un autre", /Peut-etre/.test(t) && !/Negatif/.test(t) && /Pas encore confirm/.test(t), t.slice(0, 90));
   await pg.evaluate(() => __fiche(__d, [__mag("n", "Negatif", 100, __d.id, { c: -2, vu: 1 })]));
@@ -205,7 +205,7 @@ try {
     L.forEach(d => { el.textContent = d.name; if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2) { coupes++; if (ex.length < 3) ex.push(d.name); } });
     el.textContent = garde; return { n: L.length, coupes, ex };
   });
-  v("moins de 1 % des noms de boisson sont coupes dans l'en-tete", noms.n > 500 && noms.coupes / noms.n < 0.01, noms.coupes + " sur " + noms.n + (noms.ex.length ? " (ex. " + noms.ex.join(" ; ") + ")" : ""));
+  v("aucun nom de boisson n'est coupe dans l'en-tete", noms.n > 500 && noms.coupes === 0, noms.coupes + " sur " + noms.n + (noms.ex.length ? " (ex. " + noms.ex.join(" ; ") + ")" : ""));
 
   v("aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
 } catch (e) {
