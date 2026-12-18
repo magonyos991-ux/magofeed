@@ -14,6 +14,9 @@
      3. l'en-tete rapetisse de nouveau : ils remontent (pas de trou) ;
      4. l'ecran change de taille (iPhone tourne, fenetre plus etroite) ;
      5. fermer puis rouvrir : toujours juste.
+   Et a chaque fois, la part visible de la feuille (« Voir la liste ») ne
+   bouge pas : elle est posee en pixels, une remesure oubliee la ferait
+   glisser (vu aux captures du premier correctif).
    CODE 2 si on n'a rien pu mesurer (pas de navigateur, pas de Leaflet). */
 import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
@@ -92,7 +95,10 @@ const mesurer=()=>pg.evaluate(()=>{
   const sh=sheet?sheet.offsetHeight:0;
   return {basTete:Math.round(h.bottom-hr.top), hautTete:Math.round(hd.offsetHeight),
     hautRond:Math.round(b.top-hr.top), var:host.style.getPropertyValue("--exhead"),
-    hautFeuille:sheet?Math.round(hr.height-sh):null};
+    hautFeuille:sheet?Math.round(hr.height-sh):null,
+    /* Part de la feuille reellement visible a l'ecran (etat « apercu ») :
+       elle ne doit pas bouger quand l'en-tete change de taille. */
+    vue:sheet?Math.round(hr.bottom-sheet.getBoundingClientRect().top):null};
 });
 const juste=(m)=>m&&m.var===(m.hautTete+8)+"px";
 const sous=(m)=>m&&m.hautRond>=m.basTete;
@@ -118,12 +124,14 @@ verifier("2 : l'en-tete a bien grandi (scene jouee)",m2&&m1&&m2.basTete>=m1.basT
 verifier("2 : --exhead suit l'en-tete qui grandit",juste(m2),decrire(m2));
 verifier("2 : le rond reste sous l'en-tete",sous(m2),decrire(m2));
 verifier("2 : la feuille commence sous l'en-tete",m2&&m2.hautFeuille>=m2.basTete,decrire(m2));
+verifier("2 : l'apercu de la feuille ne glisse pas",m1&&m2&&Math.abs(m2.vue-m1.vue)<=1,"visible avant="+(m1&&m1.vue)+" apres="+(m2&&m2.vue));
 
 /* 3. Il rapetisse de nouveau : le rond remonte, pas de trou. */
 await pg.evaluate(()=>{document.getElementById("essai-rangee")?.remove();});
 await dors(400);
 let m3=await mesurer();
 verifier("3 : --exhead suit l'en-tete qui rapetisse",juste(m3),decrire(m3));
+verifier("3 : l'apercu de la feuille ne glisse pas",m1&&m3&&Math.abs(m3.vue-m1.vue)<=1,"visible avant="+(m1&&m1.vue)+" apres="+(m3&&m3.vue));
 
 /* 4. L'ecran change de taille : titre long + ecran etroit = deux lignes. */
 await pg.evaluate(()=>{const t=document.getElementById("explore-title");if(t){t.style.whiteSpace="normal";t.textContent="Une boisson au nom vraiment tres long qui passe sur plusieurs lignes";}});
@@ -147,6 +155,7 @@ await dors(1500);
 let m5=await mesurer();
 verifier("5 : apres reouverture, --exhead est juste",juste(m5),decrire(m5));
 verifier("5 : le rond est sous l'en-tete",sous(m5),decrire(m5));
+verifier("5 : l'apercu de la feuille est le meme qu'a la premiere ouverture",m1&&m5&&Math.abs(m5.vue-m1.vue)<=1,"visible 1="+(m1&&m1.vue)+" 5="+(m5&&m5.vue));
 
 verifier("aucune erreur JavaScript",erreurs.length===0,erreurs.slice(0,3).join(" | "));
 await ctx.close(); await nav.close(); srv.close();
