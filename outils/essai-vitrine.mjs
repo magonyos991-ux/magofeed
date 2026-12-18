@@ -82,6 +82,8 @@ await ctx.close();
 const r8=await pg.evaluate(()=>{favorites.length=0;Object.keys(userRatings).forEach(k=>delete userRatings[k]);window.scanHist=[];localStorage.removeItem("magoGouts");renderPourToi();
   return{choix:document.querySelectorAll("#pour-toi-card .vt-gout").length,cartes:document.querySelectorAll("#pour-toi-card [data-pour-toi]").length};});
 ok("8. nouvel arrivant : un choix de saveurs, aucune carte inventée",r8.choix>=8&&r8.cartes===0,JSON.stringify(r8));
+const r8h=await pg.evaluate(()=>Math.round(document.getElementById("pour-toi-card").getBoundingClientRect().height));
+ok("8b. le choix des saveurs tient sur une ligne (moins de 130 px)",r8h>0&&r8h<130,r8h+" px");
 for(const k of ["mangue","litchi","fraise"]){await pg.evaluate(k=>{[...document.querySelectorAll("#pour-toi-card .vt-gout")][["mangue","fraise","citron","peche","litchi"].indexOf(k)].click();},k);await pg.waitForTimeout(120);}
 const r9=await pg.evaluate(()=>[...document.querySelectorAll("#pour-toi-card [data-pour-toi]")].map(e=>e.getAttribute("data-pour-toi")));
 ok("9. trois saveurs choisies : des suggestions apparaissent tout de suite",r9.length>=3,r9.length+" cartes");
@@ -102,6 +104,16 @@ const r10c=await pg.evaluate(()=>{const ctx=pourToiContexte();const sans=pourToi
 ok("10c. « Déjà goûtée » retire la boisson des suggestions",r10c.retire,String(r10c.id));
 const r10d=await pg.evaluate(()=>{const d=DRINKS.find(x=>!x.imp&&!isWatched(x.id));try{vtGeste("trouver",d.id);}catch(e){return "erreur "+e.message;}return isWatched(d.id)||!!document.querySelector(".mago-sheet,.sheet,[role=dialog]")?"ok":"rien";});
 ok("10d. « Je veux la trouver » passe par la vraie veille",r10d==="ok",r10d);
+/* 15-17. finitions du 18/12 */
+const r15=await pg.evaluate(async()=>{const h=document.getElementById("wanted-card")||document.body;const box=document.createElement("div");box.setAttribute("data-id",String(DRINKS.find(d=>!d.imp).id));box.innerHTML='<img src="https://images.openfoodfacts.org/absente.jpg" alt="">';h.appendChild(box);await new Promise(r=>setTimeout(r,1500));const im=box.querySelector("img");return{cache:im.style.display==="none",dessin:!!box.querySelector(".vt-filet svg")};});
+ok("15. une photo qui ne charge pas est remplacée par l'illustration (jamais d'image cassée)",r15.cache&&r15.dessin,JSON.stringify(r15));
+const r16=await pg.evaluate(async()=>{const sc=document.querySelector("#s-home .scroll");const hd=document.querySelector("#s-home>div:first-child");const a=hd.getBoundingClientRect().height;sc.scrollTop=400;sc.dispatchEvent(new Event("scroll"));await new Promise(r=>setTimeout(r,500));const b=hd.getBoundingClientRect().height;sc.scrollTop=0;sc.dispatchEvent(new Event("scroll"));await new Promise(r=>setTimeout(r,500));const c=hd.getBoundingClientRect().height;return{a:Math.round(a),b:Math.round(b),c:Math.round(c)};});
+/* -12 au moins : la salutation se replie. En mode web (pas « natif »), la
+   marge de 52 px fond aussi, et le gain dépasse 50 px. */
+ok("16. l'en-tête se resserre en descendant et revient en haut",r16.b<=r16.a-12&&Math.abs(r16.c-r16.a)<3,JSON.stringify(r16));
+const r17=await pg.evaluate(()=>{const s=DRINKS.find(d=>/^sangaria$/i.test(d.brand)&&!/ramune/i.test(d.name));const r=DRINKS.find(d=>/ramune/i.test(d.name));return{sang:s?/>RAMUNE</.test(artPourBoisson(s)):null,ram:r?/>RAMUNE</.test(artPourBoisson(r)):null};});
+ok("17. l'étiquette dessinée dit la vraie marque (Sangaria n'est pas étiqueté RAMUNE)",r17.sang===false&&r17.ram===true,JSON.stringify(r17));
+
 await ctx.close();
 
 /* 11. l'ordre suit les habitudes, au démarrage */

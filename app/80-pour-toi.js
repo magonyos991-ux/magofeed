@@ -207,10 +207,12 @@ function renderPourToi(){
     /* Nouvel arrivant : il choisit des saveurs, les suggestions suivent tout de suite. */
     var choix=window.vtGouts?vtGouts():[];
     var p0=document.createElement("div");
-    p0.style.cssText="font-size:12.5px;font-weight:600;color:var(--s2);line-height:1.4;margin-bottom:10px";
-    p0.textContent=tr("Qu'est-ce qui te tente ? Choisis quelques saveurs : tes suggestions apparaissent tout de suite.");
+    p0.style.cssText="font-size:12.5px;font-weight:600;color:var(--s2);line-height:1.35;margin-bottom:8px";
+    /* Une ligne, pas un paragraphe : mesuré le 18/12, le choix des saveurs
+       prenait 250 px de l'accueil d'un nouvel arrivant. */
+    p0.textContent=tr("Touche les saveurs qui te tentent :");
     card.appendChild(p0);
-    var gl=document.createElement("div");gl.className="vt-gouts";
+    var gl=document.createElement("div");gl.className="vt-gouts vt-gouts-ligne";
     ["mangue","fraise","citron","peche","litchi","the","cola","ananas","melon","pasteque","framboise","coco"].forEach(function(k){
       var b=document.createElement("button");b.className="vt-gout"+(choix.indexOf(k)>=0?" on":"");
       b.setAttribute("aria-pressed",choix.indexOf(k)>=0?"true":"false");

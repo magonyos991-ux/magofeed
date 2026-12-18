@@ -267,6 +267,34 @@ document.addEventListener("click",function(ev){
   if((a=t.closest("[data-vt-scan]"))){ev.stopPropagation();try{playSound("pop");show("scan");}catch(e){}return;}
 },true);
 
+/* ══ FINITIONS (18/12/2026) ═════════════════════════════════════════════
+   1. JAMAIS DE MINIATURE VIDE. Une photo Open Food Facts qui ne se charge pas
+      (hors ligne, lien mort) laissait l'icône « image cassée » du navigateur —
+      mesuré sur la carte « Boisson recherchée ». Partout dans l'app, on la
+      remplace par l'illustration maison. Ce filet vaut avec ou sans Vitrine. */
+function vtFiletImage(ev){
+  var im=ev.target;if(!im||im.tagName!=="IMG")return;
+  var src=String(im.getAttribute("src")||"");if(src.indexOf("openfoodfacts")<0||im.getAttribute("data-vt-filet"))return;
+  im.setAttribute("data-vt-filet","1");
+  var d=null,el=im;while(el&&el!==document.body&&!d){var id=el.getAttribute&&(el.getAttribute("data-pour-toi")||el.getAttribute("data-vt-fiche")||el.getAttribute("data-id")||el.getAttribute("data-drink"));if(id)d=vtDrink(id);el=el.parentNode;}
+  var svg=null;try{svg=d&&window.artPourBoisson?artPourBoisson(d):null;}catch(e){}
+  if(!svg){try{svg=ART.generique({id:"filet"+Math.floor(Math.random()*1e6),name:"",brand:"",color:"#c69a57"});}catch(e){svg=null;}}
+  var box=document.createElement("span");box.className="vt-filet";box.setAttribute("aria-hidden","true");
+  if(svg)box.innerHTML=svg;
+  im.style.display="none";im.parentNode&&im.parentNode.insertBefore(box,im);
+}
+document.addEventListener("error",vtFiletImage,true);
+
+/* 2. EN-TÊTE QUI SE RESSERRE. En haut de l'accueil : logo, salutation, recherche.
+      Dès qu'on descend, la salutation se replie et la marge du haut fond : la
+      recherche et les icônes restent, on gagne ~55 px pour les boissons. Une
+      seule classe posée par un écouteur passif, une fois par image. */
+(function(){
+  var home=document.getElementById("s-home");if(!home||!window.MAGO_VITRINE)return;
+  var sc=home.querySelector(".scroll");if(!sc)return;var att=false,etat=false;
+  sc.addEventListener("scroll",function(){if(att)return;att=true;requestAnimationFrame(function(){att=false;var c=sc.scrollTop>40;if(c!==etat){etat=c;home.classList.toggle("vt-compact",c);}});},{passive:true});
+})();
+
 window.renderVitrine=renderVitrine;
 window.vitrinePoserRadar=vitrinePoserRadar;
 window.vtActions=vtActions;

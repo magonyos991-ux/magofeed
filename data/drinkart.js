@@ -1485,6 +1485,10 @@ ART["prime"]=function(d){
 // nom du parfum ecrit sous le bandeau RAMUNE.
 ART["ramune"]=function(d){
   var c=d.color||'#5dade2', id=d.id;
+  /* Le bandeau dit RAMUNE seulement si c'en est une (marque Ramune, ou le mot
+     dans le nom). Sinon, la vraie marque : mesuré le 18/12, « Sangaria Melon
+     Soda » portait RAMUNE sur son étiquette — un dessin qui contredit la fiche. */
+  var bandeau=(/ramune/i.test(String(d.name||''))||/^ramune$/i.test(String(d.brand||'')))?'RAMUNE':String(d.brand||'').toUpperCase().replace(/&/g,'&amp;').replace(/</g,'&lt;').slice(0,9);
   // Parfum = nom sans prefixe de marque
   var fl=String(d.name||'').replace(/ramune/ig,'').replace(new RegExp(String(d.brand||''),'ig'),'').replace(/\s+/g,' ').trim()||'Original';
   var n=fl.length;
@@ -1546,7 +1550,7 @@ ART["ramune"]=function(d){
   +'<rect x="85" y="234" width="70" height="50" rx="3" fill="#c0392b"/>'
   +'<rect x="88" y="238.5" width="64" height="41" rx="2" fill="url(#rb'+id+')"/>'
   +'<rect x="88" y="238.5" width="64" height="4" fill="#fff" opacity="0.25"/>'
-  +'<text x="120" y="263.5" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" textLength="46" lengthAdjust="spacingAndGlyphs" stroke="'+shade(c,-0.4)+'" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round">RAMUNE</text>'
+  +'<text x="120" y="263.5" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" textLength="'+(bandeau.length>6?56:46)+'" lengthAdjust="spacingAndGlyphs" stroke="'+shade(c,-0.4)+'" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round">'+bandeau+'</text>'
   // parfum en dessous, en petit, sur pastille blanche
   +'<rect x="87" y="289" width="66" height="16" rx="8" fill="#fff" opacity="0.93"/>'
   +'<text x="120" y="300.5" text-anchor="middle" font-size="'+ffs+'" font-weight="700" fill="'+dk+'"'+tfit+'>'+String(fl).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</text>'
