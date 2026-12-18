@@ -73,8 +73,8 @@ await pg.evaluate(()=>document.querySelector("#vitrine-saveurs .vt-saveur").clic
 const r6b=await pg.evaluate(()=>({on:!!document.querySelector("#s-search.on"),q:(document.getElementById("q")||{}).value}));
 ok("6b. toucher une saveur ouvre la recherche sur ce mot",r6b.on&&r6b.q===r6.mot,JSON.stringify(r6b));
 await pg.evaluate(()=>{try{show("home");}catch(e){}});await pg.waitForTimeout(400);
-const scan=await pg.evaluate(async()=>{const p=document.querySelector(".vt-scan-pill");const b=p&&p.getBoundingClientRect();p&&p.click();await new Promise(r=>setTimeout(r,700));return{w:b?b.width:0,on:!!document.querySelector("#s-scan.on"),ecran:[...document.querySelectorAll(".screen.on")].map(e=>e.id).join(",")};});
-ok("7. le bouton scanner de la recherche ouvre le scanner (cible d'au moins 36 px)",scan.on&&scan.w>=36,JSON.stringify(scan));
+const scan=await pg.evaluate(async()=>{const pill=document.querySelector(".vt-scan-pill");const n=document.querySelector('#nav .ntab[data-screen="scan"]');const b=n.querySelector("svg").getBoundingClientRect();n.click();await new Promise(r=>setTimeout(r,700));return{pilule:getComputedStyle(pill).display,w:Math.round(b.width),on:!!document.querySelector("#s-scan.on")};});
+ok("7. un seul scanner orange : le disque central (62 px) ouvre le scanner, la pastille de la recherche est retirée",scan.on&&scan.w>=56&&scan.pilule==="none",JSON.stringify(scan));
 await ctx.close();
 
 /* 8-10 : un nouvel arrivant, les gestes */
@@ -133,7 +133,7 @@ await ctx.close();
 /* 13. sombre + vitesse */
 ({ctx,pg}=await ouvrir({magoDark:"1"},true));
 await poserMagasins(pg);
-const sombre=await pg.evaluate(()=>{document.body.classList.add("dark");const c=vtCouleur({color:"#e74c3c"});const h=c.replace("#","");const l=(0.299*parseInt(h.substr(0,2),16)+0.587*parseInt(h.substr(2,2),16)+0.114*parseInt(h.substr(4,2),16))/255;const n=document.querySelector('#nav .ntab[data-screen="scan"]').getBoundingClientRect();return{c,l,w:n.width};});
+const sombre=await pg.evaluate(()=>{document.body.classList.add("dark");const c=vtCouleur({color:"#e74c3c"});const h=c.replace("#","");const l=(0.299*parseInt(h.substr(0,2),16)+0.587*parseInt(h.substr(2,2),16)+0.114*parseInt(h.substr(4,2),16))/255;const n=document.querySelector('#nav .ntab[data-screen="scan"] svg').getBoundingClientRect();return{c,l,w:n.width};});
 ok("13a. en sombre, une carte rouge reste éclatante ; le scanner central fait au moins 56 px",sombre.l>0.3&&sombre.w>=56,JSON.stringify(sombre));
 const t=await pg.evaluate(()=>{const a=performance.now();for(let i=0;i<10;i++){renderVitrine();renderPourToi();}return (performance.now()-a)/10;});
 ok("13. découverte + saveurs + Pour toi se dessinent en moins de 40 ms",t<40,t.toFixed(1)+" ms");

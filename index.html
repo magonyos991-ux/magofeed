@@ -416,6 +416,12 @@ try{
         <div class="ob-tag">Magofeed · 1 sur 5</div>
         <div class="ob-title">Bienvenue sur Magofeed</div>
         <div class="ob-desc">L'app communautaire qui localise les boissons rares et exotiques — 100% sans alcool — dans les magasins autour de toi.</div>
+        <!-- Vitrine : les trois écrans d'explication tiennent ici en trois lignes -->
+        <div class="vt-ob-promesses" aria-hidden="false">
+          <div><b>Cherche</b><span>Tu vois quels magasins l'ont près de toi.</span></div>
+          <div><b>Scanne</b><span>Un code-barre ou une photo suffit.</span></div>
+          <div><b>Chasse</b><span>La communauté t'aide à trouver l'introuvable.</span></div>
+        </div>
       </div>
       <div class="ob-slide" id="ob-1">
         <div class="ob-visual">
@@ -1560,9 +1566,9 @@ try{
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 12h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
       <span class="ntab-lbl" id="nt-scan">Scanner</span>
     </div>
-    <div class="ntab" data-screen="discover" onclick="navTo('discover')" role="button" tabindex="0" aria-label="Découvrir" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();navTo('discover');}">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 20s-7-4.5-7-9.5A3.5 3.5 0 0112 7a3.5 3.5 0 017 3.5C19 15.5 12 20 12 20z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-      <span class="ntab-lbl" id="nt-disc">Découvrir</span>
+    <div class="ntab" data-screen="discover" onclick="navTo('discover')" role="button" tabindex="0" aria-label="Chasse" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();navTo('discover');}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></svg>
+      <span class="ntab-lbl" id="nt-disc">Chasse</span>
       <span class="ntab-badge" id="nt-disc-badge" hidden aria-hidden="true"></span>
     </div>
     <div class="ntab" data-screen="profile" onclick="navTo('profile')" role="button" tabindex="0" aria-label="Profil" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();navTo('profile');}">
@@ -8612,7 +8618,7 @@ function setLang(l){
     "t-disc":T.disc,"t-disc-sub":T.discSub,"t-stores":T.stores,
     "t-profile":T.profile,"t-badges":T.badges,"t-activity":T.activity,
     "t-noact":T.noact,"nt-home":T.home,"nt-search":T.chercher,
-    "nt-scan":T.scan,"nt-disc":T.discover,"nt-profile":T.profil,
+    "nt-scan":T.scan,"nt-disc":tr("Chasse"),"nt-profile":T.profil,   /* « Chasse » : l'écran s'appelle « La chasse » ; « Découvrir » sous un cœur faisait chercher des favoris */
     "t-sig":T.sig,"t-conf":T.conf,"r-stock":T.rstock,
     "r-rupture":T.rrupture,"r-fake":T.rfake,"r-new":T.rnew,
     "t-leaderboard":T.leaderboard
@@ -9785,7 +9791,7 @@ var TIER_COLORS=["#cd7f32","#c0c0c0","#ffd700","#5ec8d8","#8ab6ff"];
 function badgeDefs(){
   var T=LANGS[curLang]||LANGS.fr;
   return [
-    {key:"scan",emoji:"",name:T.badgeScan||"Scanneur",tiers:[1,15,50,150,500],value:Object.keys(scanCounts).length},
+    {key:"scan",emoji:"",name:T.badgeScan||"Scanneur",tiers:[1,15,50,150,500],value:scansAcquis()},   /* vrais scans + acquis gelé (noterVue) */
     {key:"explorer",emoji:"",name:T.badgeExplorer||"\u00C9claireur",tiers:[1,5,15,40,100],value:Object.keys(contributedStores).length},
     {key:"reliable",emoji:"\u2713",name:T.badgeReliable||"Fiable",tiers:[3,15,50,150,400],value:userStats.confirms||0},
     {key:"discoverer",emoji:"",name:"D\u00e9couvreur",tiers:[1,5,15,40,100],value:userStats.discAccepted||0},
@@ -10850,7 +10856,7 @@ function adopterScoreServeur(){
 }
 function updateProfileStats(){
   try{checkBadges();}catch(e){}
-  var _scn=0;try{_scn=Object.keys(scanCounts||{}).length;}catch(e){}
+  var _scn=0;try{_scn=scansAcquis();}catch(e){}
   var _st=function(id,v){var el=document.getElementById(id);if(el)el.textContent=(v==null?0:v);};
   _st("stat-scans",_scn);
   _st("stat-disc",userStats.discAccepted||0);
@@ -11599,6 +11605,7 @@ function recordScan(code,name,brand,cat,src,drinkId){
   ["storeId","storeFbId","storeName","storeLat","storeLng","taggedAt","price","priceAt","disc"].forEach(function(k){if(ancien[k]!=null)entree[k]=ancien[k];});
   if(src==="discovery")entree.disc=true;
   scanHist.unshift(entree);
+  noterScanReel(codeNu(code));   /* un vrai scan : il fait progresser le badge des scanneurs */
   scanHist=scanHist.slice(0,50);
   try{localStorage.setItem("magoScanHist",JSON.stringify(scanHist));}catch(e){/* quota */}
   // Copie privee cote serveur : le journal survit au changement de telephone.
@@ -15315,7 +15322,7 @@ function pick(d){
     window.addEventListener("fbStoresLoaded", onReady, {once: true});
     return;
   }
-  curSel=d;setAccent(d);incrementScan(d.id);
+  curSel=d;setAccent(d);noterVue(d.id);   /* une vue, pas un scan : voir noterVue */
   recents=[d].concat(recents.filter(function(r){return r.id!==d.id;})).slice(0,4);
   renderRecents();renderResults();show("results");
   // Ouvrir une boisson = atterrir TOUJOURS sur la carte (meme sans magasin connu :
@@ -16099,14 +16106,14 @@ function updateGreeting(){
   if(curLang&&curLang!=="fr"){el.textContent=(LANGS[curLang]||LANGS.fr).greeting;return;}
   var h=(new Date()).getHours();
   var hello=(h>=18||h<5)?"Bonsoir":"Bonjour";
-  var nm=(userPseudo&&userPseudo!=="Explorateur"&&userPseudo.length<=18)?(", "+userPseudo):"";
+  var nm=(userPseudo&&userPseudo!=="Explorateur"&&userPseudo.length<=18&&!pseudoEstAuto(userPseudo))?(", "+userPseudo):"";   /* pas « Bonjour, Lynx Ultra 811 » : ce nom-là, la personne ne l'a pas choisi */
   /* UNE SEULE LIGNE. « Bonsoir, Yassine — que boit-on ? » passait a la ligne
      sur un telephone et coupait « boit-on » en deux : « que boit- / on ? ».
      Un titre casse en deux, c'est la premiere chose qui fait amateur.
      Quand le prenom est la, il porte deja toute la chaleur de la phrase : la
      question en plus ne sert a rien et ne tient pas. Sans prenom, la ligne est
      courte et la question tient sans probleme. */
-  el.textContent=hello+nm+(nm?"":" \u2014 que boit-on ?");
+  el.textContent=hello+nm+((nm||window.MAGO_VITRINE)?"":" \u2014 que boit-on ?");   /* Vitrine : « Bonjour » tout court (Ilias, 18/12) */
 }
 function renderMissions(){
   var host=document.getElementById("missions-card");if(!host)return;
@@ -32558,6 +32565,31 @@ function showRouteToStore(lat,lng,store,sansCompter){
    SCAN COUNTS & RATINGS
 ================================ */
 function incrementScan(id){scanCounts[id]=(scanCounts[id]||0)+1;ecrire("magoscans",scanCounts);if(!isAdmin&&window.fbIncrementScanCount)window.fbIncrementScanCount(id);}
+/* ══ VUES, SCANS, CONFIRMATIONS : TROIS GESTES, TROIS COMPTEURS (18/12/2026) ══
+   AVANT : ouvrir une fiche appelait incrementScan. Un nouvel arrivant
+   recevait « Badge Scanneur Bronze débloqué ! » sans avoir rien scanné
+   (mesuré le 18/12 dans un iPhone simulé).
+   MAINTENANT :
+   - une VUE (ouvrir une fiche) : magoVues, local ; elle alimente toujours le
+     compteur communautaire stats/scanCounts, qui mesure la POPULARITÉ (« les
+     plus consultées ») et dont l'historique reste intact ;
+   - un SCAN (code-barre ou photo reconnus, recordScan) : magoScansReels ;
+   - une CONFIRMATION en magasin : inchangée (userStats.confirms, serveur).
+   L'ACQUIS EST GARDÉ : à la première ouverture de cette version, le nombre de
+   boissons comptées jusque-là (scanCounts, vues et scans mêlés) est figé dans
+   magoScanBase. Badge et statistique « Scans » = cette base + les vrais scans
+   à venir. Aucun niveau ne baisse, aucun compteur n'est remis à zéro ;
+   seules les VUES cessent de faire progresser le badge des scanneurs. */
+function noterVue(id){
+  try{var v=lireJSON("magoVues",{});v[id]=(v[id]||0)+1;ecrire("magoVues",v);}catch(e){}
+  if(!isAdmin&&window.fbIncrementScanCount)window.fbIncrementScanCount(id);
+}
+function noterScanReel(cle){try{var s=lireJSON("magoScansReels",{});s[cle]=(s[cle]||0)+1;ecrire("magoScansReels",s);}catch(e){}}
+function scansAcquis(){
+  var base=null;try{base=localStorage.getItem("magoScanBase");}catch(e){}
+  if(base===null){base=String(Object.keys(scanCounts||{}).length);try{localStorage.setItem("magoScanBase",base);}catch(e){}}
+  return (Number(base)||0)+Object.keys(lireJSON("magoScansReels",{})).length;
+}
 function renderTopScanned(){
   var el=document.getElementById("top-scanned");if(!el)return;
   var sorted=DRINKS.slice().sort(function(a,b){return(scanCountsGlobal[b.id]||0)-(scanCountsGlobal[a.id]||0);}).slice(0,5);
@@ -34315,7 +34347,10 @@ function obNext(){
   var t=Date.now();
   if(window._obDernierAppui&&t-window._obDernierAppui<420)return;
   window._obDernierAppui=t;
-  if(obStep<OB_TOTAL-1){obGoTo(obStep+1);return;}
+  /* Vitrine : deux écrans, pas cinq (Ilias, 18/12). Le premier porte les trois
+     promesses en trois lignes ; le suivant est le pseudo. Les diapositives 2 à 4
+     restent dans la page (repli magoVitrine=0), on ne fait que les sauter. */
+  if(obStep<OB_TOTAL-1){obGoTo(window.MAGO_VITRINE?OB_TOTAL-1:obStep+1);return;}
   /* Champ VIDE : la personne ne veut pas choisir. On lui en donne un et on la
      laisse entrer — « Passer » est cache sur cette etape, la refuser ici
      l'enfermerait dans le premier ecran sans aucune sortie. Champ trop COURT
@@ -34590,11 +34625,18 @@ function initSplash(){
    premier lancement (modifiable a tout moment). Avant, "Magonyos" etait le
    pseudo par defaut de tout le monde : chaque nouvel utilisateur croyait
    etre sur le compte du fondateur et le classement devenait illisible. */
+function pseudoEstAuto(p){
+  var m=/^(\S+) (\S+) (\d{3})$/.exec(String(p||""));
+  if(!generatePseudo.listes){try{generatePseudo();}catch(e){}}
+  var L=generatePseudo.listes;   /* les deux listes vivent DANS generatePseudo (mots tirés, pas à traduire) */
+  return !!(m&&L&&L[0].indexOf(m[1])>=0&&L[1].indexOf(m[2])>=0);
+}
 function generatePseudo(){
   /* Des noms qu'on a envie de garder : animaux au caractere marque + mots
      epicenes (qui s'accordent avec tout, pas de « Panthere Dore »). */
   var animaux=["Jaguar","Panth\u00E8re","Faucon","Loup","Cobra","Lynx","Ph\u00E9nix","Puma","Condor","Orque","Grizzly","Tigre"];
   var boissons=["Nocturne","Solaire","\u00C9clair","Sauvage","N\u00E9on","Cosmique","Polaire","Ultra","Mystique","Turbo","Magn\u00E9tique","Supr\u00EAme"];
+  if(!generatePseudo.listes)generatePseudo.listes=[animaux,boissons];
   var a=animaux[Math.floor(Math.random()*animaux.length)];
   var b=boissons[Math.floor(Math.random()*boissons.length)];
   return a+" "+b+" "+String(Math.floor(100+Math.random()*900));

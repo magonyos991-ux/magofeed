@@ -295,6 +295,16 @@ document.addEventListener("error",vtFiletImage,true);
   sc.addEventListener("scroll",function(){if(att)return;att=true;requestAnimationFrame(function(){att=false;var c=sc.scrollTop>40;if(c!==etat){etat=c;home.classList.toggle("vt-compact",c);}});},{passive:true});
 })();
 
+/* 3. INTRODUCTION EN DEUX ÉCRANS : les étiquettes « 1 sur 5 » deviennent
+      « 1 sur 2 » et « 2 sur 2 » ; les points 2 à 4 disparaissent (CSS). */
+(function(){
+  if(!window.MAGO_VITRINE)return;
+  function poser(){var a=document.querySelector("#ob-0 .ob-tag"),b=document.querySelector("#ob-4 .ob-tag");
+    if(a)a.textContent=tr("Magofeed · 1 sur 2");if(b)b.textContent=tr("Magofeed · 2 sur 2");}
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",poser);else poser();
+  setTimeout(poser,600);
+})();
+
 window.renderVitrine=renderVitrine;
 window.vitrinePoserRadar=vitrinePoserRadar;
 window.vtActions=vtActions;
