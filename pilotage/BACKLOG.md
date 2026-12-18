@@ -202,13 +202,13 @@ vignette de carte en haut) : la 1. L'info utile d'abord (quelle boisson, où, à
 de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écrit, pas en maquettes séparées.
 
 ## T-015 · Fiche boisson : design des détails
-- statut: a-faire
-- autonomie: auto
+- statut: en-cours
+- autonomie: ilias
 - priorite: 2
 - tentatives: 0
 - depend: T-014
 - source: Ilias 11/12 — « le design des détails de boisson »
-- branche:
+- branche: exp/vitrine
 - preuve:
 L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
 
@@ -291,12 +291,12 @@ Piste : lire le cache tout de suite et l'afficher, puis laisser Firestore le rem
 écraser des données fraîches par le cache. Quand c'est corrigé : transformer l'accroc T-021 de l'essai en contrôle (« < 2 s »).
 
 ## T-022 · Fiche boisson : la distance vient du cache, pas de ma position
-- statut: a-faire
-- autonomie: auto
+- statut: en-cours
+- autonomie: ilias
 - priorite: 2
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — « Magasin 2 — 380 m » sur la fiche, 349 m sur la carte pour le même magasin
-- branche:
+- branche: exp/vitrine
 - preuve:
 Les magasins relus du cache hors ligne gardent `dist` du dernier passage. La fiche (« Le plus proche qui l'a » et la
 liste) l'affiche tel quel ; la carte, elle, recalcule. Deux distances pour un même magasin, et la plus fausse sur la
