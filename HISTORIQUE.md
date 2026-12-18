@@ -1112,5 +1112,6 @@ Space Grotesk, contraste AA calculé). Preuve : outils/essai-dessin-generique.mj
 **18/12/2026 — le rond « i » de la carte suit l'en-tete (T-020, cycle autonome).** La hauteur de l'en-tete de la carte
 (--exhead) etait mesuree une seule fois, avant que les puces de filtre soient dessinees : le rond « i » et le haut de la
 feuille restaient 20 a 30 px trop haut, a moitie sous les puces. exploreSuivreTete la remesure a chaque changement de taille
-(ResizeObserver, remesure manuelle sur les vieux iPhone). Preuve : outils/essai-rond-legende.mjs (7/15 avant, 15/15 ×3 apres). La feuille, posee en pixels,
-est reposee dans son etat a chaque remesure : sinon « Voir la liste » glissait (vu aux captures du premier jet).
+(ResizeObserver, remesure manuelle sur les vieux iPhone). Preuve : outils/essai-rond-legende.mjs (11/19 avant, 19/19 ×3 apres). La feuille, posee en pixels,
+voit son decalage recalcule a chaque remesure (sinon « Voir la liste » glissait), sans rien reafficher pendant une fiche
+magasin ou un itineraire (refus du controle independant sur un premier jet, corrige).

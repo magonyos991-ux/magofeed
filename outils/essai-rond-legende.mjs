@@ -13,7 +13,8 @@
         le rond et la feuille suivent ;
      3. l'en-tete rapetisse de nouveau : ils remontent (pas de trou) ;
      4. l'ecran change de taille (iPhone tourne, fenetre plus etroite) ;
-     5. fermer puis rouvrir : toujours juste.
+     5. fermer puis rouvrir : toujours juste ;
+     6. fiche magasin ouverte, 7. itineraire : la remesure ne reaffiche rien.
    Et a chaque fois, la part visible de la feuille (« Voir la liste ») ne
    bouge pas : elle est posee en pixels, une remesure oubliee la ferait
    glisser (vu aux captures du premier correctif).
@@ -156,6 +157,45 @@ let m5=await mesurer();
 verifier("5 : apres reouverture, --exhead est juste",juste(m5),decrire(m5));
 verifier("5 : le rond est sous l'en-tete",sous(m5),decrire(m5));
 verifier("5 : l'apercu de la feuille est le meme qu'a la premiere ouverture",m1&&m5&&Math.abs(m5.vue-m1.vue)<=1,"visible 1="+(m1&&m1.vue)+" 5="+(m5&&m5.vue));
+
+/* 6 et 7. Une remesure ne doit RIEN reafficher d'autre que la feuille a sa
+   place : ni le statut, ni les boutons flottants, ni la feuille rangee pendant
+   un itineraire. Un premier jet appelait setExploreSheet, qui reaffichait tout
+   par-dessus la fiche magasin et la banniere de route (vu par le controle). */
+const etatVisible=()=>pg.evaluate(()=>{
+  const st=document.getElementById("explore-status"), fab=document.getElementById("explore-add-fab"), sh=document.getElementById("explore-sheet");
+  return {statut:st?st.style.display:"", fab:fab?fab.style.opacity:"", feuille:sh?sh.style.transform:""};
+});
+const grandir=(id,h)=>pg.evaluate(([id,h])=>{
+  const c=document.getElementById("explore-chips");
+  const d=document.createElement("div");d.id=id;d.style.cssText="height:"+h+"px;flex:0 0 100%";
+  c.parentNode.insertBefore(d,c.nextSibling);
+},[id,h]);
+/* 6. Fiche d'un magasin ouverte (le vrai exploreShowCard). */
+await pg.evaluate(()=>{const s=(window._exploreRawList&&window._exploreRawList[0])||{id:"o880000000",name:"Magasin 0",lat:50.84,lng:4.35,drinks:[],confirmations:{}};exploreShowCard(s);});
+await dors(500);
+const c6a=await etatVisible();
+await grandir("essai-rangee3",30);
+await dors(500);
+const c6b=await etatVisible();
+verifier("6 : fiche magasin ouverte, les boutons flottants restent caches",c6a.fab===c6b.fab,"avant="+c6a.fab+" apres="+c6b.fab);
+verifier("6 : fiche magasin ouverte, le statut ne reapparait pas",c6a.statut===c6b.statut,"avant="+c6a.statut+" apres="+c6b.statut);
+try{await pg.evaluate(()=>{if(typeof exploreHideCard==="function")exploreHideCard();});}catch(e){}
+/* 7. Itineraire : l'etat que pose le code de route (feuille rangee a 110 %,
+   statut et boutons caches, banniere #route-banner). */
+await pg.evaluate(()=>{
+  const sh=document.getElementById("explore-sheet");sh.style.transform="translateY(110%)";
+  const st=document.getElementById("explore-status");if(st)st.style.display="none";
+  setExploreFab(false);
+  const b=document.createElement("div");b.id="route-banner";document.getElementById("explore-map-host").appendChild(b);
+});
+await dors(300);
+const c7a=await etatVisible();
+await grandir("essai-rangee4",30);
+await dors(500);
+const c7b=await etatVisible();
+verifier("7 : itineraire, la feuille reste rangee",c7b.feuille==="translateY(110%)",c7b.feuille);
+verifier("7 : itineraire, statut et boutons restent caches",c7a.statut===c7b.statut&&c7a.fab===c7b.fab,JSON.stringify(c7a)+" -> "+JSON.stringify(c7b));
 
 verifier("aucune erreur JavaScript",erreurs.length===0,erreurs.slice(0,3).join(" | "));
 await ctx.close(); await nav.close(); srv.close();

@@ -29020,10 +29020,21 @@ function exploreSuivreTete(host){
       /* La feuille est posee en PIXELS (translateY calcule sur sa hauteur du
          moment) : quand --exhead change, sa hauteur change et l'ancien
          decalage la ferait glisser de la difference (vu aux captures : la
-         barre « Voir la liste » descendait de 30 px). On la repose dans le
-         meme etat, sans son ; jamais pendant que le doigt la tire. */
+         barre « Voir la liste » descendait de 30 px). On recalcule SEULEMENT
+         son decalage. Pas setExploreSheet : il reaffiche aussi le statut, les
+         boutons flottants et les fleches, qui seraient revenus par-dessus un
+         itineraire ou une fiche magasin ouverte (vu par le controle).
+         On ne touche a rien pendant que le doigt la tire, pendant un
+         itineraire (feuille rangee en %, bandeau de route), ni si elle n'a
+         pas encore d'etat. */
       var sh=document.getElementById("explore-sheet");
-      if(sh&&sh._sheetState&&!sh.classList.contains("dragging"))setExploreSheet(sh._sheetState,true);
+      if(!sh||!sh._sheetState||sh.classList.contains("dragging"))return;
+      if(document.getElementById("route-banner")||String(sh.style.transform).indexOf("%")!==-1)return;
+      var sH=sh.offsetHeight,hH=host.offsetHeight;
+      if(!sH||!hH)return;
+      var off=Math.max(0,sH-sheetVisibleFor(sh._sheetState,sH,hH));
+      sh.style.transform="translateY("+off+"px)";
+      sh._off=off;
     }catch(e){}
   };
   poser();

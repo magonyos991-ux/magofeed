@@ -270,7 +270,7 @@ enseignes » alors que c'est la couleur de statut qui s'applique : le corriger. 
 - tentatives: 0
 - source: contrôle indépendant de T-003 (12/12) — deux captures du même code, rond « i » décalé d'environ 30 px
 - branche: auto/t-020
-- preuve: outils/essai-rond-legende.mjs — 7/15 avant (131 px poses pour 153 px reels des l'ouverture), 15/15 ×3 apres ; branche dans pages.yml
+- preuve: outils/essai-rond-legende.mjs — 11/19 avant (131 px poses pour 153 px reels des l'ouverture), 19/19 ×3 apres ; branche dans pages.yml
 openExploreMap mesure la hauteur de l'en-tête (--exhead) une seule fois, deux images après l'ouverture. Si les puces
 de filtre ou la police arrivent après, l'en-tête grandit et le rond « i » (#explore-legend-btn) reste trop haut.
 Mesurer d'abord (essai qui ouvre la carte, ajoute les puces après coup, compare la position du rond au bas de
