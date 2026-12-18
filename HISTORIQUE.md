@@ -1108,3 +1108,8 @@ maintenant zéro hors administration et joue 29 gestes dans les dix langues.
 générique : une canette étroite dont la carte de boisson ne montre que le milieu, nom à 4-9 px, « 33cl » sur des canettes
 de 25, eaux en canette. Refait dans data/drinkart.js (cinq formes selon le format puis la catégorie, étiquette blanche en
 Space Grotesk, contraste AA calculé). Preuve : outils/essai-dessin-generique.mjs (rouge 11/17 avant, vert 17/17 après).
+
+**18/12/2026 — le rond « i » de la carte suit l'en-tete (T-020, cycle autonome).** La hauteur de l'en-tete de la carte
+(--exhead) etait mesuree une seule fois, avant que les puces de filtre soient dessinees : le rond « i » et le haut de la
+feuille restaient 20 a 30 px trop haut, a moitie sous les puces. exploreSuivreTete la remesure a chaque changement de taille
+(ResizeObserver, remesure manuelle sur les vieux iPhone). Preuve : outils/essai-rond-legende.mjs (4/12 avant, 12/12 ×3 apres).

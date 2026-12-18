@@ -2,6 +2,12 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 18/12/2026 (soir) — le rond « i » de la carte ne passe plus sous les filtres (T-020)
+- **Changé dans l'app** : sur la carte des magasins, le petit rond « i » (ce que veulent dire les couleurs) et le haut de
+  la liste des magasins se posent toujours juste sous les filtres, même quand l'en-tête grandit après l'ouverture
+  (filtres dessinés en retard, police, titre long sur deux lignes, iPhone tourné). Avant, ils restaient 20 à 30 px trop haut.
+- Avant : essai-rond-legende 4/12 (131 px posés pour 153 px réels dès l'ouverture). Après : 12/12, trois fois sur trois ; branché dans pages.yml.
+
 ## 18/12/2026 (matin) — le dessin des boissons sans photo officielle (T-016)
 - **Changé dans l'app** : les 272 boissons qui n'ont pas de photo (et toutes les découvertes de la communauté) ont un
   dessin refait : la bonne forme (brique pour les jus et laits, bouteille pour les eaux, sports et thés glacés, canette

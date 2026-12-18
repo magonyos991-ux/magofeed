@@ -29000,6 +29000,33 @@ function montrerMagasinSurCarte(lat, lng, nom, magasin){
     }, 420);
   }
 }
+/* T-020. --exhead place deux choses sous l'en-tete de la carte : le haut de la
+   feuille des magasins et le rond « i » de la legende. Mesuree une seule fois,
+   elle etait fausse des que l'en-tete grandissait APRES (puces de filtre,
+   police arrivee en retard, titre sur deux lignes, iPhone tourne) : le rond
+   restait a moitie sous les puces, environ 20 a 30 px trop haut.
+   Un ResizeObserver remesure a chaque changement de taille de l'en-tete,
+   dans les deux sens. Pose une seule fois par carte. En-tete cache (carte
+   fermee, offsetHeight 0) : on ne touche a rien, la reouverture remesure. */
+function exploreSuivreTete(host){
+  var hd=host&&(host.querySelector("#explore-head")||host.firstElementChild);
+  if(!hd)return;
+  var poser=function(){
+    try{
+      if(!hd.offsetHeight)return;
+      var v=(hd.offsetHeight+8)+"px";
+      if(host.style.getPropertyValue("--exhead")!==v)host.style.setProperty("--exhead",v);
+    }catch(e){}
+  };
+  poser();
+  if(!host._teteSuivie){
+    host._teteSuivie=true;
+    try{
+      if(typeof window.ResizeObserver==="function")new window.ResizeObserver(poser).observe(hd);
+      else window.addEventListener("resize",poser);
+    }catch(e){}
+  }
+}
 function openExploreMap(opts){
   window._lastExploreOpts=opts;   // pour le bouton « Reessayer » en cas d'echec
   window._exploreMapFailed=false;
@@ -29028,14 +29055,18 @@ function openExploreMap(opts){
   // On n'annonce PAS « 0 magasin · 0 en stock » avant d'avoir cherche : c'est
   // faux, et c'est ce chiffre qui restait affiche quand la carte ne chargeait
   // pas. Tant qu'on ne sait pas, on le dit.
-  setTimeout(function(){try{renderExploreChips();exploreSetHeader(null,null);}catch(e){}},60);
+  setTimeout(function(){try{renderExploreChips();exploreSetHeader(null,null);}catch(e){}
+    /* Sans ResizeObserver (iOS plus vieux que 13.4), rien ne previent que les
+       puces ont fait grandir l'en-tete : on remesure ici, a la main. */
+    try{var _h=document.getElementById("explore-map-host");if(_h)exploreSuivreTete(_h);}catch(e){}
+  },60);
   [420,950].forEach(function(t){setTimeout(function(){try{if(exploreMap)exploreMap.invalidateSize();}catch(e){}},t);});
   var host=document.getElementById("explore-map-host");
   if(!host){
     host=document.createElement("div");
     host.id="explore-map-host";
     host.style.cssText="position:fixed;inset:0;z-index:4100;background:var(--app-bg);display:none;flex-direction:column";
-    host.innerHTML='<div style="position:relative;z-index:1250;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:linear-gradient(180deg,var(--app-bg),color-mix(in srgb,var(--app-bg) 90%,transparent) 74%,transparent)">'+
+    host.innerHTML='<div id="explore-head" style="position:relative;z-index:1250;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:linear-gradient(180deg,var(--app-bg),color-mix(in srgb,var(--app-bg) 90%,transparent) 74%,transparent)">'+
         '<div style="display:flex;align-items:center;gap:8px">'+
           '<div onclick="closeExploreMap()" role="button" tabindex="0" aria-label="Retour" onkeydown="if(event.key===\'Enter\'){closeExploreMap();}" style="width:40px;height:40px;border-radius:13px;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:19px;color:var(--s1);cursor:pointer;flex-shrink:0">←</div>'+
           '<div id="explore-thumb" onclick="if(typeof openDrinkZoom===\'function\'&&curSel)openDrinkZoom();" role="button" tabindex="0" aria-label="Agrandir la photo" onkeydown="if(event.key===\'Enter\'){if(typeof openDrinkZoom===\'function\'&&curSel)openDrinkZoom();}" style="display:none;width:44px;height:44px;border-radius:12px;overflow:hidden;background:#fff;border:1px solid var(--border);align-items:center;justify-content:center;flex-shrink:0;cursor:pointer"></div>'+
@@ -29124,12 +29155,11 @@ function openExploreMap(opts){
     host.classList.add("in");
     /* Hauteur reelle de l'en-tete (retour + titre + ville + filtres + encoche) :
        la feuille s'arrete juste en dessous, donc sa poignee reste TOUJOURS
-       attrapable. Mesuree, parce qu'elle change avec la taille de l'ecran et
-       le nombre de puces de filtre. */
-    try{
-      var _hd=host.querySelector("#explore-head")||host.firstElementChild;
-      if(_hd&&_hd.offsetHeight)host.style.setProperty("--exhead",(_hd.offsetHeight+8)+"px");
-    }catch(e){}
+       attrapable, et le rond « i » se pose juste sous les puces. Mesuree,
+       puis SUIVIE (exploreSuivreTete) : une seule mesure ici arrivait avant
+       les puces de filtre (dessinees 60 ms apres l'ouverture), et l'en-tete
+       grandit encore avec la police ou un titre sur deux lignes. */
+    exploreSuivreTete(host);
     // Feuille remise a l'apercu a chaque ouverture : sans ca elle rouvrait
     // dans l'etat laisse la fois d'avant, parfois a moitie hors de l'ecran.
     try{ initExploreSheetDrag(); setExploreSheet("min",true); }catch(e){}

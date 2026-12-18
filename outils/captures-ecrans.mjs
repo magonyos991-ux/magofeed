@@ -230,7 +230,11 @@ async function capturerVersion(racine, dossier, etiquette) {
              du meme code. C'est un defaut de l'app (note dans BACKLOG, T-020) ;
              ici on refait la mesure de l'app une fois l'ecran stable, pour
              photographier l'etat que l'app vise, et on note dans le rapport
-             quand elle etait fausse. */
+             quand elle etait fausse.
+             18/12/2026 : l'app suit maintenant l'en-tete (T-020, ResizeObserver)
+             et l'en-tete porte enfin l'id « explore-head » — avant, ce
+             querySelector ne trouvait rien et la correction ne jouait jamais.
+             Elle reste comme filet : exhead_corrige doit rester vide. */
           const exhead = await pg.evaluate(() => {
             const hd = document.querySelector("#explore-head");
             const host = hd && hd.parentElement;

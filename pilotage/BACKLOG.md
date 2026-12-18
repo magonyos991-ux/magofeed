@@ -264,13 +264,13 @@ au lieu de compléter en gris (pileGroupeIcone). (b) le commentaire de la carte 
 enseignes » alors que c'est la couleur de statut qui s'applique : le corriger. Étendre essai-carte-piles à ces cas.
 
 ## T-020 · Carte : le rond « i » peut rester trop haut, sur les puces de filtre
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - source: contrôle indépendant de T-003 (12/12) — deux captures du même code, rond « i » décalé d'environ 30 px
-- branche:
-- preuve:
+- branche: auto/t-020
+- preuve: outils/essai-rond-legende.mjs — 4/12 avant (131 px poses pour 153 px reels des l'ouverture), 12/12 ×3 apres ; branche dans pages.yml
 openExploreMap mesure la hauteur de l'en-tête (--exhead) une seule fois, deux images après l'ouverture. Si les puces
 de filtre ou la police arrivent après, l'en-tête grandit et le rond « i » (#explore-legend-btn) reste trop haut.
 Mesurer d'abord (essai qui ouvre la carte, ajoute les puces après coup, compare la position du rond au bas de
