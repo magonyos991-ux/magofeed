@@ -213,17 +213,20 @@ de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écri
 L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
 
 ## T-016 · Images des boissons sans photo officielle
-- statut: en-cours
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-003
 - source: Ilias 11/12 — « les images de boissons qui n'ont pas de photo officiel »
 - branche: auto/t-016
-- preuve:
+- preuve: outils/essai-dessin-generique.mjs rouge avant (11 rouges sur 17 : marque a 4-9 px dans la carte, volume coupe ou faux, eaux en canette, contraste, police), vert ×3 apres (17/17, aussi en police de repli) ; branche dans pages.yml ; porte et controle independant : voir pilotage/etat/
 Partir de data/drinkart.js (gabarits par marque + gabarit générique). Mesurer d'abord combien de fiches tombent sur le
 gabarit générique. Viser un dessin propre et reconnaissable (forme du contenant, couleurs de la saveur, nom écrit en texte).
 **Ne jamais imiter le logo officiel d'une marque** : nom en typographie maison, forme générique. Méthode commune.
+Choix (3 pistes rendues et comparees : A contenant realiste plein cadre avec etiquette blanche / B etiquette a plat sans
+contenant / C silhouette fine, marque a la verticale) : la A. B coupe les noms longs et ressemble aux monogrammes refuses ;
+C se lit la tete penchee et reste un baton dans la liste. A garde la forme du produit, le nom en grand dans la carte, zero logo imite.
 
 ## T-017 · Liste et recherche de magasins
 - statut: a-faire

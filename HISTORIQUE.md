@@ -1103,3 +1103,8 @@ toast() cherche la phrase entière dans la table ; « Rattaché à » + nom + po
 en français dans les dix autres langues. Ils passent par trh() et un modèle (49 ajoutés). Au passage, les noms ne sont plus
 échappés avant toast(), qui écrit du texte (« & » devenait « &amp; »). Preuve : outils/essai-toast-a-trous.mjs, qui exige
 maintenant zéro hors administration et joue 29 gestes dans les dix langues.
+
+**18/12/2026 — dessin des boissons sans photo (T-016, cycle autonome).** 272 boissons sans photo tombaient sur le gabarit
+générique : une canette étroite dont la carte de boisson ne montre que le milieu, nom à 4-9 px, « 33cl » sur des canettes
+de 25, eaux en canette. Refait dans data/drinkart.js (cinq formes selon le format puis la catégorie, étiquette blanche en
+Space Grotesk, contraste AA calculé). Preuve : outils/essai-dessin-generique.mjs (rouge 11/17 avant, vert 17/17 après).
