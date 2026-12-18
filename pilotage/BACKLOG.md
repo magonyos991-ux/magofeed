@@ -202,28 +202,31 @@ vignette de carte en haut) : la 1. L'info utile d'abord (quelle boisson, où, à
 de ce qui marche n'est retiré (horaires, magasins). Pistes comparées par écrit, pas en maquettes séparées.
 
 ## T-015 · Fiche boisson : design des détails
-- statut: a-faire
-- autonomie: auto
+- statut: en-cours
+- autonomie: ilias
 - priorite: 2
 - tentatives: 0
 - depend: T-014
 - source: Ilias 11/12 — « le design des détails de boisson »
-- branche:
+- branche: exp/vitrine
 - preuve:
 L'essentiel en haut : où la trouver près de moi (magasin vert le plus proche + « Y aller »), puis le reste. Méthode commune.
 
 ## T-016 · Images des boissons sans photo officielle
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - depend: T-003
 - source: Ilias 11/12 — « les images de boissons qui n'ont pas de photo officiel »
-- branche:
-- preuve:
+- branche: auto/t-016
+- preuve: outils/essai-dessin-generique.mjs rouge avant (11 rouges sur 17 : marque a 4-9 px dans la carte, volume coupe ou faux, eaux en canette, contraste, police), vert ×3 apres (17/17, aussi en police de repli) ; branche dans pages.yml ; porte et controle independant : voir pilotage/etat/
 Partir de data/drinkart.js (gabarits par marque + gabarit générique). Mesurer d'abord combien de fiches tombent sur le
 gabarit générique. Viser un dessin propre et reconnaissable (forme du contenant, couleurs de la saveur, nom écrit en texte).
 **Ne jamais imiter le logo officiel d'une marque** : nom en typographie maison, forme générique. Méthode commune.
+Choix (3 pistes rendues et comparees : A contenant realiste plein cadre avec etiquette blanche / B etiquette a plat sans
+contenant / C silhouette fine, marque a la verticale) : la A. B coupe les noms longs et ressemble aux monogrammes refuses ;
+C se lit la tete penchee et reste un baton dans la liste. A garde la forme du produit, le nom en grand dans la carte, zero logo imite.
 
 ## T-017 · Liste et recherche de magasins
 - statut: a-faire
@@ -288,12 +291,12 @@ Piste : lire le cache tout de suite et l'afficher, puis laisser Firestore le rem
 écraser des données fraîches par le cache. Quand c'est corrigé : transformer l'accroc T-021 de l'essai en contrôle (« < 2 s »).
 
 ## T-022 · Fiche boisson : la distance vient du cache, pas de ma position
-- statut: a-faire
-- autonomie: auto
+- statut: en-cours
+- autonomie: ilias
 - priorite: 2
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — « Magasin 2 — 380 m » sur la fiche, 349 m sur la carte pour le même magasin
-- branche:
+- branche: exp/vitrine
 - preuve:
 Les magasins relus du cache hors ligne gardent `dist` du dernier passage. La fiche (« Le plus proche qui l'a » et la
 liste) l'affiche tel quel ; la carte, elle, recalcule. Deux distances pour un même magasin, et la plus fausse sur la

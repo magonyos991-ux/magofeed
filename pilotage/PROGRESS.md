@@ -2,6 +2,14 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 18/12/2026 (matin) — le dessin des boissons sans photo officielle (T-016)
+- **Changé dans l'app** : les 272 boissons qui n'ont pas de photo (et toutes les découvertes de la communauté) ont un
+  dessin refait : la bonne forme (brique pour les jus et laits, bouteille pour les eaux, sports et thés glacés, canette
+  fine pour l'énergie), un contenant large, et une étiquette blanche où la marque, le parfum et le vrai volume se lisent.
+  Dans la carte de boisson, le nom passe de 4-9 px à environ 20-26 px. Police maison, aucun logo imité.
+- Avant : essai-dessin-generique rouge (11 rouges sur 17). Après : 17/17, trois fois sur trois, aussi en police de repli.
+- Les 20 gabarits de marque (Arizona, Ciao, Ramune…) n'ont pas bougé d'un caractère : l'essai le vérifie.
+
 ## 16/12/2026 (matin) — les messages avec un nom ou un nombre sont traduits (T-002)
 - **Changé dans l'app** : les petits messages du bas (« Rattaché à … · +3 pts », « 2 boissons ajoutées à … », « Déjà
   scanné : … », « Badge … débloqué ! », test de notification, échec de paiement) sortent entièrement dans la langue

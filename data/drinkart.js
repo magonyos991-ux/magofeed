@@ -6,7 +6,8 @@
    boissons differentes. Les marques sans gabarit passent par « generique »,
    qui reste distinct par boisson (couleur + marque + parfum ecrits).
    Une nouvelle boisson ajoutee au catalogue a donc son dessin immediatement.
-   Assemble par scratchpad/assembler_art.py — ne pas editer a la main. */
+   Assemble a l'origine par un script de scratchpad qui n'est pas dans le
+   depot ; le gabarit generique est edite ici directement depuis le 18/12/2026. */
 var ART={};
 function shade(hex,f){hex=String(hex||'#888').replace('#','');
  var r=parseInt(hex.substr(0,2),16),g=parseInt(hex.substr(2,2),16),b=parseInt(hex.substr(4,2),16);
@@ -638,193 +639,166 @@ ART["fanta"]=function(d){
 
 
 /* ── art_generique.js ── */
-// Gabarit generique parametrique — trois silhouettes : la BRIQUE (jus et
-// laits vegetaux : c'est la forme qu'on cherche des yeux dans le rayon, et
-// c'etait la plus grosse erreur du dessin generique — 950 boissons dessinees
-// en canette 33cl alors qu'un Tropicana ou un Alpro n'a jamais ete une
-// canette), la BOUTEILLE (formats[0].type==="bouteille") et la CANETTE 33cl
-// par defaut. Corps/liquide = degrade de d.color, etiquette blanche :
-// MARQUE en capitales grasses sombres (taille adaptee),
-// PARFUM en petites capitales couleur foncee du parfum.
+// Gabarit generique — les boissons sans gabarit de marque ET sans photo
+// (272 au 18/12/2026, plus toutes les decouvertes de la communaute).
+// Refait le 18/12/2026 (tache T-016) apres mesure dans la vraie carte de
+// boisson : l'ancienne canette faisait 96 unites de large sur 360, et la carte
+// n'en montre que le MILIEU, en pleine largeur. Le nom de marque y sortait a
+// 4-9 px, le volume etait coupe par le cadre, « 33cl » etait ecrit sur des
+// canettes de 25, et les eaux etaient dessinees en canette. Donc :
+// - CINQ formes qui suivent le produit (le format du catalogue d'abord, sinon
+//   la categorie) : brique (jus, laits), bouteille plastique (eaux, sports,
+//   thes glaces), bouteille en verre, canette fine (energie, cafe), canette ;
+// - des contenants LARGES, aux vraies proportions, pour que l'etiquette ait de
+//   la place ;
+// - TOUT le texte sur une etiquette blanche centree dans la bande que la carte
+//   montre (y 92..268), en Space Grotesk, contraste AA garanti par calcul ;
+// - le nom est ecrit en typographie maison : jamais d'imitation de logo.
+// Deux boissons ne se dessinent jamais pareil : couleur, marque, parfum et
+// motif decale par l'identifiant.
 ART["generique"]=function(d){
-  var c=d.color||'#888888', id=d.id||0, gid=graineId(id);
-  var forme=(d.formats&&d.formats[0]&&d.formats[0].type)||"";
-  var isBottle=forme==="bouteille";
-  /* Une brique des que le produit est un jus ou un lait et que le catalogue ne
-     dit pas explicitement autre chose : c'est le format de loin le plus
-     courant en rayon, et le catalogue precise « bouteille » quand il faut. */
-  var isBrique=forme==="brique"||(!forme&&(d.cat==="Jus"||d.cat==="Lact\u00e9"));
-  var cl=(d.formats&&d.formats[0]&&d.formats[0].cl)||(isBrique?100:33);
+  var c=/^#[0-9a-f]{6}$/i.test(String(d.color||''))?d.color:'#888888';
+  var id=d.id||0, gid=graineId(id), sid='gq'+String(id).replace(/[^A-Za-z0-9_-]/g,'_');
+  var F="'Space Grotesk',system-ui,sans-serif", ENCRE='#1a1714';
+  var f0=(d.formats&&d.formats[0])||{};
+  var type=f0.type||"", cat=d.cat||"";
   function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-  // ---- textes -------------------------------------------------------------
+  // ---- la forme : le catalogue d'abord, la categorie sinon ----------------
+  var forme;
+  if(type==="brique"||(!type&&(cat==="Jus"||cat==="Lact\u00e9")))forme="brique";
+  else if(type==="bouteille"||(!type&&(cat==="Eau"||cat==="Sport"||cat==="Ice Tea"))){
+    /* Plastique pour ce qui se boit en grand format ou en sport ; verre pour
+       les limonades et sodas en petite bouteille. */
+    forme=(cat==="Eau"||cat==="Sport"||cat==="Ice Tea"||(f0.cl||0)>=50)?"bouteille-pet":"bouteille";
+  }
+  else if((cat==="Energy"||cat==="Caf\u00e9")&&!((f0.cl||0)>=44))forme="canette-fine";
+  else forme="canette";
+  var clDefaut={"brique":100,"bouteille-pet":50,"bouteille":33,"canette-fine":25,"canette":33}[forme];
+  var cl=f0.cl||clDefaut;
+  var volume=String(cl).replace('.',',')+' cl';
+  // ---- les couleurs, contraste mesure --------------------------------------
+  function lin(h){h=String(h).replace('#','');return [0,2,4].map(function(i){var v=parseInt(h.substr(i,2),16)/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);});}
+  function lum(h){var l=lin(h);return 0.2126*l[0]+0.7152*l[1]+0.0722*l[2];}
+  function surBlanc(h){return 1.05/(lum(h)+0.05);}
+  /* Le parfum garde la teinte de la boisson, assombrie jusqu'a lire en AA
+     (4,5) sur l'etiquette blanche ; marge a 4,8 pour les arrondis. */
+  var parfumCol=shade(c,-0.35), garde=0;
+  while(surBlanc(parfumCol)<4.8&&garde<12){parfumCol=shade(parfumCol,-0.15);garde++;}
+  var clair=lum(c)>0.55;                       // corps tres clair : contours plus marques
+  var trait=shade(c,clair?-0.45:-0.5);
+  // ---- les textes ----------------------------------------------------------
   var brand=String(d.brand||'').trim()||'?';
   var fl=String(d.name||'').replace(new RegExp('^\\s*'+brand.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'')
         .replace(/\([^)]*\)?/g,'').replace(/\s+/g,' ').trim()||'Original';
   var BR=brand.toUpperCase(), FL=fl.toUpperCase();
-  function split2(T,limit){
-    if(T.length<=limit||T.indexOf(' ')<0) return [T];
-    var ws=T.split(' '),a='',b='';
-    for(var i=0;i<ws.length;i++){ if(a.length<T.length/2) a+=(a?' ':'')+ws[i]; else b+=(b?' ':'')+ws[i]; }
-    if(!b){ b=a.split(' ').pop(); a=a.split(' ').slice(0,-1).join(' '); }
-    return [a,b];
+  /* Largeur estimee d'une capitale grasse en Space Grotesk : 0,66 em. On
+     prend large expres : au-dela, textLength resserre le mot dans la place,
+     quelle que soit la police reellement chargee (repli systeme compris). */
+  function larg(t,fs){return t.length*fs*0.68;}
+  function deux(T){
+    if(T.indexOf(' ')<0)return [T];
+    var ws=T.split(' '),best=null;
+    for(var i=1;i<ws.length;i++){var a=ws.slice(0,i).join(' '),b=ws.slice(i).join(' '),m=Math.max(a.length,b.length);if(!best||m<best.m)best={m:m,l:[a,b]};}
+    return best.l;
   }
-  var maxW = isBottle? 68 : 74;             // largeur utile de l'etiquette
-  var bl=split2(BR,9);
-  var bmx=0; for(var i1=0;i1<bl.length;i1++) if(bl[i1].length>bmx) bmx=bl[i1].length;
-  var bfs = bmx<=4?21 : bmx<=6?18 : bmx<=8?15 : bmx<=10?12.5 : bmx<=13?10.5 : 9;
-  var fll=split2(FL,12);
-  var fmx=0; for(var i2=0;i2<fll.length;i2++) if(fll[i2].length>fmx) fmx=fll[i2].length;
-  var ffs = fmx<=8?9.5 : fmx<=12?8.5 : 7.5;
-  var dkTxt='#23262b', flCol=shade(c,-0.45);
-  function line(t,y,fs,w,fill,ls,mw){
-    var est=t.length*(fs*0.78+ls);
-    var fit=est>mw?' textLength="'+mw+'" lengthAdjust="spacingAndGlyphs"':'';
-    return '<text x="120" y="'+y+'" text-anchor="middle" font-size="'+fs+'" font-weight="'+w+'" letter-spacing="'+ls+'" fill="'+fill+'"'+fit+'>'+esc(t)+'</text>';
+  function plusLong(L){var m=0;for(var i=0;i<L.length;i++)if(L[i].length>m)m=L[i].length;return m;}
+  // ---- geometrie par forme -------------------------------------------------
+  var G={
+    "canette":      {x0:44, x1:196},
+    "canette-fine": {x0:64, x1:176},
+    "bouteille":    {x0:52, x1:188},
+    "bouteille-pet":{x0:48, x1:192},
+    "brique":       {x0:50, x1:190}
+  }[forme];
+  var eX0=G.x0+9, eX1=G.x1-9, eW=eX1-eX0, maxW=eW-14;
+  /* Marque : une ligne aussi grande que possible ; deux lignes si un nom a
+     plusieurs mots ne tient pas a 24. */
+  var bl=[BR], bfs=Math.min(44,maxW/(0.68*BR.length));
+  if(bfs<24&&BR.indexOf(' ')>=0){bl=deux(BR);bfs=Math.min(40,maxW/(0.68*plusLong(bl)));}
+  bfs=Math.max(19,Math.round(bfs*10)/10);
+  var fll=[FL], ffs=Math.min(17,maxW/(0.68*FL.length));
+  if(ffs<13&&FL.indexOf(' ')>=0){fll=deux(FL);ffs=Math.min(17,maxW/(0.68*plusLong(fll)));}
+  ffs=Math.max(12,Math.round(ffs*10)/10);
+  var vfs=12;
+  /* Hauteurs de ligne prises sur la boite reelle d'un texte (jambages et
+     accents compris : « PASTÈQUE », « AÇAÏ »), pas sur la taille nominale :
+     a 1,02 em, deux lignes de marque se chevauchaient. */
+  var LH=1.24, hTot=12+bl.length*bfs*LH+4+3.5+6+fll.length*ffs*LH+4+vfs*LH+8;
+  /* Centree dans la bande que la carte de boisson montre (y 92..268). */
+  var eY0=Math.round(180-hTot/2);
+  function txt(t,y,fs,poids,fill,ls){
+    var fit=larg(t,fs)+ls*t.length>maxW*0.92?' textLength="'+Math.round(Math.min(maxW,larg(t,fs)))+'" lengthAdjust="spacingAndGlyphs"':'';
+    return '<text x="120" y="'+y.toFixed(1)+'" text-anchor="middle" font-size="'+fs+'" font-weight="'+poids+'" letter-spacing="'+ls+'" fill="'+fill+'"'+fit+'>'+esc(t)+'</text>';
   }
-  // bloc etiquette centre autour de yMid
-  function labelBlock(yMid){
-    var bh=bl.length*(bfs+2), fh=fll.length*(ffs+2);
-    var total=bh+8+fh, y=yMid-total/2+bfs;
+  var y=eY0+12, et='';
+  for(var j=0;j<bl.length;j++){et+=txt(bl[j],y+bfs*0.94,bfs,700,ENCRE,0);y+=bfs*LH;}
+  y+=4;
+  et+='<rect x="104" y="'+y.toFixed(1)+'" width="32" height="3.5" rx="1.75" fill="'+c+'"/>';
+  y+=3.5+6;
+  for(var k=0;k<fll.length;k++){et+=txt(fll[k],y+ffs*0.94,ffs,600,parfumCol,0.6);y+=ffs*LH;}
+  y+=4;
+  et+=txt(volume,y+vfs*0.94,vfs,500,'#5c5650',0.4);
+  var etiquette='<rect data-etiquette="1" x="'+eX0+'" y="'+eY0+'" width="'+eW+'" height="'+Math.round(hTot)+'" rx="12" fill="#ffffff" stroke="'+shade(c,-0.25)+'" stroke-width="1.2"/>'+et;
+  // ---- decor : quelques bulles ou gouttes, decalees par l'identifiant ------
+  function decor(nb,zones,r0,coul){
     var s='';
-    for(var j=0;j<bl.length;j++){ s+=line(bl[j],y,bfs,800,dkTxt,0.5,maxW); y+=bfs+2; }
-    y+=3;
-    s+='<line x1="100" y1="'+(y-ffs+1)+'" x2="140" y2="'+(y-ffs+1)+'" stroke="'+c+'" stroke-width="2" stroke-linecap="round"/>';
-    y+=4;
-    for(var k=0;k<fll.length;k++){ s+=line(fll[k],y,ffs,700,flCol,1.1,maxW-8); y+=ffs+2; }
-    return s;
-  }
-  var D='<defs>'
-  +'<linearGradient id="gb'+id+'" x1="0" y1="0" x2="1" y2="0">'
-  +'<stop offset="0" stop-color="'+shade(c,0.45)+'"/>'
-  +'<stop offset="0.16" stop-color="'+shade(c,0.15)+'"/>'
-  +'<stop offset="0.5" stop-color="'+c+'"/>'
-  +'<stop offset="0.86" stop-color="'+shade(c,-0.35)+'"/>'
-  +'<stop offset="1" stop-color="'+shade(c,-0.08)+'"/>'
-  +'</linearGradient>'
-  +'<linearGradient id="gw'+id+'" x1="0" y1="0" x2="1" y2="0">'
-  +'<stop offset="0" stop-color="#ffffff"/>'
-  +'<stop offset="0.55" stop-color="#fdfdfd"/>'
-  +'<stop offset="1" stop-color="#e3e4e8"/>'
-  +'</linearGradient>'
-  +'<linearGradient id="gl'+id+'" x1="0" y1="0" x2="1" y2="0">'
-  +'<stop offset="0" stop-color="#eceef1"/>'
-  +'<stop offset="0.5" stop-color="#aab0b8"/>'
-  +'<stop offset="1" stop-color="#71767e"/>'
-  +'</linearGradient>'
-  +'</defs>';
-
-  if(isBrique){
-    // ================= BRIQUE (Tetra Brik) =================
-    var corps='M78,84 L162,84 L162,314 C162,320 158,324 151,324 L89,324 C82,324 78,320 78,314 Z';
-    return '<svg viewBox="0 0 240 360" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">'
-    +D
-    +'<defs><clipPath id="gc'+id+'"><path d="'+corps+'"/></clipPath></defs>'
-    +'<ellipse cx="120" cy="336" rx="56" ry="8" fill="#000" opacity="0.16"/>'
-    // le dessus incline : c'est lui qui fait lire « brique » et pas « boite »
-    +'<path d="M78,84 L93,60 L147,60 L162,84 Z" fill="'+shade(c,0.28)+'" stroke="'+shade(c,-0.5)+'" stroke-width="1.2"/>'
-    +'<path d="M78,84 L93,60 L93,84 Z" fill="'+shade(c,-0.18)+'"/>'
-    +'<path d="M162,84 L147,60 L147,84 Z" fill="'+shade(c,-0.34)+'"/>'
-    // bouchon a visser, pose sur le dessus
-    +'<rect x="126" y="46" width="21" height="15" rx="3" fill="'+shade(c,-0.5)+'" stroke="'+shade(c,-0.65)+'" stroke-width="1"/>'
-    +'<rect x="128.5" y="47.5" width="4" height="12" rx="2" fill="#fff" opacity="0.28"/>'
-    +'<path d="'+corps+'" fill="url(#gb'+id+')" stroke="'+shade(c,-0.55)+'" stroke-width="1.4"/>'
-    +'<g clip-path="url(#gc'+id+')">'
-    // gouttes de fruit discretes, jitterees par d.id
-    +(function(){
-      var s2='', BX=[96,146,90,150], BY=[112,124,286,272], BR=[7,5,6,4.5];
-      for(var q=0;q<4;q++){
-        var jx=((gid*17+q*29)%11)-5, jy=((gid*23+q*13)%15)-7;
-        s2+='<circle cx="'+(BX[q]+jx)+'" cy="'+(BY[q]+jy)+'" r="'+BR[q]+'" fill="'+shade(c,0.32)+'" opacity="0.45"/>';
-      }
-      return s2;
-    })()
-    +'<polygon points="92,84 116,84 84,324 68,324" fill="#fff" opacity="0.09"/>'
-    +'</g>'
-    // le pli vertical de l'arete droite : sans lui la brique reste plate
-    +'<path d="M152,86 L152,320" stroke="#000" stroke-width="9" opacity="0.16" stroke-linecap="butt"/>'
-    +'<rect x="82" y="92" width="7" height="222" rx="3.5" fill="#fff" opacity="0.26"/>'
-    // etiquette blanche
-    +'<rect x="84" y="146" width="72" height="102" rx="9" fill="url(#gw'+id+')" stroke="'+shade(c,-0.3)+'" stroke-width="1" opacity="0.98"/>'
-    +labelBlock(197)
-    +'<text x="120" y="300" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="1.4" fill="'+shade(c,0.62)+'">'+cl+'cl</text>'
-    +'</svg>';
-  }
-
-  if(!isBottle){
-    // ================= CANETTE 33cl =================
-    var body='M77,58 C73,64 72,70 72,78 L72,288 C72,300 75,308 81,314 L83,317 C85,320 89,321 95,321 L145,321 C151,321 155,320 157,317 L159,314 C165,308 168,300 168,288 L168,78 C168,70 167,64 163,58 Z';
-    return '<svg viewBox="0 0 240 360" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">'
-    +D
-    +'<defs><clipPath id="gc'+id+'"><path d="'+body+'"/></clipPath></defs>'
-    +'<ellipse cx="120" cy="336" rx="58" ry="8" fill="#000" opacity="0.16"/>'
-    +'<path d="'+body+'" fill="url(#gb'+id+')" stroke="'+shade(c,-0.55)+'" stroke-width="1.4"/>'
-    +'<g clip-path="url(#gc'+id+')">'
-    // bulles decoratives discretes, positions jitterees par d.id
-    +(function(){
-      var s='', BX=[95,140,152,90,146,112], BY=[105,90,118,268,282,255], BR=[7,4.5,6,5,7,3.5];
-      for(var q=0;q<6;q++){
-        var jx=((gid*17+q*29)%11)-5, jy=((gid*23+q*13)%15)-7;
-        s+='<circle cx="'+(BX[q]+jx)+'" cy="'+(BY[q]+jy)+'" r="'+BR[q]+'" fill="'+shade(c,0.3+0.03*(q%3))+'" opacity="0.'+(4+q%2)+'"/>';
-      }
-      return s;
-    })()
-    // balayage brillant diagonal
-    +'<polygon points="88,58 118,58 78,321 62,321" fill="#fff" opacity="0.09"/>'
-    +'</g>'
-    // etiquette blanche
-    +'<rect x="79" y="140" width="82" height="96" rx="11" fill="url(#gw'+id+')" stroke="'+shade(c,-0.3)+'" stroke-width="1" opacity="0.98"/>'
-    +labelBlock(188)
-    +'<text x="120" y="306" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="1.5" fill="'+shade(c,0.6)+'">33cl</text>'
-    // reflet vertical clair a gauche
-    +'<rect x="79" y="76" width="8" height="230" rx="4" fill="#fff" opacity="0.28"/>'
-    +'<rect x="81" y="86" width="4" height="120" rx="2" fill="#fff" opacity="0.3"/>'
-    // bord droit assombri
-    +'<path d="M162,72 L162,306" stroke="#000" stroke-width="7" opacity="0.28" stroke-linecap="round"/>'
-    // couvercle aluminium
-    +'<path d="M77,58 Q120,50 163,58 L163,63 Q120,71 77,63 Z" fill="url(#gl'+id+')" stroke="#5c6167" stroke-width="1"/>'
-    +'<path d="M80,57.2 Q120,50.4 160,57.2" fill="none" stroke="#f4f6f8" stroke-width="2.4" stroke-linecap="round"/>'
-    +'<path d="M84,319 Q120,326 156,319" fill="none" stroke="'+shade(c,-0.5)+'" stroke-width="2.4" stroke-linecap="round"/>'
-    +'</svg>';
-  }
-
-  // ================= BOUTEILLE =================
-  var sil='M106,52 L106,86 C106,97 98,104 90,112 C81,121 77,131 77,144 L77,298 C77,313 85,322 100,322 L140,322 C155,322 163,313 163,298 L163,144 C163,131 159,121 150,112 C142,104 134,97 134,86 L134,52 Z';
-  return '<svg viewBox="0 0 240 360" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">'
-  +D
-  +'<defs><clipPath id="gc'+id+'"><path d="'+sil+'"/></clipPath></defs>'
-  +'<ellipse cx="120" cy="336" rx="56" ry="8" fill="#000" opacity="0.16"/>'
-  // verre
-  +'<path d="'+sil+'" fill="#eef2f5" stroke="'+shade(c,-0.5)+'" stroke-width="1.4"/>'
-  +'<g clip-path="url(#gc'+id+')">'
-  // liquide (niveau sous le goulot)
-  +'<rect x="70" y="80" width="100" height="250" fill="url(#gb'+id+')"/>'
-  +'<ellipse cx="120" cy="80" rx="15" ry="4" fill="'+shade(c,0.3)+'"/>'
-  // fines bulles montantes dans le liquide, jitterees par d.id
-  +(function(){
-    var s='';
-    for(var q=0;q<5;q++){
-      var bx=92+((gid*19+q*37)%56), by=130+((gid*11+q*53)%160);
-      s+='<circle cx="'+bx+'" cy="'+by+'" r="'+(2+q%3)+'" fill="'+shade(c,0.4)+'" opacity="0.5"/>';
+    for(var q=0;q<nb;q++){
+      var z=zones[q%zones.length];
+      var jx=((gid*17+q*29)%13)-6, jy=((gid*23+q*13)%17)-8;
+      s+='<circle cx="'+(z[0]+jx)+'" cy="'+(z[1]+jy)+'" r="'+(r0+(q%3)*1.6)+'" fill="'+coul+'"/>';
     }
     return s;
-  })()
-  +'<polygon points="92,110 116,110 84,322 68,322" fill="#fff" opacity="0.10"/>'
-  +'</g>'
-  // etiquette blanche
-  +'<rect x="81" y="168" width="78" height="90" rx="9" fill="url(#gw'+id+')" stroke="'+shade(c,-0.3)+'" stroke-width="1"/>'
-  +labelBlock(213)
-  +'<text x="120" y="288" text-anchor="middle" font-size="9" font-weight="600" letter-spacing="1.3" fill="'+shade(c,0.65)+'">'+cl+'cl</text>'
-  // reflet vertical clair a gauche
-  +'<rect x="84" y="130" width="7" height="176" rx="3.5" fill="#fff" opacity="0.4"/>'
-  +'<rect x="109" y="58" width="4" height="26" rx="2" fill="#fff" opacity="0.5"/>'
-  // bord droit assombri
-  +'<path d="M157,140 L157,304" stroke="#000" stroke-width="6" opacity="0.2" stroke-linecap="round"/>'
-  // bouchon couleur foncee du parfum
-  +'<rect x="102" y="32" width="36" height="22" rx="4" fill="'+shade(c,-0.45)+'" stroke="'+shade(c,-0.6)+'" stroke-width="1"/>'
-  +'<rect x="102" y="36" width="36" height="2.6" fill="'+shade(c,-0.2)+'" opacity="0.8"/>'
-  +'<rect x="102" y="42" width="36" height="2.6" fill="'+shade(c,-0.2)+'" opacity="0.8"/>'
-  +'<rect x="106" y="33.5" width="5" height="19" rx="2.5" fill="#fff" opacity="0.25"/>'
-  +'</svg>';
+  }
+  var D='<defs><linearGradient id="'+sid+'c" x1="0" y1="0" x2="1" y2="0">'
+    +'<stop offset="0" stop-color="'+shade(c,0.3)+'"/><stop offset="0.22" stop-color="'+shade(c,0.08)+'"/>'
+    +'<stop offset="0.62" stop-color="'+c+'"/><stop offset="1" stop-color="'+shade(c,-0.3)+'"/></linearGradient>'
+    +'<linearGradient id="'+sid+'m" x1="0" y1="0" x2="1" y2="0">'
+    +'<stop offset="0" stop-color="#e9ebee"/><stop offset="0.5" stop-color="#b9bec5"/><stop offset="1" stop-color="#868b93"/></linearGradient></defs>';
+  var ombre='<ellipse cx="120" cy="344" rx="'+((G.x1-G.x0)/2-4)+'" ry="7" fill="#000" fill-opacity="0.14"/>';
+  var reflet=function(x,y0,h){return '<rect x="'+x+'" y="'+y0+'" width="9" height="'+h+'" rx="4.5" fill="#fff" fill-opacity="0.3"/>';};
+  var corps='', haut='';
+  if(forme==="canette"||forme==="canette-fine"){
+    var x0=G.x0,x1=G.x1,yt=forme==="canette"?40:24,yb=334;
+    corps='<path d="M'+(x0+8)+','+yt+' L'+(x1-8)+','+yt+' Q'+x1+','+yt+' '+x1+','+(yt+14)+' L'+x1+','+(yb-16)+' Q'+x1+','+yb+' '+(x1-14)+','+yb+' L'+(x0+14)+','+yb+' Q'+x0+','+yb+' '+x0+','+(yb-16)+' L'+x0+','+(yt+14)+' Q'+x0+','+yt+' '+(x0+8)+','+yt+' Z" fill="url(#'+sid+'c)" stroke="'+trait+'" stroke-width="1.6"/>'
+      +decor(6,[[x0+22,yt+34],[x1-24,yt+52],[x0+30,yb-36],[x1-28,yb-24],[120,yt+22],[x1-20,yb-56]],3.2,shade(c,0.38))
+      +reflet(x0+9,yt+20,yb-yt-44)
+      +'<path d="M'+(x0+12)+','+(yb-6)+' Q120,'+(yb+3)+' '+(x1-12)+','+(yb-6)+'" fill="none" stroke="'+shade(c,-0.45)+'" stroke-width="2.4" stroke-linecap="round"/>';
+    haut='<ellipse cx="120" cy="'+yt+'" rx="'+((x1-x0)/2-6)+'" ry="9" fill="url(#'+sid+'m)" stroke="#6b7078" stroke-width="1.2"/>'
+      +'<ellipse cx="120" cy="'+(yt-1)+'" rx="'+((x1-x0)/2-18)+'" ry="5.5" fill="#d3d7dc" stroke="#9aa0a7" stroke-width="1"/>'
+      +'<rect x="110" y="'+(yt-5)+'" width="20" height="6" rx="3" fill="#a3a8af"/>';
+  }
+  else if(forme==="bouteille"){
+    // verre : col fin, epaules rondes, capsule couronne couleur foncee
+    var sil='M106,46 L106,84 C106,104 54,118 54,152 L54,316 C54,328 62,334 74,334 L166,334 C178,334 186,328 186,316 L186,152 C186,118 134,104 134,84 L134,46 Z';
+    corps='<path d="'+sil+'" fill="url(#'+sid+'c)" stroke="'+trait+'" stroke-width="1.6"/>'
+      +decor(5,[[78,160],[164,176],[80,300],[160,296],[120,128]],2.6,shade(c,0.42))
+      +reflet(64,150,166)+'<rect x="111" y="52" width="6" height="34" rx="3" fill="#fff" fill-opacity="0.4"/>';
+    haut='<rect x="101" y="28" width="38" height="20" rx="4" fill="'+shade(c,-0.5)+'" stroke="'+shade(c,-0.65)+'" stroke-width="1"/>'
+      +'<path d="M101,44 L139,44" stroke="'+shade(c,-0.25)+'" stroke-width="2.4"/>';
+  }
+  else if(forme==="bouteille-pet"){
+    // plastique : bouchon a stries, col court, epaules larges, deux gorges
+    var pet='M102,62 L102,72 C102,88 50,96 50,124 L50,318 C50,328 58,334 70,334 L170,334 C182,334 190,328 190,318 L190,124 C190,96 138,88 138,72 L138,62 Z';
+    corps='<path d="'+pet+'" fill="url(#'+sid+'c)" stroke="'+trait+'" stroke-width="1.6"/>'
+      +'<path d="M52,106 Q120,98 188,106 M52,300 Q120,308 188,300" fill="none" stroke="'+shade(c,-0.3)+'" stroke-width="2"/>'
+      +decor(4,[[72,282],[168,288],[90,318],[150,316]],2.4,shade(c,0.42))
+      +reflet(60,112,196);
+    haut='<rect x="98" y="54" width="44" height="9" rx="2" fill="'+shade(c,-0.2)+'" stroke="'+trait+'" stroke-width="1"/>'
+      +'<rect x="100" y="26" width="40" height="30" rx="5" fill="'+shade(c,-0.5)+'" stroke="'+shade(c,-0.65)+'" stroke-width="1"/>'
+      +'<path d="M108,30 L108,52 M116,30 L116,52 M124,30 L124,52 M132,30 L132,52" stroke="'+shade(c,-0.3)+'" stroke-width="2"/>';
+  }
+  else{
+    // brique : dessus en pignon, bouchon, pli de l'arete
+    corps='<path d="M50,72 L190,72 L190,322 Q190,334 178,334 L62,334 Q50,334 50,322 Z" fill="url(#'+sid+'c)" stroke="'+trait+'" stroke-width="1.6"/>'
+      +decor(4,[[70,90],[170,96],[72,316],[166,312]],3.4,shade(c,0.36))
+      +'<path d="M178,74 L178,330" stroke="#000" stroke-opacity="0.14" stroke-width="10"/>'
+      +reflet(58,80,240);
+    haut='<path d="M50,72 L66,40 L174,40 L190,72 Z" fill="'+shade(c,0.25)+'" stroke="'+trait+'" stroke-width="1.6"/>'
+      +'<path d="M50,72 L66,40 L66,72 Z" fill="'+shade(c,-0.15)+'"/><path d="M190,72 L174,40 L174,72 Z" fill="'+shade(c,-0.3)+'"/>'
+      +'<rect x="128" y="24" width="26" height="18" rx="4" fill="'+shade(c,-0.5)+'" stroke="'+shade(c,-0.65)+'" stroke-width="1"/>';
+  }
+  return '<svg viewBox="0 0 240 360" xmlns="http://www.w3.org/2000/svg" data-forme="'+forme+'" font-family="'+F+'">'
+    +D+ombre+corps+haut+etiquette+'</svg>';
 };
 
 
