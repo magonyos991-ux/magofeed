@@ -124,7 +124,7 @@ try {
   for (const tri of ["distance", "open", "trust"]) {
     await pg.evaluate(t => __fiche(__d, [__mag("a", "Alfa", 110, __d.id), __mag("b", "Bravo", 349, __d.id, { c: 1, vu: 2, hours: "" }), __mag("c", "Charlie", 900, __d.id, { c: 9, vu: 1 })], t), tri);
     const t = await rep();
-    v("tri « " + tri + " » : le plus proche qui l'a est Bravo (349 m)", /Bravo/.test(t) && /349/.test(t) && !/Charlie|Alfa/.test(t), t.slice(0, 80));
+    v("tri « " + tri + " » : le plus proche qui l'a est Bravo (349 m)", /Bravo/.test(t) && /3(49|50) m/.test(t) && !/Charlie|Alfa/.test(t), t.slice(0, 80));
   }
   await pg.evaluate(() => __fiche(__d, [1, 2, 3, 4, 5, 6, 7].map(i => __mag("p" + i, "Perime " + i, 100 * i, __d.id, { c: 2, vu: 60 })).concat([__mag("f", "Frais", 1500, __d.id, { c: 1, vu: 1 })])));
   let t = await rep();
@@ -135,6 +135,20 @@ try {
   await pg.evaluate(() => __fiche(__d, [__mag("n", "Negatif", 100, __d.id, { c: -2, vu: 1 })]));
   t = await rep();
   v("s'il n'y a que lui, la reponse dit « Absente », pas « pas encore confirme »", /Absente/.test(t) && !/Pas encore confirm/.test(t), t.slice(0, 90));
+
+  /* Cas releves par le controle independant (18/12). */
+  t = await pg.evaluate(() => { const a = __mag("a", "Ancien", 600, __d.id, { c: 1, vu: 1 }), b = __mag("b", "Vrai", 900, __d.id, { c: 1, vu: 1 });
+    /* « dist » vient d'un vieux passage : a 600 m dans le cache, Vrai est en fait tout pres. */
+    b.lat = 50.8793 + 200 / 111000; __fiche(__d, [a, b]); return __rep(); });
+  v("le plus proche se mesure depuis ma position, pas la distance du cache", /Vrai/.test(t) && /200 m/.test(t), t.slice(0, 80));
+  t = await pg.evaluate(() => { __fiche(__d, [__mag("v", "Vieux", 300, __d.id, { c: 4, vu: 60 })]); return __rep(); });
+  v("une confirmation ancienne dit « a reconfirmer » et depuis quand, pas « pas encore confirme »", /reconfirmer/i.test(t) && /60 j/.test(t) && !/Pas encore confirm/.test(t), t.slice(0, 100));
+  const abs = await pg.evaluate(() => { __fiche(__d, [__mag("n", "Negatif", 100, __d.id, { c: -2, vu: 1 })]);
+    const r = document.querySelector("#drink-reponse .rep-go"); return { t: __rep(), fond: r ? getComputedStyle(r).backgroundColor : "", titre: (document.querySelector("#drink-reponse .rep-titre") || {}).textContent || "" }; });
+  v("signalee absente : ni orange d'action, ni « la reference »", !/référence/.test(abs.titre) && abs.fond !== "rgb(230, 126, 34)", abs.titre + " / " + abs.fond);
+  t = await pg.evaluate(() => { const c = __mag("c", "Catalogue", 100, __d.id, { c: -3, vu: 1 }); c.drinksVerified = [__d.id];
+    __fiche(__d, [c, __mag("p", "Possible", 400, __d.id)]); return __rep(); });
+  v("au catalogue mais signalee absente : pas de vert", !/qui l.a/i.test(t), t.slice(0, 80));
 
   /* ─── 3. Ce que la reponse dit, et ce qu'elle tait ────────────────────── */
   await pg.evaluate(() => __fiche(__d, [__mag("b", "Bravo", 349, __d.id, { c: 3, vu: 1, prix: 1.35, prixVu: 1 })]));
@@ -150,13 +164,15 @@ try {
 
   /* ─── 4. Jamais la reponse d'une autre boisson ────────────────────────── */
   const autre = await pg.evaluate(() => {
+    window.drinkDemandAgg = { [__d.id]: 12 };
     __fiche(__d, [__mag("b", "Bravo", 349, __d.id, { c: 3, vu: 1, prix: 1.35, prixVu: 1 })]);
     const avant = __rep();
     window._fbReady = false; window._fbLoading = true; pick(__d2);
-    const r = { avant, titre: document.getElementById("res-title").textContent, apres: __rep(), badges: document.getElementById("res-badges").innerText.trim() };
+    const r = { avant, titre: document.getElementById("res-title").textContent, apres: __rep(), badges: document.getElementById("res-badges").innerText.trim() + document.getElementById("res-demande").innerText.trim() };
+    window.drinkDemandAgg = {};
     window._fbLoading = false; return r;
   });
-  v("ouvrir une autre boisson pendant le chargement efface l'ancienne reponse", /Bravo/.test(autre.avant) && autre.apres === "" && !/en rayon|1,35/.test(autre.badges), autre.titre + " affichait « " + autre.apres.slice(0, 60) + " » / « " + autre.badges.replace(/\s+/g, " ") + " »");
+  v("ouvrir une autre boisson pendant le chargement efface l'ancienne reponse", /Bravo/.test(autre.avant) && autre.apres === "" && !/en rayon|1,35|12 personnes/.test(autre.badges), autre.titre + " affichait « " + autre.apres.slice(0, 60) + " » / « " + autre.badges.replace(/\s+/g, " ") + " »");
   const elargie = await pg.evaluate(() => {
     __fiche(__d, [__mag("b", "Bravo", 349, __d.id, { c: 3, vu: 1 })]);
     /* Recherche elargie en cours : une promesse qui ne repond pas encore. */

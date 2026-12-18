@@ -33181,16 +33181,23 @@ window.alternativesDe=alternativesDe;
    « Ouvert », « le plus proche qui l'a » designait le plus confirme ou le plus
    ouvert, parfois a l'autre bout de la ville. Et la liste est coupee a six
    cartes : une vue fraiche en septieme position n'existait pas.
-   Trois rangs : vu (et pas perime), possible, signale sans. Dans un rang, la
-   distance seule decide ; sans distance connue, l'ordre recu est garde. */
+   Trois rangs : vu (et pas perime), possible ou a reconfirmer, signale sans.
+   Un « non » recent l'emporte sur le referencement au catalogue : la liste
+   range deja ce magasin apres les possibles, la reponse ne le peint pas en
+   vert. Dans un rang, la distance seule decide.
+   LA DISTANCE EST RECALCULEE DEPUIS LA POSITION. s.dist peut venir du cache
+   d'un passage precedent (T-022 : 380 m affiches pour 349 m reels) : un
+   magasin peut donc paraitre plus proche qu'un autre alors qu'il ne l'est
+   plus. Sans position, on garde s.dist ; sans rien, l'ordre recu. */
 function reponseMagasin(stores,sid){
-  var choix=null;
+  var choix=null,pos=(typeof userLat==="number"&&userLat&&typeof userLng==="number");
   stores.forEach(function(s){
     var c=confBornee(s,sid),cat=storeVerifiedFor(s,sid),fr=freshnessInfo(s,sid);
     var perime=!!(fr&&fr.f<=0.4)&&!cat;
-    var rang=((cat||c>0)&&!perime)?0:(c<0?2:1);
-    var d=(typeof s.dist==="number"&&s.dist>0)?s.dist:Infinity;
-    if(!choix||rang<choix.rang||(rang===choix.rang&&d<choix.d))choix={s:s,rang:rang,d:d};
+    var rang=(((cat&&c>=0)||c>0)&&!perime)?0:(c<0?2:1);
+    var d=(pos&&typeof s.lat==="number"&&typeof s.lng==="number")?haversine(userLat,userLng,s.lat,s.lng)
+      :((typeof s.dist==="number"&&s.dist>0)?s.dist:Infinity);
+    if(!choix||rang<choix.rang||(rang===choix.rang&&d<choix.d))choix={s:s,rang:rang,d:d,perime:perime&&c>0};
   });
   return choix;
 }
@@ -33209,6 +33216,12 @@ function drinkReponseHTML(stores){
   if(vert){
     var vu=vuParInfo(s0,sid);
     faits.push(confBornee(s0,sid)>0?presFraicheur(vu&&vu.positif?vu.quand:0):tr("Au catalogue"));
+  }else if(choix.perime){
+    /* Confirme, mais il y a longtemps : c'est un fait date, pas une absence
+       de fait. On le dit comme la liste juste dessous (« A reconfirmer »). */
+    var vuP=vuParInfo(s0,sid);
+    faits.push(tr("\u00c0 reconfirmer"));
+    if(vuP&&vuP.positif)faits.push(presFraicheur(vuP.quand));
   }else faits.push(tr(absente?"Absente":"Pas encore confirm\u00e9 ici"));
   /* openLabel rend « Ouvert », « Sans doute ouvert », « Ferme » ou rien du
      tout quand les horaires sont inconnus — et rien du tout est la bonne
@@ -33228,7 +33241,7 @@ function drinkReponseHTML(stores){
   var _d0=(!vert&&!absente&&window.declarationPour)?window.declarationPour(s0,sid):null;
   return '<div class="rep-carte'+(vert?" sure":(absente?" absente":""))+'" data-carte-reponse="1">'+
       '<div class="rep-titre"><span class="rep-point" aria-hidden="true"></span>'+
-        sanitize(vert?tr("Le plus proche qui l\u2019a"):(_d0?trh("Annonc\u00e9 par {m}",{m:_d0.marque}):tr("Le plus proche qui la r\u00e9f\u00e9rence")))+'</div>'+
+        sanitize(vert?tr("Le plus proche qui l\u2019a"):absente?tr("Signal\u00e9e absente au plus proche"):(_d0?trh("Annonc\u00e9 par {m}",{m:_d0.marque}):tr("Le plus proche qui la r\u00e9f\u00e9rence")))+'</div>'+
       /* La distance ne se coupe jamais et ne se colle plus au nom : un nom
          long passe a la ligne a cote d'elle. */
       '<div class="rep-lieu"><span class="rep-nom">'+sanitize(s0.name)+'</span>'+
@@ -33249,7 +33262,7 @@ function drinkReponseHTML(stores){
    la liste mais laissaient la carte reponse et les pastilles de la boisson
    PRECEDENTE : « Coca-Cola » affichait « En rayon » pour un Rockstar. */
 function viderReponse(){
-  ["drink-reponse","res-badges"].forEach(function(id){
+  ["drink-reponse","res-badges","res-demande"].forEach(function(id){
     var e=document.getElementById(id);if(e)e.innerHTML="";
   });
 }

@@ -8,7 +8,8 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
   Vert = vue par quelqu'un, ambre = possible, rouge = signalée absente. Le nom de la boisson s'affiche en entier.
 - Corrigé : le « plus proche » changeait avec le tri ; la réponse d'une autre boisson restait pendant un chargement ;
   « ouvert » en français dans dix langues ; icônes de l'en-tête invisibles en thème clair.
-- Avant : essai-fiche-boisson 23 échecs sur 32. Après : 34/34 trois fois, et aussi sur la Vitrine fusionnée.
+- Avant : essai-fiche-boisson 23 échecs sur 32. Après : 38/38 trois fois, et aussi sur la Vitrine fusionnée.
+- Contrôle indépendant : REFUSE d'abord (5 défauts, dont la distance prise dans un vieux cache) ; tous corrigés et éprouvés.
 - **Pas en production** : décision d'Ilias du 18/12, tout reste sur magofeed-test jusqu'à sa validation.
 
 ## 16/12/2026 (matin) — les messages avec un nom ou un nombre sont traduits (T-002)
