@@ -278,12 +278,12 @@ l'en-tête), puis re-mesurer quand l'en-tête change (ResizeObserver, ou après 
 captures-ecrans.mjs corrige la variable avant la photo et le dit dans rapport.json (exhead_corrige).
 
 ## T-021 · Hors ligne, les magasins gardés attendent 6 secondes pour rien
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — premier magasin à 6,3 s, cache plein, réseau coupé
-- branche:
+- branche: auto/t-021
 - preuve:
 offlineFallbackCheck ne lit IndexedDB « stores:last » qu'après un minuteur fixe de 6 s (setTimeout(offlineFallbackCheck,6000)).
 Sans réseau, l'accueil dit « On explore ta zone… » pendant 6 s alors que les magasins sont déjà sur le téléphone.
