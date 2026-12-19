@@ -284,7 +284,7 @@ captures-ecrans.mjs corrige la variable avant la photo et le dit dans rapport.js
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — premier magasin à 6,3 s, cache plein, réseau coupé
 - branche: auto/t-021
-- preuve: outils/essai-magasins-hors-ligne.mjs (5 echecs sur 9 avant, 9/9 x3 apres) ; essai-parcours-base : premier magasin 6,3 s -> 437 ms, accroc T-021 devenu controle « < 2 s » (21/21)
+- preuve: outils/essai-magasins-hors-ligne.mjs (5 echecs sur 9 avant, 10/10 x3 apres, contre-epreuve gardes retirees : 2 rouges) ; essai-parcours-base : premier magasin 6,3 s -> 437 ms, accroc T-021 devenu controle « < 2 s » (21/21)
 offlineFallbackCheck ne lit IndexedDB « stores:last » qu'après un minuteur fixe de 6 s (setTimeout(offlineFallbackCheck,6000)).
 Sans réseau, l'accueil dit « On explore ta zone… » pendant 6 s alors que les magasins sont déjà sur le téléphone.
 Piste : lire le cache tout de suite et l'afficher, puis laisser Firestore le remplacer s'il répond. Attention à ne pas

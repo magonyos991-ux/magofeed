@@ -111,10 +111,40 @@ try {
     });
     const frais = await pg.evaluate(() => (window.STORES || []).map(s => s.id).join(","));
     v("6. les magasins frais du serveur remplacent le cache", frais === "F1", frais);
-    await pg.evaluate(() => { try { offlineFallbackCheck(); } catch (e) { /* absente */ } });
+    /* La vraie course : le serveur a repondu, PUIS la lecture du cache revient.
+       offlineDataApplied est remis a false pour que la lecture parte vraiment. */
+    await pg.evaluate(() => {
+      offlineDataApplied = false; window._fbStoresLoaded = undefined; window._fbReady = false;
+      lireMagasinsGardes(); // la lecture IndexedDB part ; son rappel reviendra plus tard
+      const f = [{ id: "F1", fbId: "F1", name: "Magasin frais", lat: 50.88, lng: 4.352, dist: 150, drinks: [], confirmations: {}, seenAt: {} }];
+      window.STORES = f; window._fbStoresLoaded = f; window._fbReady = true;
+      window.dispatchEvent(new CustomEvent("fbStoresLoaded", { detail: f }));
+    });
     await pg.waitForTimeout(800);
     const reste = await pg.evaluate(() => (window.STORES || []).map(s => s.id).join(","));
     v("7. une lecture tardive du cache n'ecrase pas les magasins frais", reste === "F1", reste);
+    await ctx.close();
+  }
+
+  /* ─── A2. Vraie zone vide : le serveur repond « aucun magasin ici » ──── */
+  {
+    const { ctx, pg } = await contexte(false);
+    await pg.goto(`http://127.0.0.1:${port}/index.html`);
+    await attendre(pg, () => window.DRINKS && DRINKS.length > 100, 40000);
+    await remplirCache(pg);
+    /* La reponse vide arrive APRES le depart de la lecture du cache, AVANT son retour. */
+    await pg.evaluate(() => {
+      const vide = []; offlineDataApplied = false;
+      lireMagasinsGardes(); // la lecture IndexedDB part avant la reponse
+      window.STORES = vide; window._fbStoresLoaded = vide; window._fbReady = true;
+      window.dispatchEvent(new CustomEvent("fbStoresLoaded", { detail: vide }));
+      lireMagasinsGardes();
+    });
+    await pg.waitForTimeout(800);
+    /* Le cache etait deja pose quand le serveur a dit « zone vide » : l'annonce de 6 s ne doit pas mentir. */
+    await pg.evaluate(() => { offlineDataApplied = true; _horsLigneAnnonce = false; annoncerHorsLigne(); });
+    const z = await pg.evaluate(() => ({ n: (window.STORES || []).length, annonce: /Mode hors-ligne/.test(document.body.innerText) }));
+    v("10. vraie zone vide du serveur : le cache ne la recouvre pas, et pas d'annonce « hors ligne »", z.n === 0 && !z.annonce, z.n + " magasin(s), annonce " + (z.annonce ? "affichee" : "non"));
     await ctx.close();
   }
 

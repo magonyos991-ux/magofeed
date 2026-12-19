@@ -1119,4 +1119,4 @@ magasin ou un itineraire (refus du controle independant sur un premier jet, corr
 **19/12/2026 — hors ligne, les magasins gardes sans attendre (T-021, cycle autonome).** Les magasins du cache IndexedDB
 (« stores:last ») n'etaient lus qu'apres un minuteur fixe de 6 s ; lireMagasinsGardes les lit des le demarrage et redessine
 aussi l'accueil. Un fbStoresLoaded vide qui ne vient pas d'applyStores (echec reseau) ne les efface plus. L'annonce
-« Mode hors-ligne » reste a 6 s si le telephone se croit connecte. Preuve : outils/essai-magasins-hors-ligne.mjs (5/9 en echec avant, 9/9 x3 apres).
+« Mode hors-ligne » reste a 6 s si le telephone se croit connecte. Preuve : outils/essai-magasins-hors-ligne.mjs (5/9 en echec avant, 10/10 x3 apres). Une vraie reponse « zone vide » du serveur n'est ni recouverte par le cache ni annoncee « hors ligne » (refus du controle independant sur un premier jet, corrige).

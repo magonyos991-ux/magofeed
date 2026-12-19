@@ -15057,13 +15057,17 @@ function idbGet(key,cb){
    etaient deja la. On les lit donc des le demarrage ; Firestore les remplace
    quand il repond (l'ecouteur fbStoresLoaded de 90-demarrage.js). Ce qui
    protege les donnees fraiches : on ne pose rien si le serveur a deja livre
-   une liste non vide, ni avant ni apres la lecture (elle est asynchrone). */
+   sa reponse, ni avant ni apres la lecture (elle est asynchrone). La reponse
+   se lit dans _fbStoresLoaded, que seul applyStores pose : un tableau, meme
+   VIDE, veut dire « le serveur a repondu » (une vraie zone sans magasin ne
+   doit pas etre recouverte par ceux d'ailleurs). */
+function serveurARepondu(){ return Object.prototype.toString.call(window._fbStoresLoaded)==="[object Array]"; }
 function lireMagasinsGardes(){
-  if(offlineDataApplied)return;
+  if(offlineDataApplied||serveurARepondu())return;
   if(window._fbReady&&STORES&&STORES.length)return;
   idbGet("stores:last",function(data){
     if(offlineDataApplied||!data||!data.stores||!data.stores.length)return;
-    if(window._fbReady&&STORES&&STORES.length)return;
+    if(serveurARepondu()||(window._fbReady&&STORES&&STORES.length))return;
     offlineDataApplied=true;
     STORES=data.stores;
     window.STORES=data.stores;
@@ -15084,8 +15088,8 @@ function lireMagasinsGardes(){
 var _horsLigneAnnonce=false;
 function annoncerHorsLigne(){
   if(_horsLigneAnnonce||!offlineDataApplied)return;
-  // Le serveur a livre des magasins entre-temps : on n'est plus hors ligne.
-  if(window._fbStoresLoaded&&window._fbStoresLoaded.length)return;
+  // Le serveur a repondu entre-temps (meme « zone vide ») : on n'est pas hors ligne.
+  if(serveurARepondu())return;
   _horsLigneAnnonce=true;
   var d=window._magasinsGardesTs?new Date(window._magasinsGardesTs):null;
   /* Le mois suit la langue : « data from 3 déc. » n'est traduit qu'a moitie.
@@ -15102,7 +15106,8 @@ function offlineFallbackCheck(){
   /* Comme avant : si le serveur a livre ses magasins, le reste du cache n'a
      pas a remonter. On regarde _fbStoresLoaded (pose par applyStores, donc
      seulement par une vraie livraison) et plus STORES, qui peut desormais
-     contenir les magasins gardes. */
+     contenir les magasins gardes. Comme avant aussi, une reponse VIDE laisse
+     remonter le catalogue et les decouvertes gardes. */
   if(window._fbStoresLoaded&&window._fbStoresLoaded.length)return;
   idbGet("catalog:last",function(data){
     if(communityCatalogLoaded||!data||!data.rows)return;

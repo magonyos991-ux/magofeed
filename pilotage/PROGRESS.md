@@ -8,7 +8,7 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
   zone… », et la carte de l'accueil restait sur ce message même après. En mode avion, « Mode hors-ligne » s'affiche tout
   de suite ; avec du réseau qui ne répond pas, seulement après 6 s (le serveur a sa chance).
 - Corrigé au passage : un serveur qui ne répond pas effaçait les magasins gardés de l'écran. Il ne les efface plus.
-- Avant : essai-magasins-hors-ligne 5 échecs sur 9, premier magasin à 6,3 s. Après : 9/9 trois fois sur trois (437 ms) ;
+- Avant : essai-magasins-hors-ligne 5 échecs sur 9, premier magasin à 6,3 s. Après : 10/10 trois fois sur trois (437 ms) ;
   branché dans pages.yml. essai-parcours-base : 21/21.
 
 ## 18/12/2026 (soir) — le rond « i » de la carte ne passe plus sous les filtres (T-020)
