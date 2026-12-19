@@ -116,7 +116,13 @@ try{
     // L'app a vraiment demarre (le module Firebase s'execute APRES ce script) :
     // le filet de securite passe en veille ici, pas avant.
     try{window.__magoBootOK();}catch(_e){}
-    STORES = e.detail;
+    /* Liste vide SANS passer par applyStores = echec du serveur (reseau
+       coupe), pas « zone vide ». Les magasins gardes sur le telephone sont
+       deja a l'ecran (lireMagasinsGardes, T-021) : on les garde au lieu de
+       tout effacer. Une vraie reponse vide passe par applyStores, qui pose
+       _fbStoresLoaded sur cette meme liste : elle, on l'applique. */
+    var echecServeur=!(e.detail&&e.detail.length)&&window._fbStoresLoaded!==e.detail;
+    if(!(echecServeur&&offlineDataApplied&&STORES&&STORES.length)) STORES = e.detail;
     if(curSel) renderStoreList();
     try{renderDeals();}catch(err){}
     try{renderNearby();}catch(err){}
@@ -373,7 +379,10 @@ try{
     var list=e.detail||[];
     if(list.length)idbSet("discoveries:last",{ts:Date.now(),list:list});
   });
-  // Si ni Firestore ni le cache localStorage n'ont repondu, repli IndexedDB
+  /* Les magasins gardes (IndexedDB) sont lus TOUT DE SUITE (T-021 : avant,
+     6 s d'attente sans reseau). Le reste du repli hors ligne (annonce,
+     catalogue, decouvertes) attend 6 s que le serveur ait eu sa chance. */
+  lireMagasinsGardes();
   setTimeout(offlineFallbackCheck,6000);
   // Lien profond de partage (#drink=... / #store=...)
   handleDeepLink();

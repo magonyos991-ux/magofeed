@@ -15049,8 +15049,16 @@ function idbGet(key,cb){
     }catch(e){cb(null);}
   });
 }
-function offlineFallbackCheck(){
-  // Ne s'active que si rien n'est charge apres le delai (ni Firestore, ni cache localStorage)
+/* MAGASINS GARDES SUR LE TELEPHONE, LUS TOUT DE SUITE (T-021).
+   Avant, ils n'etaient lus que par offlineFallbackCheck, 6 s apres le
+   demarrage « au cas ou Firestore repondrait avant ». Mesure du 12/12 : sans
+   reseau, cache plein, le premier magasin arrivait a 6,3 s et l'accueil disait
+   « On explore ta zone… » pendant tout ce temps, alors que les magasins
+   etaient deja la. On les lit donc des le demarrage ; Firestore les remplace
+   quand il repond (l'ecouteur fbStoresLoaded de 90-demarrage.js). Ce qui
+   protege les donnees fraiches : on ne pose rien si le serveur a deja livre
+   une liste non vide, ni avant ni apres la lecture (elle est asynchrone). */
+function lireMagasinsGardes(){
   if(offlineDataApplied)return;
   if(window._fbReady&&STORES&&STORES.length)return;
   idbGet("stores:last",function(data){
@@ -15059,15 +15067,43 @@ function offlineFallbackCheck(){
     offlineDataApplied=true;
     STORES=data.stores;
     window.STORES=data.stores;
-    var d=data.ts?new Date(data.ts):null;
-    /* Le mois suit la langue : « data from 3 déc. » n'est traduit qu'a moitie.
-       Et « 9h05 » est une ecriture francaise ; ailleurs, c'est 9:05. */
-    var enFr=!curLang||curLang==="fr";
-    var when=d?d.toLocaleDateString(enFr?"fr-BE":curLang,{day:"numeric",month:"short"})+" "+String(d.getHours())+(enFr?"h":":")+String(d.getMinutes()).padStart(2,"0"):"";
-    toast(trh("Mode hors-ligne · données du {d}",{d:when}));
+    window._magasinsGardesTs=data.ts||0;
+    /* La carte « Autour de toi » et les bons plans se dessinent aussi : avant,
+       seule la liste etait redessinee et l'accueil restait sur « On explore ta
+       zone… » meme une fois les magasins poses. */
     if(curSel)renderStoreList();
     renderList();
+    try{renderDeals();}catch(err){}
+    try{renderNearby();}catch(err){}
+    /* Telephone en mode avion : on le dit tout de suite. S'il se croit
+       connecte, le serveur peut repondre dans la seconde : l'annonce attend
+       offlineFallbackCheck (6 s), et ne vient que s'il s'est tu. */
+    if(navigator.onLine===false)annoncerHorsLigne();
   });
+}
+var _horsLigneAnnonce=false;
+function annoncerHorsLigne(){
+  if(_horsLigneAnnonce||!offlineDataApplied)return;
+  // Le serveur a livre des magasins entre-temps : on n'est plus hors ligne.
+  if(window._fbStoresLoaded&&window._fbStoresLoaded.length)return;
+  _horsLigneAnnonce=true;
+  var d=window._magasinsGardesTs?new Date(window._magasinsGardesTs):null;
+  /* Le mois suit la langue : « data from 3 déc. » n'est traduit qu'a moitie.
+     Et « 9h05 » est une ecriture francaise ; ailleurs, c'est 9:05. */
+  var enFr=!curLang||curLang==="fr";
+  var when=d?d.toLocaleDateString(enFr?"fr-BE":curLang,{day:"numeric",month:"short"})+" "+String(d.getHours())+(enFr?"h":":")+String(d.getMinutes()).padStart(2,"0"):"";
+  toast(trh("Mode hors-ligne · données du {d}",{d:when}));
+}
+function offlineFallbackCheck(){
+  // 6 s apres le demarrage : si le serveur s'est tu, on le dit, et on remonte
+  // le reste de ce qui est garde (catalogue, decouvertes).
+  lireMagasinsGardes();
+  annoncerHorsLigne();
+  /* Comme avant : si le serveur a livre ses magasins, le reste du cache n'a
+     pas a remonter. On regarde _fbStoresLoaded (pose par applyStores, donc
+     seulement par une vraie livraison) et plus STORES, qui peut desormais
+     contenir les magasins gardes. */
+  if(window._fbStoresLoaded&&window._fbStoresLoaded.length)return;
   idbGet("catalog:last",function(data){
     if(communityCatalogLoaded||!data||!data.rows)return;
     mergeCatalog(data.rows);

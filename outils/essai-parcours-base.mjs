@@ -174,7 +174,10 @@ try {
   const tPremier = Date.now() - t0;
   v("cache plein : les magasins du cache arrivent sans reseau", premier, premier ? tPremier + " ms" : "aucun apres 20 s");
   mesure("cache plein : premier magasin", tPremier + " ms");
-  accroc("T-021", "hors ligne, les magasins du cache attendent un minuteur fixe de 6 s", premier && tPremier > 3000, tPremier + " ms");
+  /* T-021 corrige : ex-accroc devenu bloquant. Les magasins gardes etaient
+     lus par un minuteur fixe de 6 s (6,3 s mesure le 12/12) ; ils sont lus
+     des le demarrage. Detail dans essai-magasins-hors-ligne.mjs. */
+  v("cache plein : les magasins du cache arrivent en moins de 2 s (T-021)", premier && tPremier < 2000, tPremier + " ms");
   await pg.evaluate(async (u) => { for (const f of u) { await new Promise((ok, ko) => { const el = document.createElement(f.endsWith(".css") ? "link" : "script"); if (f.endsWith(".css")) { el.rel = "stylesheet"; el.href = f; } else el.src = f; el.onload = ok; el.onerror = ko; document.head.appendChild(el); }); } }, ["/x/leaflet.js", "/x/cluster.js", "/x/leaflet.css", "/x/cluster.css"]);
   const accueil = await petitesCibles(".screen.on");
 

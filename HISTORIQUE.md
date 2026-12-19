@@ -1115,3 +1115,8 @@ feuille restaient 20 a 30 px trop haut, a moitie sous les puces. exploreSuivreTe
 (ResizeObserver, remesure manuelle sur les vieux iPhone). Preuve : outils/essai-rond-legende.mjs (11/19 avant, 19/19 ×3 apres). La feuille, posee en pixels,
 voit son decalage recalcule a chaque remesure (sinon « Voir la liste » glissait), sans rien reafficher pendant une fiche
 magasin ou un itineraire (refus du controle independant sur un premier jet, corrige).
+
+**19/12/2026 — hors ligne, les magasins gardes sans attendre (T-021, cycle autonome).** Les magasins du cache IndexedDB
+(« stores:last ») n'etaient lus qu'apres un minuteur fixe de 6 s ; lireMagasinsGardes les lit des le demarrage et redessine
+aussi l'accueil. Un fbStoresLoaded vide qui ne vient pas d'applyStores (echec reseau) ne les efface plus. L'annonce
+« Mode hors-ligne » reste a 6 s si le telephone se croit connecte. Preuve : outils/essai-magasins-hors-ligne.mjs (5/9 en echec avant, 9/9 x3 apres).
