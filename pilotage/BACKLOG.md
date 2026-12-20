@@ -61,7 +61,7 @@ bloque pas (un changement visuel peut être voulu) ; le contrôle indépendant r
 - tentatives: 0
 - source: mesure 11/12 — 66 essais dans outils/, 27 dans pages.yml
 - branche: auto/t-004
-- preuve: outils/essai-essais-deployes.mjs — 42 essais sans décision avant, 0 après (60 lancés, 14 dehors avec raison). 27 essais entrés (service-worker ressorti après un rouge sur GitHub), verts 3/3 le 20/12 dans le conteneur ; tenue sur GitHub déduite, à lire au premier run de main.
+- preuve: outils/essai-essais-deployes.mjs — 42 essais sans décision avant, 0 après (59 lancés, 15 dehors avec raison). 26 essais entrés (service-worker ressorti après un rouge sur GitHub ; nutrition-par-nom ressorti : outil réseau qui ne rougit jamais), verts 3/3 le 20/12 dans le conteneur ; tenue sur GitHub déduite, à lire au premier run de main.
 Selon TESTS.md (batterie --tous) : un essai vert 3 fois sur 3 et rapide entre au déploiement ; un rouge est expliqué.
 
 ## T-005 · Notifications « nouvel utilisateur » qui ne t'arrivent plus
