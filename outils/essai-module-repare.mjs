@@ -27,7 +27,15 @@ await pg.route("**/*", r => r.request().url().startsWith(O + "/") ? r.continue()
 /* Premier passage : on laisse s'installer le service worker (SDK coupé, la réparation
    est donc attendue dès ce passage). Une clé locale doit survivre. */
 await pg.addInitScript(() => { try { if (!localStorage.getItem("magoTemoin")) localStorage.setItem("magoTemoin", "garde"); ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); } catch (e) {} });
+/* 1er passage : le service worker s'installe ; la page n'est pas encore sous son
+   contrôle, donc AUCUNE réparation (elle ne servirait à rien). */
 await pg.goto(O + "/index.html", { waitUntil: "load" });
+await pg.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.ready.then(() => true), null, { timeout: 20000 });
+await pg.waitForTimeout(3000);
+ok("2-. sans service worker aux commandes : aucune réparation", chargements === 1 && !(await pg.evaluate(() => sessionStorage.getItem("magoReparationModule"))), chargements + " chargement(s)");
+/* 2e passage : le service worker sert la page, les imports échouent → réparation. */
+chargements = 0;
+await pg.reload({ waitUntil: "load" });
 await pg.waitForTimeout(9000);
 const etat = await pg.evaluate(async () => ({ temoin: localStorage.getItem("magoTemoin"), drapeau: sessionStorage.getItem("magoReparationModule"),
   sw: navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).length : -1, debut: !!window._modDebut, erreurs: window._diagErreurs }));
