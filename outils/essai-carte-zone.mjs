@@ -18,7 +18,10 @@ const tousErreurs = [];
 async function ouvrir(d, o) { const h = await Z.ouvrirApp(nav, devices, d, { env, ...(o || {}) }); await h.pg.waitForTimeout(1500); await h.pg.evaluate(() => openExploreMap({})); await h.pg.waitForTimeout(2500); return h; }
 async function chercher(pg, ville) {
   await pg.fill("#explore-city-q", ville); await pg.press("#explore-city-q", "Enter"); await pg.waitForTimeout(1200);
-  const c = await pg.evaluate(() => { const b = [...document.querySelectorAll("#explore-city-results [role=button]")].find(e => /Belgique|Belgium|België/.test(e.textContent)); if (b) b.click(); return !!b; });
+  /* Les LIEUX seulement : au-dessus d'eux, la recherche propose les magasins dont le
+     nom contient le mot (« Belgium Food … » à Liège, vu sur l'extrait réel), et ces
+     lignes-là portent un onclick en attribut (exploreAllerAuMagasin). */
+  const c = await pg.evaluate(() => { const b = [...document.querySelectorAll("#explore-city-results [role=button]")].find(e => !e.getAttribute("onclick") && /Belgique|Belgium|België/.test(e.textContent)); if (b) b.click(); return !!b; });
   await attendreCalme(pg); return c;
 }
 async function attendreCalme(pg) { await pg.waitForTimeout(800); for (let i = 0; i < 40; i++) { const st = await pg.evaluate(() => (document.getElementById("explore-status") || {}).textContent || ""); if (!/Chargement|Loading|Laden/.test(st)) break; await pg.waitForTimeout(300); } await pg.waitForTimeout(700); }
