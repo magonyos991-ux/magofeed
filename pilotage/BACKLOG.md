@@ -55,13 +55,13 @@ pilotage/etat/captures/<branche>/. Appelé par le cycle (étape 9 de CYCLE.md), 
 bloque pas (un changement visuel peut être voulu) ; le contrôle indépendant regarde les images.
 
 ## T-004 · Essais hors déploiement : lesquels doivent entrer dans pages.yml
-- statut: en-cours
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - source: mesure 11/12 — 66 essais dans outils/, 27 dans pages.yml
 - branche: auto/t-004
-- preuve:
+- preuve: outils/essai-essais-deployes.mjs — 42 essais sans décision avant, 0 après (62 lancés, 12 dehors avec raison). 29 essais entrés, verts 3/3 le 20/12.
 Selon TESTS.md (batterie --tous) : un essai vert 3 fois sur 3 et rapide entre au déploiement ; un rouge est expliqué.
 
 ## T-005 · Notifications « nouvel utilisateur » qui ne t'arrivent plus
@@ -131,7 +131,9 @@ via un seul module partagé. Installer : `npm install --no-save leaflet@1.9.4 le
 - branche:
 - preuve:
 nutrition-regles (lit un fichier temporaire d'une vieille session : défaut d'essai), carte-demontee, firestore-reseau,
-carte-boisson (délai). Ajouté par T-009 : essai-retour, désormais mesuré, rend 3 échecs liés à Firebase
+carte-boisson (délai). Ajoutés par T-004 (20/12) : carte-fond (cherche un gros pin au zoom 17, alors que les piles
+de points du 12/12 ne gardent un gros pin qu'aux magasins certifiés : l'essai semble en retard sur le design, à prouver),
+et recherche-rendu (rouge au 1er passage, vert seul ensuite : intermittent). Ajouté par T-009 : essai-retour, désormais mesuré, rend 3 échecs liés à Firebase
 (« aucun compte créé », « module Firebase a tourné ») — gstatic est refusé par le proxy de ce conteneur. Pour chacun : défaut de l'app, de l'essai, ou du conteneur — prouvé, pas supposé.
 
 ## T-011 · Parcours de base sans accroc, de bout en bout

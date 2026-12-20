@@ -48,6 +48,9 @@ import { ouvrirNavigateur } from "./navigateur.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+/* La racine du depot, et non le dossier courant : lance depuis ailleurs
+   (le deploiement, T-004), process.cwd() lisait un autre dossier. */
+import { RACINE } from "./racine.mjs";
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
@@ -58,7 +61,7 @@ const dit = (nom, ok, note) => etapes.push([!!ok, nom, note || ""]);
 const srv = createServer(async (q, r) => {
   try {
     const u = decodeURIComponent(q.url.split("?")[0]);
-    const f = join(process.cwd(), u === "/" ? "/index.html" : u);
+    const f = join(RACINE, u === "/" ? "/index.html" : u);
     const b = await readFile(f);
     r.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" });
     r.end(b);

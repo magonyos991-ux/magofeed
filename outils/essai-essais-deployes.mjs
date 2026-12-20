@@ -18,8 +18,7 @@
    aucun navigateur, aucun reseau. */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-
-const R = process.env.MAGO_RACINE || "/home/user/magofeed";
+import { RACINE as R } from "./racine.mjs";
 const yml = readFileSync(join(R, ".github/workflows/pages.yml"), "utf8");
 const essais = readdirSync(join(R, "outils")).filter(f => /^essai-[a-z0-9-]+\.mjs$/.test(f)).map(f => f.replace(/\.mjs$/, "")).sort();
 

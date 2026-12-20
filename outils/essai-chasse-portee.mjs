@@ -26,11 +26,14 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+/* La racine du depot, et non le dossier courant : lance depuis ailleurs
+   (le deploiement, T-004), process.cwd() lisait un autre dossier. */
+import { RACINE } from "./racine.mjs";
 
 const etapes = [];
 const dit = (nom, ok, note) => etapes.push([!!ok, nom, note || ""]);
 
-const src = await readFile(join(process.cwd(), "functions-a-deployer/notifications-push.js"), "utf8");
+const src = await readFile(join(RACINE, "functions-a-deployer/notifications-push.js"), "utf8");
 
 /* ── 1. LA REGLE EST BIEN CELLE QU'ON CROIT, LUE DANS LA SOURCE ───────────── */
 const MAX_KM = Number((src.match(/const SECOURS_MAX_KM = (\d+);/) || [])[1]);

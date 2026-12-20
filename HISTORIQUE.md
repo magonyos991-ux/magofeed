@@ -1120,3 +1120,8 @@ magasin ou un itineraire (refus du controle independant sur un premier jet, corr
 (« stores:last ») n'etaient lus qu'apres un minuteur fixe de 6 s ; lireMagasinsGardes les lit des le demarrage et redessine
 aussi l'accueil. Un fbStoresLoaded vide qui ne vient pas d'applyStores (echec reseau) ne les efface plus. L'annonce
 « Mode hors-ligne » reste a 6 s si le telephone se croit connecte. Preuve : outils/essai-magasins-hors-ligne.mjs (5/9 en echec avant, 10/10 x3 apres). Une vraie reponse « zone vide » du serveur n'est ni recouverte par le cache ni annoncee « hors ligne » (refus du controle independant sur un premier jet, corrige).
+
+**20/12/2026 — 29 essais de plus au deploiement (T-004, cycle autonome).** Les 41 essais hors pages.yml ont ete passes
+trois fois ; les 29 verts 3/3, rapides et jouables sur un runner GitHub tournent desormais avant chaque mise en ligne
+(62 en tout). Les 12 autres sont nommes dans pages.yml avec leur raison, et outils/essai-essais-deployes.mjs rougit si
+un nouvel essai n'est ni lance ni explique. Pourquoi : un essai que personne ne lance pourrit sans bruit.

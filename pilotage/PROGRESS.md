@@ -2,6 +2,13 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 20/12/2026 (soir) — 29 essais de plus gardent chaque mise en ligne (T-004)
+- **Changé dans l'app** : rien à voir sur l'iPhone. Avant chaque mise en ligne, 62 essais tournent au lieu de 32
+  (dont le parcours complet « chercher une boisson → y aller → confirmer »). Un défaut qu'ils attrapent bloque la mise en ligne.
+- Mesure : les 41 essais dehors passés 3 fois ; 32 verts 3/3, 29 entrés (les 3 autres demandent un outillage absent du déploiement).
+  12 restent dehors, chacun avec sa raison écrite dans pages.yml. Avant : essai-essais-deployes, 42 essais sans décision. Après : 0.
+- Deux rouges nouveaux, ajoutés à T-010 : carte-fond et recherche-rendu (intermittent).
+
 ## 19/12/2026 (matin) — sans réseau, les magasins gardés s'affichent tout de suite (T-021)
 - **Changé dans l'app** : sans réseau (métro, cave, mode avion), les magasins déjà gardés sur le téléphone apparaissent
   dès l'ouverture, et la carte « Autour de toi » les montre. Avant, l'app attendait 6 secondes en disant « On explore ta

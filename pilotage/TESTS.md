@@ -4,6 +4,24 @@ Régénérer : `node outils/moteur/batterie.mjs --tous` (≈ 1 h ici) ou sans op
 Trois verdicts : **VERT**, **ROUGE** (l'app ou l'essai a un défaut), **NON MESURÉ** (l'essai dit lui-même qu'il n'a rien pu mesurer).
 Ne jamais compter un « non mesuré » comme vert.
 
+## Mesure du 20/12/2026 (T-004) : qui entre au déploiement
+Les 41 essais hors pages.yml, passés un par un sur main (ca2168b), puis les verts deux fois de plus.
+**32 verts trois fois sur trois. 29 entrent dans pages.yml** (≈ 3 min 10 s de plus). Pages.yml lance maintenant 62 essais ;
+12 restent dehors, chacun nommé dans pages.yml avec sa raison (ligne « dehors: »). `essai-essais-deployes` rougit si un
+nouvel essai n'est ni lancé ni expliqué.
+
+| Dehors | Pourquoi |
+|---|---|
+| captures-ecrans | vert, mais 98 s pour l'outil du moteur, pas l'app ; ne coupe pas images.openfoodfacts.org (déduit : le proxy a refusé ~18 requêtes vers ce site pendant la batterie) |
+| carte-doigt, leaflet-local | verts ici, mais exigent leaflet dans node_modules, que le job de pages.yml n'installe pas |
+| amorcage, demarrage-leger | non mesurés (émulateur Firestore, SDK local) |
+| carte-boisson, carte-demontee, firestore-reseau, nutrition-regles | déjà dans T-010 (délai, rouges) |
+| carte-fond | rouge : `getBoundingClientRect` d'un gros pin absent au zoom 17 (piles du 12/12) → T-010 |
+| recherche-rendu | rouge au 1er passage, vert seul juste après : intermittent → T-010 |
+| zone-reelle | interroge la vraie base, par nature |
+
+Au passage : essai-chasse-portee et essai-fiche-magasin lisaient le dossier courant ; ils passent par outils/racine.mjs.
+
 ## Mesure du 11/12/2026, conteneur cloud, sur le code de main (a856f53)
 **61 essais dans outils/. 46 verts.** Les 15 autres, classés par cause après relecture et rejeu :
 
