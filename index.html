@@ -30443,9 +30443,31 @@ function exploreLoadStores(useCache){
 /* #diag dans l'adresse : une ligne sous la carte dit ce qui est arrivé, pour
    qu'une capture d'écran suffise à comprendre un téléphone qu'on n'a pas en main.
    Aucune donnée personnelle : des nombres et le nom du chemin. */
+/* SONDE FICHIER PAR FICHIER (#diag). « chargement SCRIPT module inline » dit
+   qu'un import a échoué, pas lequel ni pourquoi. On redemande les cinq
+   fichiers du SDK, un par un, de deux façons : import() (le message d'erreur
+   exact du moteur) et fetch() en mode cors (le statut HTTP, le type de
+   réponse). Une seule fois par page. */
+function _sondeSdk(){
+  if(window._sondeSdkTxt!==undefined)return;
+  window._sondeSdkTxt="sonde en cours…";
+  var base="https://www.gstatic.com/firebasejs/10.12.2/firebase-",noms=["app","firestore","auth","messaging","functions"],res=[];
+  Promise.all(noms.map(function(n,i){
+    var u=base+n+".js";
+    var f=fetch(u,{mode:"cors",cache:"no-store"}).then(function(r){return r.status+"/"+r.type;},function(e){return "fetch✗ "+String(e&&e.message||e).slice(0,40);});
+    var m=import(u).then(function(){return "import ok";},function(e){return "import✗ "+String((e&&e.name)||"")+": "+String((e&&e.message)||e).slice(0,70);});
+    return Promise.all([f,m]).then(function(x){res[i]=n+" "+x[0]+" "+x[1];});
+  })).then(function(){
+    var sw=navigator.serviceWorker&&navigator.serviceWorker.controller?"oui":"non",rep="?";
+    try{rep=sessionStorage.getItem("magoReparationModule")||"non";}catch(e){}
+    window._sondeSdkTxt="SW aux commandes: "+sw+" · réparation: "+rep+" · UA: "+navigator.userAgent.replace(/.*(OS [\d_]+).*(Version\/[\d.]+).*/,"$1 $2")+"\n"+res.join("\n");
+    try{exploreAfficherDiag(window._exploreRawList||null,null);}catch(e){}
+  });
+}
 function exploreAfficherDiag(list,err){
   try{
     if(!/diag/.test(location.hash||""))return;
+    _sondeSdk();
     var d=window._diagZone||{},el=document.getElementById("explore-diag");
     if(!el){el=document.createElement("div");el.id="explore-diag";
       el.style.cssText="position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:9999;background:#111;color:#0f0;font:11px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap";
@@ -30456,7 +30478,8 @@ function exploreAfficherDiag(list,err){
       "légère: "+d.legere+" · sdk: "+d.sdk+" · mémoire sdk: "+d.memoire+
       " · reçus: "+(list?list.length:"-")+" · bruts: "+((window._exploreRawList||[]).length)+
       " · en ligne: "+navigator.onLine+(err?" · erreur: "+String((err&&err.message)||err).slice(0,90):"")+
-      " · STORES: "+((window.STORES||[]).length)+" · "+(document.getElementById("explore-subtitle")||{}).textContent;
+      " · STORES: "+((window.STORES||[]).length)+" · "+(document.getElementById("explore-subtitle")||{}).textContent+
+      "\n"+(window._sondeSdkTxt||"");
   }catch(e){}
 }
 /* « Aucun magasin » n'avait qu'une seule voix, qu'on n'ait rien cherche, que
