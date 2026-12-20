@@ -28,6 +28,9 @@ const essais = readdirSync(join(R, "outils")).filter(f => /^essai-[a-z0-9-]+\.mj
 const lances = new Set();
 for (const ligne of yml.split("\n")) {
   if (/^\s*#/.test(ligne)) continue;
+  /* Une ligne dont l'echec est avale (« || true », « ; true », « echo ») ne
+     garde rien : elle ne compte pas comme lancee. */
+  if (/\|\|\s*(true|:)|;\s*true\b|^\s*(run:\s*)?echo\b|continue-on-error/.test(ligne)) continue;
   for (const m of ligne.matchAll(/node outils\/(essai-[a-z0-9-]+)\.mjs/g)) lances.add(m[1]);
 }
 const dehors = new Map();

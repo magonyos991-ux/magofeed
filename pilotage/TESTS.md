@@ -6,21 +6,23 @@ Ne jamais compter un « non mesuré » comme vert.
 
 ## Mesure du 20/12/2026 (T-004) : qui entre au déploiement
 Les 41 essais hors pages.yml, passés un par un sur main (ca2168b), puis les verts deux fois de plus.
-**32 verts trois fois sur trois. 29 entrent dans pages.yml** (≈ 3 min 10 s de plus). Pages.yml lance maintenant 62 essais ;
-12 restent dehors, chacun nommé dans pages.yml avec sa raison (ligne « dehors: »). `essai-essais-deployes` rougit si un
-nouvel essai n'est ni lancé ni expliqué.
+**32 verts trois fois sur trois. 28 entrent dans pages.yml** (≈ 2 min 50 s de plus). Pages.yml lance maintenant 61 essais ;
+13 restent dehors, chacun nommé dans pages.yml avec sa raison (ligne « dehors: »). `essai-essais-deployes` rougit si un
+nouvel essai n'est ni lancé ni expliqué. **Mesuré ici, réseau extérieur refusé** : la tenue sur un runner GitHub
+(réseau ouvert, Leaflet par cdnjs, TZ=UTC) est déduite ; le premier run de pages.yml sur main est la vraie mesure.
 
 | Dehors | Pourquoi |
 |---|---|
 | captures-ecrans | vert, mais 98 s pour l'outil du moteur, pas l'app ; ne coupe pas images.openfoodfacts.org (déduit : le proxy a refusé ~18 requêtes vers ce site pendant la batterie) |
 | carte-doigt, leaflet-local | verts ici, mais exigent leaflet dans node_modules, que le job de pages.yml n'installe pas |
-| amorcage, demarrage-leger | non mesurés (émulateur Firestore, SDK local) |
+| photo-tap | vert, mais laisse vivre le service worker, que page.route ne voit pas : sur GitHub il atteindrait le vrai cdnjs |
+| amorcage, demarrage-leger | non mesurés ici (firebase-tools/gstatic absents du conteneur ; SDK local) |
 | carte-boisson, carte-demontee, firestore-reseau, nutrition-regles | déjà dans T-010 (délai, rouges) |
-| carte-fond | rouge : `getBoundingClientRect` d'un gros pin absent au zoom 17 (piles du 12/12) → T-010 |
+| carte-fond | rouge : `getBoundingClientRect` d'un gros pin absent au zoom 17 ; cause supposée (piles du 12/12), à prouver → T-010 |
 | recherche-rendu | rouge au 1er passage, vert seul juste après : intermittent → T-010 |
 | zone-reelle | interroge la vraie base, par nature |
 
-Au passage : essai-chasse-portee et essai-fiche-magasin lisaient le dossier courant ; ils passent par outils/racine.mjs.
+Au passage : essai-chasse-portee, essai-fiche-magasin, essai-alerte-trouvee et essai-identite lisaient le dossier courant ; ils passent par outils/racine.mjs.
 
 ## Mesure du 11/12/2026, conteneur cloud, sur le code de main (a856f53)
 **61 essais dans outils/. 46 verts.** Les 15 autres, classés par cause après relecture et rejeu :
