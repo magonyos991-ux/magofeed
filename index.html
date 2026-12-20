@@ -1681,12 +1681,30 @@ try{
 </div>
 
 <!-- Firebase SDK -->
+<script>
+/* DIAGNOSTIC (#diag, 20/12/2026). Sur l'iPhone d'Ilias, window.fbQueryZone
+   n'existe pas : le module Firebase ci-dessous ne va pas jusqu'au bout, et
+   rien ne le dit. On garde les erreurs de chargement (un import qui échoue
+   déclenche « error » sur la balise, visible seulement en capture) et les
+   erreurs non rattrapées, pour les montrer sous la carte. Des messages
+   techniques seulement : aucune donnée personnelle. */
+window._diagErreurs=[];
+function _diagNoter(t){try{if(window._diagErreurs.length<8)window._diagErreurs.push(String(t).slice(0,160));}catch(e){}}
+window.addEventListener("error",function(e){
+  var c=e&&e.target;
+  if(c&&c!==window&&c.tagName)_diagNoter("chargement "+c.tagName+" "+(c.src||c.href||(c.type==="module"?"module inline":"")));
+  else _diagNoter((e.message||"erreur")+" @"+String(e.filename||"").split("/").pop()+":"+e.lineno);
+},true);
+window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;_diagNoter("promesse: "+((r&&(r.code||r.message))||r));});
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, initializeFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, increment, addDoc, serverTimestamp, onSnapshot, query, orderBy, where, limit, writeBatch, arrayUnion, arrayRemove, deleteDoc, deleteField, startAt, endAt, startAfter, documentId, getCountFromServer, getDocFromServer, Timestamp, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, browserSessionPersistence, setPersistence, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithRedirect, linkWithRedirect, getRedirectResult, signInWithCredential, deleteUser, reauthenticateWithPopup, EmailAuthProvider, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, linkWithCredential, signOut, unlink, updatePassword, reauthenticateWithCredential, sendEmailVerification, fetchSignInMethodsForEmail, verifyBeforeUpdateEmail, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
+/* Repère de diagnostic (#diag) : les cinq imports du SDK ont réussi. */
+window._modDebut = Date.now();
 
 /* ── Firebase Config ── */
 const firebaseConfig = {
@@ -8100,6 +8118,8 @@ if (_bootOk) {
   }, 2500);
 }
 window.fbLoadCommunityData();
+/* Repère de diagnostic (#diag) : le module est allé jusqu'au bout. */
+window._modFin = Date.now();
 </script>
 
 <!-- Quagga -->
@@ -30403,7 +30423,10 @@ function exploreAfficherDiag(list,err){
     if(!el){el=document.createElement("div");el.id="explore-diag";
       el.style.cssText="position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:9999;background:#111;color:#0f0;font:11px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap";
       document.body.appendChild(el);}
-    el.textContent="légère: "+d.legere+" · sdk: "+d.sdk+" · mémoire sdk: "+d.memoire+
+    el.textContent="module: début "+(window._modDebut?"oui":"NON")+" · fin "+(window._modFin?"oui":"NON")+
+      " · fbQueryZone: "+typeof window.fbQueryZone+" · db: "+typeof window.db+
+      " · erreurs: "+((window._diagErreurs||[]).join(" | ")||"aucune")+"\n"+
+      "légère: "+d.legere+" · sdk: "+d.sdk+" · mémoire sdk: "+d.memoire+
       " · reçus: "+(list?list.length:"-")+" · bruts: "+((window._exploreRawList||[]).length)+
       " · en ligne: "+navigator.onLine+(err?" · erreur: "+String((err&&err.message)||err).slice(0,90):"")+
       " · STORES: "+((window.STORES||[]).length)+" · "+(document.getElementById("explore-subtitle")||{}).textContent;
