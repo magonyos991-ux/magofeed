@@ -1690,8 +1690,31 @@ try{
    techniques seulement : aucune donnée personnelle. */
 window._diagErreurs=[];
 function _diagNoter(t){try{if(window._diagErreurs.length<8)window._diagErreurs.push(String(t).slice(0,160));}catch(e){}}
+/* REPARATION UNIQUE. Si le module Firebase ne se charge pas (ses imports
+   échouent), l'app n'a plus de base : ni carte, ni compte, ni envoi. Le
+   20/12/2026, c'était un service worker installé plus tôt qui servait mal le
+   SDK. On retire alors le service worker et ses copies de bibliothèques, et on
+   recharge UNE fois par session (sessionStorage empêche toute boucle). Rien
+   d'autre n'est effacé : ni localStorage, ni favoris, ni points, ni photos. */
+function _reparerModule(){
+  try{
+    if(sessionStorage.getItem("magoReparationModule"))return;
+    sessionStorage.setItem("magoReparationModule","1");
+  }catch(e){return;}
+  var fini=function(){try{location.reload();}catch(e){}};
+  try{
+    var etapes=[];
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)
+      etapes.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}));
+    if(window.caches&&caches.keys)
+      etapes.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return /^magofeed-lib-/.test(k);}).map(function(k){return caches.delete(k);}));}));
+    Promise.all(etapes).then(fini,fini);
+    setTimeout(fini,3000);
+  }catch(e){fini();}
+}
 window.addEventListener("error",function(e){
   var c=e&&e.target;
+  if(c&&c.tagName==="SCRIPT"&&c.type==="module"&&!c.src&&!window._modDebut)_reparerModule();
   if(c&&c!==window&&c.tagName)_diagNoter("chargement "+c.tagName+" "+(c.src||c.href||(c.type==="module"?"module inline":"")));
   else _diagNoter((e.message||"erreur")+" @"+String(e.filename||"").split("/").pop()+":"+e.lineno);
 },true);

@@ -38,7 +38,7 @@
      A5  hors ligne sans cache : une page 503 lisible, dans la langue de l'app,
          jamais chrome-error ; une ressource absente -> erreur reseau franche ;
      A8  une <img> SANS crossorigin remplit quand meme magofeed-img-v1 ;
-     A15 les bibliotheques CDN restent dans magofeed-lib-v1 d'une version a
+     A15 les bibliotheques CDN restent dans magofeed-lib-v2 d'une version a
          l'autre, et le cache d'images aussi.
 
    MAGO_RACINE=$PWD node outils/essai-service-worker.mjs
@@ -411,7 +411,7 @@ await pret(pg2);
 await pg2.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 60000, polling: 200 });
 await pg2.waitForTimeout(1000);
 const nImg = () => pg2.evaluate(async () => (await (await caches.open("magofeed-img-v1")).keys()).map((k) => k.url));
-const nLib = () => pg2.evaluate(async () => (await (await caches.open("magofeed-lib-v1")).keys()).map((k) => k.url));
+const nLib = () => pg2.evaluate(async () => (await (await caches.open("magofeed-lib-v2")).keys()).map((k) => k.url));
 const chargerImg = () => pg2.evaluate((src) => new Promise((res) => { const i = new Image(); i.onload = () => res("load"); i.onerror = () => res("error"); i.src = src; }), IMG);
 const img1 = await chargerImg();
 await pg2.waitForTimeout(1500);
@@ -424,7 +424,7 @@ verifier("A8 : la meme vignette est resservie du cache, sans reseau", avantRelec
    et on verifie que la bibliotheque arrive entiere. */
 const lib1 = await pg2.evaluate((u) => fetch(u).then((r) => r.text()).then((t) => /__lib/.test(t), () => false), LIB);
 await pg2.waitForTimeout(800);
-verifier("A15 : une bibliotheque CDN est rangee dans magofeed-lib-v1", lib1 && (await nLib()).indexOf(LIB) !== -1, (await nLib()).join(" ") || "(vide)");
+verifier("A15 : une bibliotheque CDN est rangee dans magofeed-lib-v2", lib1 && (await nLib()).indexOf(LIB) !== -1, (await nLib()).join(" ") || "(vide)");
 
 /* Deploiement B : les deux caches permanents doivent survivre a la purge.
    Et cette fois l'app passe en arriere-plan PENDANT que B se telecharge
@@ -445,7 +445,7 @@ console.log("  info  B (second contexte) : sw.js demande " + swDemandes(nB2, "B"
 await pret(pg2);
 await pg2.waitForTimeout(1500);
 const cachesApres = await listeCaches(pg2);
-verifier("A15 : apres la version B, magofeed-lib-v1 et magofeed-img-v1 sont encore la, A est parti", cachesApres.join() === ["magofeed-" + "b".repeat(12), "magofeed-img-v1", "magofeed-lib-v1"].join(), cachesApres.join());
+verifier("A15 : apres la version B, magofeed-lib-v2 et magofeed-img-v1 sont encore la, A est parti", cachesApres.join() === ["magofeed-" + "b".repeat(12), "magofeed-img-v1", "magofeed-lib-v2"].join(), cachesApres.join());
 verifier("A15 : la bibliotheque et la vignette n'ont pas ete retelechargees", (await nLib()).indexOf(LIB) !== -1 && (await nImg()).indexOf(IMG) !== -1, "lib=" + (await nLib()).length + " img=" + (await nImg()).length);
 await ctx2.close();
 

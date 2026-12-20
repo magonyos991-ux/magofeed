@@ -31,7 +31,11 @@ const MAX_IMG = 300;
    de Magofeed a l'autre. Elles tombaient dans le cache estampille, efface a
    chaque activation : ~260 Ko compresses a retelecharger a chaque deploiement
    (jusqu'a 21 par jour), pour des octets identiques. */
-const LIB_CACHE = "magofeed-lib-v1";
+/* v2 le 20/12/2026 : l'activation efface tout cache dont le nom n'est plus
+   connu. Le passage de v1 à v2 jette donc les copies du SDK Firebase gardées
+   jusqu'ici, devant lesquelles le module de l'app ne démarrait plus sur
+   l'iPhone d'Ilias (voir plus bas, « LE SDK FIREBASE NE PASSE PLUS ICI »). */
+const LIB_CACHE = "magofeed-lib-v2";
 /* Chemins RELATIFS au scope du service worker : fonctionne aussi bien a la racine
    d'un domaine (Netlify) que dans un sous-dossier (GitHub Pages /magofeed/).
    Les chemins absolus "/index.html" pointaient hors du sous-dossier sur GitHub
@@ -315,6 +319,16 @@ self.addEventListener("fetch", function(event) {
      surtout les reponses Overpass — jusqu'a 800 magasins par zone visitee) :
      cache sans limite ni expiration, qui grossissait a chaque balade sur la
      carte. Tout hote non liste part desormais en reseau direct. */
+  /* LE SDK FIREBASE NE PASSE PLUS ICI. Mesuré le 20/12/2026 sur l'iPhone d'Ilias
+     (site de test, relevé #diag) : « module: début NON », erreur de CHARGEMENT
+     sur le <script type="module"> — les cinq imports du SDK n'aboutissaient
+     pas, la page n'avait ni base, ni carte, ni import de magasins. Le même
+     fichier, sans service worker, se charge dans Chromium et dans WebKit.
+     Un module n'admet aucune approximation (réponse CORS exigée, aucune
+     réponse vide) ; la mémoire du navigateur (cache HTTP) suffit à ces
+     fichiers versionnés dans leur adresse. On laisse donc le navigateur les
+     chercher lui-même. */
+  if (url.hostname === "www.gstatic.com" && url.pathname.indexOf("/firebasejs/") === 0) return;
   var CDN_OK = ["cdnjs.cloudflare.com", "www.gstatic.com", "fonts.gstatic.com", "unpkg.com", "cdn.jsdelivr.net"];
   if (CDN_OK.indexOf(url.hostname) !== -1) {
     event.respondWith(
