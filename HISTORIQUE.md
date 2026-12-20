@@ -1123,5 +1123,5 @@ aussi l'accueil. Un fbStoresLoaded vide qui ne vient pas d'applyStores (echec re
 
 **20/12/2026 — 28 essais de plus au deploiement (T-004, cycle autonome).** Les 41 essais hors pages.yml ont ete passes
 trois fois ; 28 verts 3/3 et rapides tournent desormais avant chaque mise en ligne (61 en tout) ; leur tenue sur un
-runner GitHub est deduite, pas mesuree. Les 13 autres sont nommes dans pages.yml avec leur raison, et outils/essai-essais-deployes.mjs rougit si
+runner GitHub est deduite, pas mesuree. Premier run GitHub : essai-service-worker rouge (son proxy mort n'y laisse pas passer 127.0.0.1), ressorti ; 27 restent. Les 14 autres sont nommes dans pages.yml avec leur raison, et outils/essai-essais-deployes.mjs rougit si
 un nouvel essai n'est ni lance ni explique. Pourquoi : un essai que personne ne lance pourrit sans bruit.

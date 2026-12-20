@@ -6,8 +6,8 @@ Ne jamais compter un « non mesuré » comme vert.
 
 ## Mesure du 20/12/2026 (T-004) : qui entre au déploiement
 Les 41 essais hors pages.yml, passés un par un sur main (ca2168b), puis les verts deux fois de plus.
-**32 verts trois fois sur trois. 28 entrent dans pages.yml** (≈ 2 min 50 s de plus). Pages.yml lance maintenant 61 essais ;
-13 restent dehors, chacun nommé dans pages.yml avec sa raison (ligne « dehors: »). `essai-essais-deployes` rougit si un
+**32 verts trois fois sur trois. 28 sont entrés, 27 restent dans pages.yml** (≈ 2 min 15 s de plus). Pages.yml lance maintenant 60 essais ;
+14 restent dehors, chacun nommé dans pages.yml avec sa raison (ligne « dehors: »). `essai-essais-deployes` rougit si un
 nouvel essai n'est ni lancé ni expliqué. **Mesuré ici, réseau extérieur refusé** : la tenue sur un runner GitHub
 (réseau ouvert, Leaflet par cdnjs, TZ=UTC) est déduite ; le premier run de pages.yml sur main est la vraie mesure.
 
@@ -15,6 +15,7 @@ nouvel essai n'est ni lancé ni expliqué. **Mesuré ici, réseau extérieur ref
 |---|---|
 | captures-ecrans | vert, mais 98 s pour l'outil du moteur, pas l'app ; ne coupe pas images.openfoodfacts.org (déduit : le proxy a refusé ~18 requêtes vers ce site pendant la batterie) |
 | carte-doigt, leaflet-local | verts ici, mais exigent leaflet dans node_modules, que le job de pages.yml n'installe pas |
+| service-worker | vert 3/3 ici, **rouge au premier run GitHub** (20/12) : ERR_PROXY_CONNECTION_FAILED vers 127.0.0.1 via son proxy mort ; ressorti |
 | photo-tap | vert, mais laisse vivre le service worker, que page.route ne voit pas : sur GitHub il atteindrait le vrai cdnjs |
 | amorcage, demarrage-leger | non mesurés ici (firebase-tools/gstatic absents du conteneur ; SDK local) |
 | carte-boisson, carte-demontee, firestore-reseau, nutrition-regles | déjà dans T-010 (délai, rouges) |

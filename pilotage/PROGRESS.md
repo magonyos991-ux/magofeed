@@ -2,11 +2,12 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
-## 20/12/2026 (soir) — 28 essais de plus gardent chaque mise en ligne (T-004)
-- **Changé dans l'app** : rien à voir sur l'iPhone. Avant chaque mise en ligne, 61 essais tournent au lieu de 32
+## 20/12/2026 (soir) — 27 essais de plus gardent chaque mise en ligne (T-004)
+- **Changé dans l'app** : rien à voir sur l'iPhone. Avant chaque mise en ligne, 60 essais tournent au lieu de 32
   (dont le parcours complet « chercher une boisson → y aller → confirmer »). Un défaut qu'ils attrapent bloque la mise en ligne.
 - Mesure : les 41 essais dehors passés 3 fois ; 32 verts 3/3, 28 entrés (les 4 autres : outillage absent du déploiement, ou service worker non coupé).
-  Mesuré dans le conteneur ; sur GitHub, c'est déduit : le premier déploiement le dira. 13 restent dehors, chacun avec sa raison écrite dans pages.yml. Avant : essai-essais-deployes, 42 essais sans décision. Après : 0.
+  Mesuré dans le conteneur ; sur GitHub, c'est déduit : le premier déploiement le dira. 14 restent dehors, chacun avec sa raison écrite dans pages.yml. Avant : essai-essais-deployes, 42 essais sans décision. Après : 0.
+- Premier run sur GitHub : essai-service-worker rouge (ERR_PROXY_CONNECTION_FAILED), le site n'a pas été mis à jour ; essai ressorti aussitôt.
 - Deux rouges nouveaux, ajoutés à T-010 : carte-fond et recherche-rendu (intermittent).
 
 ## 19/12/2026 (matin) — sans réseau, les magasins gardés s'affichent tout de suite (T-021)
