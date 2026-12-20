@@ -41,8 +41,10 @@ h=h.replace(/const firebaseConfig = \{[\s\S]*?\n\};/,"const firebaseConfig = "+J
 if(h===avant){console.error("ARRET : bloc firebaseConfig introuvable dans index.html.");process.exit(1);}
 h=h.replace(/var MAGO_FICHE_URL="https:\/\/europe-west1-magofeed-7f621\.cloudfunctions\.net\/fiche";/,'var MAGO_FICHE_URL="";');
 h=h.replace(/window\.MAGO_VAPID_KEY = "[^"]*";/,'window.MAGO_VAPID_KEY = "";');
-/* Bandeau visible : on ne doit jamais confondre le site de test avec la vraie app. */
-h=h.replace(/<body([^>]*)>/,'<body$1><div id="mago-bandeau-test" style="position:fixed;left:0;right:0;top:0;z-index:2147483647;pointer-events:none;background:#b91c1c;color:#fff;font:800 11px/1.6 system-ui,sans-serif;text-align:center;padding-top:env(safe-area-inset-top,0px)">VERSION DE TEST · données séparées de la vraie app</div>');
+/* Bandeau visible : on ne doit jamais confondre le site de test avec la vraie app.
+   Il tient DANS la zone de l'encoche (sous l'heure) : mesuré le 20/12 sur l'iPhone
+   d'Ilias, l'ancien bandeau descendait de 18 px sous cette zone et mordait le logo. */
+h=h.replace(/<body([^>]*)>/,'<body$1><div id="mago-bandeau-test" style="position:fixed;left:0;right:0;top:0;z-index:2147483647;pointer-events:none;background:#b91c1c;color:#fff;font:800 9px/1 system-ui,sans-serif;text-align:center;box-sizing:border-box;height:max(env(safe-area-inset-top,0px),13px);display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px">VERSION DE TEST · données séparées de la vraie app</div>');
 /* L'EMPREINTE DE VERSION. pages.yml estampille sw.js et index.html à chaque
    déploiement ; ce script ne le faisait pas (mesuré le 18/12 : Ilias voyait
    encore, sur son iPhone, la version du 17/12 après trois déploiements). Un

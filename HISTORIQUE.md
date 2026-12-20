@@ -1115,3 +1115,15 @@ Space Grotesk, contraste AA calculé). Preuve : outils/essai-dessin-generique.mj
 - 17/12/2026 : Vitrine peaufinée — couleurs franches en sombre, scanner central en disque orange, photos réelles préférées au dessin générique (gabarits de marque gardés), « Déjà goûtée » neutre (c'est la note qui dit si on a aimé), « Pas pour moi » annulable (bouton Annuler + liste des boissons masquées). Nouvel essai outils/essai-isolation-test.mjs : le site de test ne tente aucune requête vers la production ; il tourne dans test.yml avant chaque déploiement de test.
 - 18/12/2026 : finitions Vitrine (branche exp/vitrine, site de test) — plus jamais d'image cassée (illustration de repli partout), en-tête qui se resserre au défilement, choix des saveurs sur une ligne (250 → 92 px), étiquette dessinée fidèle à la marque (Sangaria n'est plus « RAMUNE »). Audit « nouvel arrivant » rendu à Ilias avant tout changement plus large.
 - 18/12/2026 : vues ≠ scans (ouvrir une fiche ne fait plus progresser le badge Scanneur ; acquis figé dans magoScanBase, rien remis à zéro), navigation avec libellés et « Chasse » sous une cible, un seul scanner orange, introduction en deux écrans, « Bonjour » seul tant que le pseudo est celui tiré au sort. Preuve : outils/essai-finitions.mjs (7 contrôles). Branche exp/vitrine, site de test.
+
+**18/12/2026 — le rond « i » de la carte suit l'en-tete (T-020, cycle autonome).** La hauteur de l'en-tete de la carte
+(--exhead) etait mesuree une seule fois, avant que les puces de filtre soient dessinees : le rond « i » et le haut de la
+feuille restaient 20 a 30 px trop haut, a moitie sous les puces. exploreSuivreTete la remesure a chaque changement de taille
+(ResizeObserver, remesure manuelle sur les vieux iPhone). Preuve : outils/essai-rond-legende.mjs (11/19 avant, 19/19 ×3 apres). La feuille, posee en pixels,
+voit son decalage recalcule a chaque remesure (sinon « Voir la liste » glissait), sans rien reafficher pendant une fiche
+magasin ou un itineraire (refus du controle independant sur un premier jet, corrige).
+
+**19/12/2026 — hors ligne, les magasins gardes sans attendre (T-021, cycle autonome).** Les magasins du cache IndexedDB
+(« stores:last ») n'etaient lus qu'apres un minuteur fixe de 6 s ; lireMagasinsGardes les lit des le demarrage et redessine
+aussi l'accueil. Un fbStoresLoaded vide qui ne vient pas d'applyStores (echec reseau) ne les efface plus. L'annonce
+« Mode hors-ligne » reste a 6 s si le telephone se croit connecte. Preuve : outils/essai-magasins-hors-ligne.mjs (5/9 en echec avant, 10/10 x3 apres). Une vraie reponse « zone vide » du serveur n'est ni recouverte par le cache ni annoncee « hors ligne » (refus du controle independant sur un premier jet, corrige).

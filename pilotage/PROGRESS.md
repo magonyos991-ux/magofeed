@@ -2,6 +2,21 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 19/12/2026 (matin) — sans réseau, les magasins gardés s'affichent tout de suite (T-021)
+- **Changé dans l'app** : sans réseau (métro, cave, mode avion), les magasins déjà gardés sur le téléphone apparaissent
+  dès l'ouverture, et la carte « Autour de toi » les montre. Avant, l'app attendait 6 secondes en disant « On explore ta
+  zone… », et la carte de l'accueil restait sur ce message même après. En mode avion, « Mode hors-ligne » s'affiche tout
+  de suite ; avec du réseau qui ne répond pas, seulement après 6 s (le serveur a sa chance).
+- Corrigé au passage : un serveur qui ne répond pas effaçait les magasins gardés de l'écran. Il ne les efface plus.
+- Avant : essai-magasins-hors-ligne 5 échecs sur 9, premier magasin à 6,3 s. Après : 10/10 trois fois sur trois (437 ms) ;
+  branché dans pages.yml. essai-parcours-base : 21/21.
+
+## 18/12/2026 (soir) — le rond « i » de la carte ne passe plus sous les filtres (T-020)
+- **Changé dans l'app** : sur la carte des magasins, le petit rond « i » (ce que veulent dire les couleurs) et le haut de
+  la liste des magasins se posent toujours juste sous les filtres, même quand l'en-tête grandit après l'ouverture
+  (filtres dessinés en retard, police, titre long sur deux lignes, iPhone tourné). Avant, ils restaient 20 à 30 px trop haut.
+- Avant : essai-rond-legende 11/19 (131 px posés pour 153 px réels dès l'ouverture). Après : 19/19, trois fois sur trois ; branché dans pages.yml.
+
 ## 18/12/2026 (matin) — le dessin des boissons sans photo officielle (T-016)
 - **Changé dans l'app** : les 272 boissons qui n'ont pas de photo (et toutes les découvertes de la communauté) ont un
   dessin refait : la bonne forme (brique pour les jus et laits, bouteille pour les eaux, sports et thés glacés, canette
