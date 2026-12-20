@@ -133,21 +133,13 @@ export async function ouvrirApp(nav, devices, docs, opts) {
 /* Ce que la carte DEVRAIT montrer, calculé hors de l'app : magasins de la base
    dans le cadre visible (marge 25 %, la règle écrite dans exploreLoadStores), une
    fois les doublons (même nom, < 45 m) réunis. */
-<<<<<<< HEAD
-export function attendusDansCadre(docs, b) {
-=======
 /* b : cadre élargi (s,n,w,e) ; c : cercle chargé {lat,lng,r km} (facultatif). */
 export function attendusDansCadre(docs, b, c) {
->>>>>>> exp/vitrine
   const pts = docs.map(d => ({ id: d.id, n: String((d.f.name || {}).stringValue || ""), lat: num(d.f.lat), lng: num(d.f.lng) })).filter(s => isFinite(s.lat) && isFinite(s.lng));
   const h = (a, c) => { const x = (c.lat - a.lat) * 111000, y = (c.lng - a.lng) * 111000 * Math.cos(a.lat * Math.PI / 180); return Math.sqrt(x * x + y * y); };
   const g = {}; const uniques = [];
   for (const s of pts) { const k = s.n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, ""); if (!k) { uniques.push(s); continue; } (g[k] = g[k] || []).push(s); }
   for (const k in g) { const amas = []; for (const s of g[k]) { const a = amas.find(a => a.some(t => h(s, t) < 45)); if (a) a.push(s); else amas.push([s]); } amas.forEach(a => uniques.push(a[0])); }
-<<<<<<< HEAD
-  return uniques.filter(s => s.lat >= b.s && s.lat <= b.n && s.lng >= b.w && s.lng <= b.e).length;
-=======
   const dansC = s => { if (!c) return true; const x = (s.lat - c.lat) * 111.195, y = (s.lng - c.lng) * 111.195 * Math.cos(c.lat * Math.PI / 180); return Math.sqrt(x * x + y * y) <= c.r * 0.999; };
   return uniques.filter(s => s.lat >= b.s && s.lat <= b.n && s.lng >= b.w && s.lng <= b.e && dansC(s)).length;
->>>>>>> exp/vitrine
 }
