@@ -8499,10 +8499,13 @@ try{
 ================================ */
 
 
-/* Stores — démarrage avec le Carrefour Ixelles qu'on a seedé, Firebase remplace au chargement */
-var STORES=[
-  {id:"carrefour-ixelles",name:"Carrefour Ixelles",open:true,hours:"22h",emoji:"",lat:50.8358,lng:4.3677,type:"supermarché",drinks:[1,2,3,4,5,6,7,8],confirmations:{},reports:[]}
-];
+/* Stores — la liste démarre VIDE. Elle contenait un « Carrefour Ixelles »
+   écrit à la main, avec huit boissons « en rayon » que personne n'avait vues.
+   Tant que la base ne répondait pas (démarrage, hors ligne, base de test
+   vide), l'app le montrait comme un vrai magasin : mesuré le 20/12/2026 sur
+   le site de test, « 1 magasin · Bruxelles », et c'était lui. Un magasin
+   inventé est exactement ce que l'app promet de ne jamais montrer. */
+var STORES=[];
 
 var DISCOVERIES=[
   {id:1,name:"Poms Pomme",emoji:"",votes:12,desc:"Boisson pétillante pomme · 33cl"},
@@ -12088,6 +12091,24 @@ function saveNewStore(){
   var name=((document.getElementById("add-store-name")||{}).value||"").trim();
   if(name.length<2){toast("Donne un nom au magasin");playSound("err");return;}
   if(!addStorePos){toast("Place le magasin : GPS ou carte");playSound("err");return;}
+  /* LE DOUBLON SE PREVIENT A LA SOURCE. La carte réunit à l'affichage deux
+     fiches du même nom à moins de 45 m (fusionnerDoublons), mais rien
+     n'empêchait d'en créer une seconde : deux fiches, des confirmations
+     partagées en deux, et un nettoyage à faire par l'administrateur. On
+     demande avant d'écrire ; la personne garde le dernier mot (deux enseignes
+     homonymes côte à côte existent). */
+  try{
+    var _nn=normTxt(name).replace(/[^a-z0-9]/g,""),_vus={};
+    var _jumeau=(STORES||[]).concat(window._exploreRawList||[]).find(function(x){
+      if(!x||typeof x.lat!=="number"||_vus[x.id])return false;_vus[x.id]=1;
+      var dLa=(x.lat-addStorePos.lat)*111000,dLo=(x.lng-addStorePos.lng)*111000*Math.cos(addStorePos.lat*Math.PI/180);
+      return Math.sqrt(dLa*dLa+dLo*dLo)<60&&normTxt(String(x.name||"")).replace(/[^a-z0-9]/g,"")===_nn;
+    });
+    if(_jumeau){
+      var _dj=Math.round(Math.sqrt(Math.pow((_jumeau.lat-addStorePos.lat)*111000,2)+Math.pow((_jumeau.lng-addStorePos.lng)*111000*Math.cos(addStorePos.lat*Math.PI/180),2)));
+      if(!confirm(trh("« {s} » existe déjà à {d} m. Créer quand même un second magasin ?",{s:String(_jumeau.name),d:_dj})))return;
+    }
+  }catch(eDbl){}
   var typesEl=document.getElementById("add-store-types")||{dataset:{}};
   var emoji=typesEl.dataset.emoji||"";
   var stype=typesEl.dataset.type||"";
@@ -23890,7 +23911,7 @@ function majBoutonCertif(s){
   }).catch(function(){});
 }
 function openStoreDetail(storeId){
-  var s=STORES.find(function(x){return x.id===storeId||x.fbId===storeId;});
+  var s=magasinConnu(storeId);
   if(!s)return;
   /* Le gerant ouvre sa propre fiche a chaque fois qu'il veut voir son tableau
      de bord — c'est le seul chemin pour y acceder. Compter ces ouvertures
@@ -27046,7 +27067,15 @@ function autoImportZone(cLat,cLng){
             var dLa=(s.lat-c.lat)*111000,dLo=(s.lng-c.lng)*111000*Math.cos(c.lat*Math.PI/180);
             return Math.sqrt(dLa*dLa+dLo*dLo)<60&&(normTxt(s.name).replace(/[^a-z0-9]/g,"")===normTxt(c.name).replace(/[^a-z0-9]/g,"")||fuzzyIncludes(c.name,s.name)||fuzzyIncludes(s.name,c.name));
           });
-        }).slice(0,150);
+        });
+        /* PLUS DE COUPE A 150. La requête Overpass juste au-dessus a été portée à
+           800 (« Bruxelles centre 751 ») ; cette ligne-ci gardait 150 nouveaux
+           magasins et marquait quand même la zone « faite » pour une semaine.
+           Mesuré le 20/12/2026 sur la base de test, partie de zéro : une visite
+           de Bruxelles écrit exactement 150 magasins (« +150 magasins
+           découverts »), là où la production en compte 953 dans 3 km. Le reste
+           de la zone n'arrivait jamais par ce téléphone. fbImportStores écrit
+           par lots de 400 : deux lots suffisent. */
         if(!news.length){_relaisMonde(found.length);return;}
         return window.fbImportStores(news,null).then(function(done){
           news.forEach(function(c){
@@ -28136,8 +28165,22 @@ function initExploreSheetDrag(){
   sheet.addEventListener("pointerup",fin);
   sheet.addEventListener("pointercancel",fin);
 }
+/* RETROUVER UN MAGASIN AFFICHE. STORES est plafonné (1 400 magasins, les plus
+   proches de MOI) pour la mémoire du téléphone ; la carte, elle, peut montrer
+   une zone lointaine. Une ligne de la liste ou un pin désignait alors un
+   magasin sorti de STORES : le toucher ne faisait rien. On le cherche aussi
+   dans ce que la carte vient de charger, et on le remet dans STORES. */
+function magasinConnu(id){
+  var k=String(id),trouve=function(x){return x&&(String(x.id)===k||String(x.fbId)===k);};
+  var s=(STORES||[]).find(trouve);
+  if(s)return s;
+  s=(window._exploreRawList||[]).find(trouve);
+  if(s){try{STORES.push(s);}catch(e){}}
+  return s||null;
+}
+window.magasinConnu=magasinConnu;
 function exploreSheetPick(id){
-  var s=(STORES||[]).find(function(x){return String(x.id)===String(id);});
+  var s=magasinConnu(id);
   if(!s||typeof s.lat!=="number")return;
   var sheet=document.getElementById("explore-sheet");
   if(sheet&&sheet.classList.contains("open"))exploreToggleSheet();
@@ -28747,7 +28790,16 @@ function exploreApplyChips(list){
     window._exploreInconnus=_tri.inconnus.length;
     // garde la liste : exploreLoadStores recompte sur le CADRE VISIBLE
     window._exploreInconnusListe=_tri.inconnus;
-    arr=_tri.ouverts;
+    /* UN HORAIRE INCONNU N'EST PAS UN MAGASIN FERME. La puce « Ouvert » les
+       retirait de la carte et de la liste (en les comptant à part). Mais
+       « on ne sait pas » peut très bien être ouvert : Ilias, 20/12/2026, « un
+       magasin ne doit pas être supprimé de l'affichage simplement parce que
+       ses horaires sont inconnus ». Ils restent donc sur la carte et dans la
+       liste, qui les marque « horaires inconnus ». Seuls les fermés
+       disparaissent. */
+    _tri.inconnus.forEach(function(s){s._horaireInconnu=true;});
+    _tri.ouverts.forEach(function(s){delete s._horaireInconnu;});
+    arr=_tri.ouverts.concat(_tri.inconnus);
     try{window._exploreHorsBoisson=trierParOuverture(window._exploreHorsBoisson).ouverts;}catch(eHB){}
   }
   return arr;
@@ -28798,10 +28850,14 @@ function exploreSetHeader(shown,sure){
     }
     var _place=window._explorePlace||"";
     var _zone=!!window._exploreFreeMove;
+    /* Ces trois phrases étaient écrites en dur : l'en-tête restait en français
+       dans les neuf autres langues (« 272 autour de toi » en néerlandais,
+       mesuré le 20/12/2026 par essai-carte-zone), alors que la liste juste
+       en dessous était traduite. */
     if(sub)sub.textContent=_place
-      ?(shown?(shown+" magasin"+(shown>1?"s":"")+" · "+_place):_place)
-      :(_zone?(shown?(shown+" magasin"+(shown>1?"s":"")+" dans cette zone"):"dans cette zone")
-             :(shown?(shown+" autour de toi"):"autour de toi"));
+      ?(shown?(trh("{n} magasin(s)",{n:shown})+" · "+_place):_place)
+      :(_zone?(shown?trh("{n} magasin(s) dans cette zone",{n:shown}):tr("dans cette zone"))
+             :(shown?trh("{n} magasin(s) autour de toi",{n:shown}):tr("autour de toi")));
     if(thumb){thumb.style.display="none";thumb.innerHTML="";}
     if(chev)chev.style.display="none";
     if(btn){btn.style.background="transparent";btn.style.borderColor="transparent";}
@@ -28831,7 +28887,7 @@ function exploreToggleHunt(){
 }
 // Saisie rapide d'un prix depuis la carte (tap sur "+ prix" ou sur le prix).
 function quickPrice(storeId,drinkId){
-  var s=(STORES||[]).find(function(x){return String(x.id)===String(storeId);});
+  var s=magasinConnu(storeId);
   var cur=s?getStorePrice(s,drinkId):null;
   var v=prompt("Prix vu ici (en €) :",cur?String(cur):"");
   if(v==null)return;
@@ -28872,6 +28928,12 @@ function _titreFeuilleExplore(n){
   if(window._exploreFreeMove)return trh("{n} magasin(s) dans cette zone",{n:n});
   return trh("{n} magasin(s) autour de toi",{n:n});
 }
+function exploreListePlus(){
+  window._exploreListeMax=(window._exploreListeMax||80)+200;
+  try{renderExploreSheet(window._exploreListeSrc);}catch(e){}
+  try{playSound("pop");}catch(e){}
+}
+window.exploreListePlus=exploreListePlus;
 function renderExploreSheet(list){
   var el=document.getElementById("explore-sheet-list");if(!el)return;
   var title=document.getElementById("explore-sheet-title");
@@ -28887,7 +28949,7 @@ function renderExploreSheet(list){
      qui est ce qu'on vient y lire. */
   var _inc=(!exploreFilter&&window._exploreChips&&window._exploreChips.open)?(Number(window._exploreInconnus)||0):0;
   if(title)title.textContent=_inc
-    ? trh("{n} ouvert(s) · {m} horaire(s) inconnu(s)",{n:arr.length,m:_inc})
+    ? trh("{n} ouvert(s) · {m} horaire(s) inconnu(s)",{n:Math.max(0,arr.length-_inc),m:_inc})
     : (arr.length?_titreFeuilleExplore(arr.length):tr("Aucun magasin ici"));
   // Prix communautaire : le moins cher connu ressort en vert avec un badge.
   var _did=exploreFilter?exploreFilter.drinkId:null;
@@ -28918,7 +28980,13 @@ function renderExploreSheet(list){
       return (a.dist==null?9e9:a.dist)-(b.dist==null?9e9:b.dist);
     });
   }
-  el.innerHTML=arr.slice(0,80).map(function(s){
+  /* LA LISTE S'ARRETAIT A 80 LIGNES sous un titre qui en annonçait 1 687 :
+     le 81e magasin n'existait que sur la carte. On garde 80 pour l'ouverture
+     (rapide), et une ligne en bas en ajoute 200 de plus, jusqu'au total
+     annoncé. Une nouvelle zone repart à 80. */
+  if(window._exploreListeSrc!==list){window._exploreListeSrc=list;window._exploreListeMax=80;}
+  var _maxL=window._exploreListeMax||80;
+  el.innerHTML=arr.slice(0,_maxL).map(function(s){
     var dist=s.dist?(s.dist<1000?Math.round(s.dist)+" m":(s.dist/1000).toFixed(1)+" km"):"";
     var open=storeOpenState(s);
     /* Un « fermé » rouge tire d'une simple deduction sur l'enseigne est un
@@ -28926,7 +28994,7 @@ function renderExploreSheet(list){
        pas un fait, on le dit, et la couleur passe en ambre. */
     var _openSur=openSur(s);
     var _openCol=open===false?(_openSur?"#dc6b6b":"#b45309"):(_openSur?"#16a34a":"#b45309");
-    var openTxt=(open===null)?"":'<span style="color:'+_openCol+';font-weight:700">'+(_openSur?(open?"ouvert":"fermé"):(open?"sans doute ouvert":"sans doute fermé"))+'</span>';
+    var openTxt=(open===null)?(s._horaireInconnu&&window._exploreChips&&window._exploreChips.open?'<span style="color:#b45309;font-weight:700">'+sanitize(tr("horaires inconnus"))+'</span>':""):'<span style="color:'+_openCol+';font-weight:700">'+(_openSur?(open?"ouvert":"fermé"):(open?"sans doute ouvert":"sans doute fermé"))+'</span>';
     var nb=(s.drinks||[]).length;
     var sub=[s.brand||"",openTxt,nb?nb+" boissons":""].filter(Boolean).join(" · ");
     var idEsc=String(s.id).replace(/'/g,"\\'");
@@ -28946,7 +29014,10 @@ function renderExploreSheet(list){
         (dist?'<div style="font-size:11px;font-weight:700;color:var(--s2);margin-top:1px">'+dist+'</div>':'')+
       '</div>'+
     '</div>';
-  }).join("");
+  }).join("")+(arr.length>_maxL
+    ?'<div class="exsheet-row" role="button" tabindex="0" onclick="exploreListePlus()" onkeydown="if(event.key===\'Enter\'){exploreListePlus();}" style="justify-content:center;font-weight:800;color:var(--s1);min-height:44px">'+
+      sanitize(trh("Voir {n} magasin(s) de plus",{n:Math.min(200,arr.length-_maxL)}))+'</div>'
+    :"");
   // Aucun vendeur pour cette boisson : au lieu d'un cul-de-sac, on propose la
   // veille (etre prevenu) et l'ajout manuel ("je sais ou la trouver").
   if(!arr.length){
@@ -29808,6 +29879,10 @@ function armerMenuPin(mk,s){
 function _exploreChargeEnVol(){
   return !!window._exploreReseauEnVol&&Date.now()-(window._exploreReseauDepuis||0)<8000;
 }
+/* 20 km : la bande de latitude de Bruxelles pèse alors ~5 000 fiches allégées
+   (2,6 Mo pour 4 745 à Paris, mesuré en septembre) — supportable sur un
+   téléphone, à la différence d'un rayon de 45 km. */
+var MAGO_RAYON_CARTE_MAX=20;
 function exploreLoadStores(useCache){
   /* La reconstruction detruit les marqueurs. Si un menu est ouvert, le pin
      qu'il designe n'existera plus dans un instant : le laisser serait montrer
@@ -29883,7 +29958,18 @@ function exploreLoadStores(useCache){
        la designe ici : fbZoneLegere demande alors separement QUI l'a, par une
        requete qui ne rapporte que des identifiants de magasins. */
     var _boissonCiblee=exploreFilter?exploreFilter.drinkId:null;
-    q=window.fbQueryZone?magoAttendre(window.fbQueryZone(cLat,cLng,Math.min(radiusKm,12),_boissonCiblee)):Promise.resolve(STORES||[]);
+    /* LA ZONE CHARGEE DOIT COUVRIR CE QU'ON AFFICHE. On demandait un cercle de
+       12 km au plus, alors que la liste et les pins couvrent le cadre de
+       l'écran élargi de 25 % de chaque côté (voir _dansCadre plus bas), soit
+       1,5 fois la demi-diagonale. Mesuré le 20/12/2026 : « Bruxelles » cadre
+       la carte au zoom 11, demi-diagonale ~27 km ; tout ce qui était à plus
+       de 12 km du centre manquait, sans un mot, et le bord de la carte restait
+       vide. On charge désormais le cadre entier jusqu'à MAGO_RAYON_CARTE_MAX ;
+       au-delà, le cadre est plus grand que ce qu'on charge et le bandeau le
+       DIT (voir _exploreZoneBornee). */
+    var _rayonVoulu=radiusKm*1.5;
+    window._exploreZoneBornee=_rayonVoulu>MAGO_RAYON_CARTE_MAX;
+    q=window.fbQueryZone?magoAttendre(window.fbQueryZone(cLat,cLng,Math.min(_rayonVoulu,MAGO_RAYON_CARTE_MAX),_boissonCiblee)):Promise.resolve(STORES||[]);
   }
   q.then(function(list){
     if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
@@ -30109,8 +30195,17 @@ function exploreLoadStores(useCache){
         }
       }catch(eG){_bullesGrille=[];}
     }
-    var _tronque=_pourCarte.length>1200;
-    _pourCarte.slice(0,1200).forEach(function(s){
+    /* PLAFOND DE DESSIN : 3 000 avec le greffon de regroupement, 1 200 sans.
+       Mesuré le 20/12/2026 (Chromium, 1 800 magasins au zoom 11) : passer de
+       1 200 à 1 800 marqueurs regroupés coûte +1 Mo de tas et +44 nœuds DOM,
+       parce qu'un marqueur pris dans une bulle n'a pas d'icône dans la page.
+       Avec 1 200, la carte de Bruxelles en montrait 1 200 sous un en-tête
+       « 1 687 magasins » : le compteur et les pins ne disaient plus la même
+       chose. Sans greffon (grille de secours), chaque point EST un nœud : on
+       garde l'ancien plafond. */
+    var _plafond=exploreLayer.getVisibleParent?3000:1200;
+    var _tronque=_pourCarte.length>_plafond;
+    _pourCarte.slice(0,_plafond).forEach(function(s){
       if(typeof s.lat!=="number"||typeof s.lng!=="number")return;
       /* Sans enseigne connue : l'or Magofeed, pas un gris. Sur une carte deja
          en niveaux de gris, des points gris disparaissaient — « transparent,
@@ -30261,9 +30356,11 @@ function exploreLoadStores(useCache){
         /* Le vrai total de la zone, toujours (les bulles portent le reste).
            Quand le plafond de dessin mord, on le dit sans changer le chiffre. */
         var _nZone=list.length;
-        status.textContent=_nZone
+        if(_nZone&&window._exploreZoneBornee&&!_tronque){
+          status.textContent=trh("{n} magasin(s) à moins de {k} km du centre · zoome pour voir plus loin",{n:_nZone,k:MAGO_RAYON_CARTE_MAX});
+        }else status.textContent=_nZone
           ?(_tronque?trh("{n} magasins ici · zoome pour tous les voir",{n:_nZone})
-                    :(_nZone+" magasin"+(_nZone>1?"s":"")+" ici"))
+                    :trh("{n} magasin(s) ici",{n:_nZone}))
           :exploreStatutHonnete(true);
       }
     }

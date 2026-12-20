@@ -1,5 +1,7 @@
 # Diagnostic EN LECTURE SEULE des magasins (production et test). Aucune écriture,
 # aucun secret : les mêmes lectures REST publiques que la carte de l'app.
+# L'extrait de production ne quitte pas ce serveur : il sert à rejouer la carte
+# (essai-carte-zone) sur de vraies données, puis disparaît avec la machine.
 name: Diagnostic magasins (lecture seule)
 on:
   push:
@@ -15,3 +17,17 @@ jobs:
         with: { node-version: 22 }
       - run: node outils/diag-magasins.mjs
       - run: node outils/diag-extrait-zone.mjs
+      - name: Outillage de l'essai (SDK compilé en local, Leaflet, navigateur)
+        run: |
+          (cd functions-a-deployer/tests-regles && npm install --no-audit --no-fund)
+          npm install --no-save --no-audit --no-fund esbuild leaflet@1.9.4 leaflet.markercluster@1.5.3 playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: La carte rejouée sur l'extrait réel de production
+        env: { MAGO_ZONE_FICHIER: extrait-zone.json, MAGO_ESBUILD: esbuild }
+        run: node outils/essai-carte-zone.mjs
+      - name: La même chose sur l'ancien code (pour mesurer l'avant)
+        if: always()
+        env: { MAGO_ZONE_FICHIER: extrait-zone.json, MAGO_ESBUILD: esbuild }
+        run: |
+          git show 20b8122:index.html > index.html
+          node outils/essai-carte-zone.mjs || true
