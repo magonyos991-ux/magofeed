@@ -55,12 +55,12 @@ pilotage/etat/captures/<branche>/. Appelé par le cycle (étape 9 de CYCLE.md), 
 bloque pas (un changement visuel peut être voulu) ; le contrôle indépendant regarde les images.
 
 ## T-004 · Essais hors déploiement : lesquels doivent entrer dans pages.yml
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - source: mesure 11/12 — 66 essais dans outils/, 27 dans pages.yml
-- branche:
+- branche: auto/t-004
 - preuve:
 Selon TESTS.md (batterie --tous) : un essai vert 3 fois sur 3 et rapide entre au déploiement ; un rouge est expliqué.
 
