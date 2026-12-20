@@ -13,6 +13,11 @@ let env, nav, devices;
 try { env = await Z.demarrer(); devices = (await playwright()).devices; nav = await ouvrirNavigateur({}); }
 catch (e) { console.error("ARRET : outillage absent — cet essai n'a RIEN mesuré : " + e.message); process.exit(2); }
 const docs = process.env.MAGO_ZONE_FICHIER ? Z.zoneDepuisFichier(process.env.MAGO_ZONE_FICHIER) : Z.zoneSynthetique();
+/* Deux magasins dont le NOM contient une ville, comme on en trouve dans la vraie
+   base : « Liège » + Entrée partait vers eux au lieu de la ville (mesuré sur
+   l'extrait réel le 20/12/2026). */
+docs.push({ id: "oEssaiLg", f: { name: { stringValue: "Night Shop Liège" }, lat: { doubleValue: 50.8501 }, lng: { doubleValue: 4.3601 } } },
+          { id: "oEssaiBx", f: { name: { stringValue: "Carrefour Express Bruxelles-Midi" }, lat: { doubleValue: 50.8361 }, lng: { doubleValue: 4.3362 } } });
 const etapes = []; const ok = (n, c, d) => etapes.push([n, !!c, d || ""]);
 const tousErreurs = [];
 async function ouvrir(d, o) { const h = await Z.ouvrirApp(nav, devices, d, { env, ...(o || {}) }); await h.pg.waitForTimeout(1500); await h.pg.evaluate(() => openExploreMap({})); await h.pg.waitForTimeout(2500); return h; }
