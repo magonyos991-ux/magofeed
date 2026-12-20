@@ -297,7 +297,7 @@ Piste : lire le cache tout de suite et l'afficher, puis laisser Firestore le rem
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — « Magasin 2 — 380 m » sur la fiche, 349 m sur la carte pour le même magasin
 - branche: exp/vitrine
-- preuve:
+- preuve: outils/essai-fiche-vitrine.mjs, contrôle 6 (rouge « 5.0 km » avant, vert « 334 m » après, 20/12) — à livrer avec exp/vitrine
 Les magasins relus du cache hors ligne gardent `dist` du dernier passage. La fiche (« Le plus proche qui l'a » et la
 liste) l'affiche tel quel ; la carte, elle, recalcule. Deux distances pour un même magasin, et la plus fausse sur la
 fiche. Recalculer depuis userLat/userLng à la relecture du cache (et donc aussi le tri « le plus proche »).

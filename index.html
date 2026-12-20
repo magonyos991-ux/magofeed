@@ -21210,6 +21210,14 @@ function selectFormat(idx){
 }
 function renderResults(){
   if(!curSel)return;
+  /* T-022 : les magasins relus du cache hors ligne gardent la distance du
+     DERNIER passage. La carte recalcule, la fiche non : « 380 m » ici, 349 m
+     là pour le même magasin, et la plus fausse sur la fiche. On recalcule
+     depuis la position actuelle avant de trier et d'afficher (2 000 magasins :
+     moins d'une milliseconde). Sans position connue, on ne touche à rien. */
+  if(typeof userLat==="number"&&userLat&&typeof userLng==="number"&&!window._posProvisional){
+    try{STORES.forEach(function(s){if(typeof s.lat==="number"&&typeof s.lng==="number")s.dist=Math.round(haversine(userLat,userLng,s.lat,s.lng));});}catch(eD){}
+  }
   document.getElementById("res-title").textContent=curSel.name;
   document.getElementById("res-emoji").innerHTML=drinkIconHTML(curSel);
   document.getElementById("res-sub").textContent=curSel.brand+" · "+curSel.cat;
@@ -21217,6 +21225,7 @@ function renderResults(){
   var favEl=document.getElementById("res-fav");if(favEl)favEl.innerHTML=heartSVG(favorites.indexOf(curSel.id)!==-1,22);
   renderFormats(curSel);
   renderMap();renderStoreList();renderStarPanel();
+  try{if(window.vtFicheEnTete)vtFicheEnTete(curSel);}catch(e){}
 }
 /* ================================
    ALERTES DE VEILLE

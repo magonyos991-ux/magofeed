@@ -1127,3 +1127,5 @@ magasin ou un itineraire (refus du controle independant sur un premier jet, corr
 (« stores:last ») n'etaient lus qu'apres un minuteur fixe de 6 s ; lireMagasinsGardes les lit des le demarrage et redessine
 aussi l'accueil. Un fbStoresLoaded vide qui ne vient pas d'applyStores (echec reseau) ne les efface plus. L'annonce
 « Mode hors-ligne » reste a 6 s si le telephone se croit connecte. Preuve : outils/essai-magasins-hors-ligne.mjs (5/9 en echec avant, 10/10 x3 apres). Une vraie reponse « zone vide » du serveur n'est ni recouverte par le cache ni annoncee « hors ligne » (refus du controle independant sur un premier jet, corrige).
+
+- 20/12/2026 (exp/vitrine, site de test seulement) : fiche boisson à la manière de la Vitrine — en-tête à la couleur de la boisson (assombrie pour le texte blanc), ses saveurs lues dans le nom, les trois gestes (Déjà goûtée, Je veux la trouver, Pas pour moi, chacun réversible). T-022 corrigé : la fiche recalcule la distance des magasins depuis la position actuelle (essai-fiche-vitrine, 9/9). Bandeau de test logé dans l'encoche.

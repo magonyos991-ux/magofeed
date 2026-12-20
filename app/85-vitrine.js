@@ -305,7 +305,42 @@ document.addEventListener("error",vtFiletImage,true);
   setTimeout(poser,600);
 })();
 
+/* ══ LA FICHE BOISSON, À LA MANIÈRE DE LA VITRINE (point 2, 18/12) ═════════
+   La fiche gardait son en-tête noir d'avant : la boisson, star de l'accueil,
+   redevenait une ligne grise dès qu'on la touchait. Ici elle garde SA couleur,
+   montre ses saveurs (lues dans son nom, jamais inventées) et porte les trois
+   gestes de l'accueil. Rien n'est retiré : l'appareil photo, le partage, le
+   cœur, la note, les formats restent à leur place. La couleur est assombrie
+   pour que le texte blanc d'origine reste lisible même sur une boisson jaune. */
+function vtFicheFond(d){var c=vtCouleur(d);return[vtMix(c,"#1a1714",0.42),vtMix(c,"#1a1714",0.66)];}
+function vtFicheEnTete(d){
+  var hd=document.getElementById("hd-results");if(!hd)return;
+  var vieux=document.getElementById("vt-fiche-plus");
+  if(!window.MAGO_VITRINE||!d){hd.style.background="";if(vieux)vieux.remove();return;}
+  var f=vtFicheFond(d);hd.style.background="linear-gradient(160deg,"+f[0]+","+f[1]+")";
+  var sav=[];try{sav=pourToiSaveurs(d.id);}catch(e){}
+  var goutee=!!vtGoutees()[d.id],pas=!!vtPas()[d.id],veille=false;try{veille=isWatched(d.id);}catch(e){}
+  var puce=function(q,txt,on){return '<button type="button" class="vt-fg'+(on?' on':'')+'" data-vt-fg="'+q+'" aria-pressed="'+(on?"true":"false")+'">'+sanitize(txt)+'</button>';};
+  var html=(sav.length?'<div class="vt-fiche-sav">'+sav.slice(0,4).map(function(k){var nomFr=(window.POUR_TOI_NOM&&POUR_TOI_NOM[k])||k,lib=tr(nomFr);
+      return '<span class="vt-fs"><i style="background:'+(VT_TEINTE[k]||"#c69a57")+'"></i>'+sanitize(lib.charAt(0).toUpperCase()+lib.slice(1))+'</span>';}).join("")+'</div>':'')+
+    '<div class="vt-fiche-gestes">'+
+      puce("goutee",goutee?tr("Goûtée ✓"):tr("Déjà goûtée"),goutee)+
+      puce("trouver",veille?tr("Je la cherche ✓"):tr("Je veux la trouver"),veille)+
+      puce("pas",pas?tr("Masquée · remettre"):tr("Pas pour moi"),pas)+
+    '</div>';
+  if(!vieux){vieux=document.createElement("div");vieux.id="vt-fiche-plus";hd.appendChild(vieux);
+    vieux.addEventListener("click",function(ev){var b=ev.target.closest("[data-vt-fg]");if(!b||!curSel)return;
+      var q=b.getAttribute("data-vt-fg"),id=curSel.id;
+      if(q==="goutee"&&vtGoutees()[id]){var g=vtGoutees();delete g[id];ecrire("magoGoutees",g);toast(tr("Retirée de tes boissons goûtées"));vtRedessiner();}
+      else if(q==="pas"&&vtPas()[id])vtRemettre(id);
+      else vtGeste(q,id);
+      /* toggleWatch peut ouvrir sa propre feuille : on relit l'état juste après */
+      vtFicheEnTete(curSel);setTimeout(function(){if(curSel&&Number(curSel.id)===Number(id))vtFicheEnTete(curSel);},400);});}
+  vieux.innerHTML=html;
+}
+
 window.renderVitrine=renderVitrine;
+window.vtFicheEnTete=vtFicheEnTete;
 window.vitrinePoserRadar=vitrinePoserRadar;
 window.vtActions=vtActions;
 window.vtGoutees=vtGoutees;window.vtPas=vtPas;window.vtGouts=vtGouts;
