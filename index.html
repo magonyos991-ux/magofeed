@@ -4901,12 +4901,33 @@ window.magasinCompleter = async function (s) {
   try { fusionnerRayonEnseigne([s]); } catch (e) {}
   return true;
 };
+/* CE QUE LA CARTE A VRAIMENT RECU (20/12/2026). Sur l'iPhone d'Ilias : « Aucun
+   magasin dans cette zone » au centre de Bruxelles, la où la même version,
+   dans Chromium ET dans WebKit, en montre 33 (mesuré le même matin). Le code
+   est le même ; ce qui diffère, c'est le chemin pris. Si la requête allégée
+   échoue, on passe au SDK — et le SDK, quand il ne joint pas le serveur, ne
+   rejette pas : il répond depuis sa mémoire, c'est-à-dire VIDE. Ce « zéro »
+   devenait « Aucun magasin ici ». Désormais :
+   - un zéro du SDK lu depuis sa mémoire est une PANNE, pas une zone vide :
+     on rejette, et la carte dit « Chargement impossible, réessaie » ;
+   - chaque chargement laisse son relevé dans window._diagZone, que l'adresse
+     #diag affiche sous la carte (pour une capture d'écran). */
 window.fbQueryZone = async function (lat, lng, radiusKm, did) {
+  var diag = { t: Date.now(), legere: null, sdk: null, memoire: null };
+  window._diagZone = diag;
   try {
     var legers = await window.fbZoneLegere(lat, lng, radiusKm, did);
+    diag.legere = legers ? legers.length : "rien";
     if (legers && legers.length) return legers;
-  } catch (e) { console.warn("chemin allégé indisponible, chemin complet:", e); }
-  return fusionnerDoublons(await queryNearbyStores(lat, lng, radiusKm));
+  } catch (e) { diag.legere = "erreur : " + String((e && e.message) || e).slice(0, 80); console.warn("chemin allégé indisponible, chemin complet:", e); }
+  _lectureDepuisCache = false;
+  var r = fusionnerDoublons(await queryNearbyStores(lat, lng, radiusKm));
+  diag.sdk = r.length; diag.memoire = _lectureDepuisCache;
+  if (!r.length && _lectureDepuisCache) {
+    var panne = new Error("base injoignable (réponse vide lue dans la mémoire du SDK)");
+    panne.horsLigne = true; throw panne;
+  }
+  return r;
 };
 
 /* ============================================================================
@@ -29973,6 +29994,7 @@ function exploreLoadStores(useCache){
   }
   q.then(function(list){
     if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
+    setTimeout(function(){exploreAfficherDiag(list,null);},50);
     if(_seq!==window._exploreSeq){
       // un mouvement plus recent a pris la main — sauf un simple repeint en cache
       if(!_reseau||window._exploreDernierReseau!==_seq||_question!==String((exploreFilter&&exploreFilter.drinkId)||""))return;
@@ -30368,7 +30390,24 @@ function exploreLoadStores(useCache){
     if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
     console.warn("explore:",e);
     if(status)status.textContent=tr("Chargement impossible, r\u00E9essaie");
+    exploreAfficherDiag(null,e);
   });
+}
+/* #diag dans l'adresse : une ligne sous la carte dit ce qui est arrivé, pour
+   qu'une capture d'écran suffise à comprendre un téléphone qu'on n'a pas en main.
+   Aucune donnée personnelle : des nombres et le nom du chemin. */
+function exploreAfficherDiag(list,err){
+  try{
+    if(!/diag/.test(location.hash||""))return;
+    var d=window._diagZone||{},el=document.getElementById("explore-diag");
+    if(!el){el=document.createElement("div");el.id="explore-diag";
+      el.style.cssText="position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:9999;background:#111;color:#0f0;font:11px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap";
+      document.body.appendChild(el);}
+    el.textContent="légère: "+d.legere+" · sdk: "+d.sdk+" · mémoire sdk: "+d.memoire+
+      " · reçus: "+(list?list.length:"-")+" · bruts: "+((window._exploreRawList||[]).length)+
+      " · en ligne: "+navigator.onLine+(err?" · erreur: "+String((err&&err.message)||err).slice(0,90):"")+
+      " · STORES: "+((window.STORES||[]).length)+" · "+(document.getElementById("explore-subtitle")||{}).textContent;
+  }catch(e){}
 }
 /* « Aucun magasin » n'avait qu'une seule voix, qu'on n'ait rien cherche, que
    la recherche ait echoue, ou qu'elle ait vraiment rendu zero. Trois etats,
