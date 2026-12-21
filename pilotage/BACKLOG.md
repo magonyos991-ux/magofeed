@@ -98,13 +98,13 @@ l'exécution sur la vraie base reste une décision d'Ilias.
 Seulement après une semaine de cycles réels. Lit pilotage/etat/journal.jsonl, BACKLOG, pilotage/etat/porte-*.json.
 
 ## T-008 · 32 essais laissent naître le service worker, que page.route ne voit pas
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - source: contrôle indépendant de T-001 (11/12) + comptage : 32 essais sans `serviceWorkers: "block"`, dont 15 dans pages.yml
-- branche:
-- preuve:
+- branche: auto/t-008
+- preuve: mesuré d'abord : 38 outils le laissaient naître, 13 sortaient vraiment par lui (détail dans TESTS.md). Bloqué par défaut dans outils/navigateur.mjs ; outils/essai-sans-service-worker.mjs rouge avant (4 échecs sur 6), vert après (6/6, 3 fois sur 3) ; règle dans controle-deploiement (liste exacte des 3 essais qui le rouvrent).
 **Mesurer avant de corriger** : le contrôleur n'a trouvé AUCUNE fuite réelle sur T-001 une fois la mesure isolée
 (PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS=1 + ctx.route). Faire la même mesure par essai ; ne bloquer que si
 c'est utile, sinon ajouter la règle à controle-deploiement.mjs (une seule ligne, vraie par construction).

@@ -1125,3 +1125,8 @@ aussi l'accueil. Un fbStoresLoaded vide qui ne vient pas d'applyStores (echec re
 trois fois ; 28 verts 3/3 et rapides tournent desormais avant chaque mise en ligne (61 en tout) ; leur tenue sur un
 runner GitHub est deduite, pas mesuree. Premier run GitHub : essai-service-worker rouge (son proxy mort n'y laisse pas passer 127.0.0.1), ressorti, comme essai-nutrition-par-nom (vraies requetes a Open Food Facts, ne rougit jamais) ; 26 restent. Les 15 autres sont nommes dans pages.yml avec leur raison, et outils/essai-essais-deployes.mjs rougit si
 un nouvel essai n'est ni lance ni explique. Pourquoi : un essai que personne ne lance pourrit sans bruit.
+
+**21/12/2026 — les essais ne sortent plus par le service worker (T-008, cycle autonome).** page.route ne voit pas les requetes
+d'un service worker : 13 outils croyaient tout refuser et demandaient quand meme des images et des bibliotheques a Internet
+(mesure par un mandataire compteur). outils/navigateur.mjs le bloque desormais par defaut ; un essai qui l'eprouve ecrit
+« allow » et s'inscrit dans controle-deploiement.mjs. Preuve : outils/essai-sans-service-worker.mjs (4 echecs sur 6 avant, 6/6 x3 apres).

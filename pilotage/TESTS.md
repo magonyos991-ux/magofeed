@@ -4,11 +4,22 @@ Régénérer : `node outils/moteur/batterie.mjs --tous` (≈ 1 h ici) ou sans op
 Trois verdicts : **VERT**, **ROUGE** (l'app ou l'essai a un défaut), **NON MESURÉ** (l'essai dit lui-même qu'il n'a rien pu mesurer).
 Ne jamais compter un « non mesuré » comme vert.
 
+## Mesure du 21/12/2026 (T-008) : ce qui sortait par le service worker
+Un mandataire compteur devant chaque outil à navigateur qui ne bloquait pas le service worker (37 essais, 2 outils), deux passages :
+service worker libre, puis bloqué. **38 le laissaient naître** (repetition-commercant non mesuré : firebase-tools absent).
+**13 tentaient alors de vraies requêtes** que `page.route` ne voyait pas : controle-avant-mise-en-ligne et affirmations (58 chacun),
+bouton-carte, carte-demontee, carte-doigt, chinois, entete-traduite, entree-catalogue, fiche-sans-reponse, navigateur (82),
+nutrition-hors-ligne, photo-tap (83), recherche-rendu (272) ; plus essai-retour, qui laisse le réseau ouvert exprès.
+Vers images.openfoodfacts.org, cdnjs et une tuile ; **aucune vers Firebase par cette voie**.
+Bloqué : ces sorties tombent à zéro, aucun verdict ne change sauf amorcage et service-worker, qui en ont besoin (« allow »).
+Reste, sans rapport avec le service worker et non expliqué : une requête isolée vers world.openfoodfacts.org
+(signalement) ou nominatim (chargement, recherche-rendu). photo-tap entre au déploiement : 61 essais lancés, 14 dehors.
+
 ## Mesure du 20/12/2026 (T-004) : qui entre au déploiement
 Les 41 essais hors pages.yml, passés un par un sur main (ca2168b), puis les verts deux fois de plus.
 **32 verts trois fois sur trois. 28 sont entrés, 26 restent dans pages.yml** (≈ 2 min de plus mesurées ici ; sur GitHub, vert-merite et parcours-base
-pas encore vus). Pages.yml lance maintenant 59 essais ;
-15 restent dehors, chacun nommé dans pages.yml avec sa raison (ligne « dehors: »). `essai-essais-deployes` rougit si un
+pas encore vus). Pages.yml lançait alors 59 essais ;
+15 restaient dehors, chacun nommé dans pages.yml avec sa raison (ligne « dehors: »). `essai-essais-deployes` rougit si un
 nouvel essai n'est ni lancé ni expliqué. **Mesuré ici, réseau extérieur refusé** : la tenue sur un runner GitHub
 (réseau ouvert, Leaflet par cdnjs, TZ=UTC) est déduite ; le premier run de pages.yml sur main est la vraie mesure.
 
@@ -18,7 +29,6 @@ nouvel essai n'est ni lancé ni expliqué. **Mesuré ici, réseau extérieur ref
 | carte-doigt, leaflet-local | verts ici, mais exigent leaflet dans node_modules, que le job de pages.yml n'installe pas |
 | service-worker | vert 3/3 ici, **rouge au premier run GitHub** (20/12) : ERR_PROXY_CONNECTION_FAILED vers 127.0.0.1 via son proxy mort ; ressorti |
 | nutrition-par-nom | outil de mesure, pas un essai : 90 vraies requêtes à search.openfoodfacts.org (~100 s sur GitHub), ne sort jamais en échec ; son « vert » ici était 90/90 erreurs réseau, donc un non mesuré |
-| photo-tap | vert, mais laisse vivre le service worker, que page.route ne voit pas : sur GitHub il atteindrait le vrai cdnjs |
 | amorcage, demarrage-leger | non mesurés ici (firebase-tools/gstatic absents du conteneur ; SDK local) |
 | carte-boisson, carte-demontee, firestore-reseau, nutrition-regles | déjà dans T-010 (délai, rouges) |
 | carte-fond | rouge : `getBoundingClientRect` d'un gros pin absent au zoom 17 ; cause supposée (piles du 12/12), à prouver → T-010 |

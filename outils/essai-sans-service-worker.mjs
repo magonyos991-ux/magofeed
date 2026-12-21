@@ -5,12 +5,13 @@
    bibliotheques repartent par lui, et l'essai croit tout refuser.
 
    MESURE DU 21/12/2026, un mandataire compteur devant chaque essai, deux
-   passages (service worker libre, puis bloque) : 36 essais et 2 outils le
-   laissaient naitre, et 14 d'entre eux envoyaient alors de vraies requetes a
-   images.openfoodfacts.org, cdnjs.cloudflare.com ou aux tuiles de carte
-   (268 pour essai-recherche-rendu). Bloque : ces sorties-la tombent a zero et
-   le verdict des essais ne change pas, sauf pour les deux qui eprouvent le
-   service worker lui-meme.
+   passages (service worker libre, puis bloque) : 37 essais et le controle avant
+   mise en ligne le laissaient naitre, et 13 d'entre eux (plus essai-retour,
+   qui laisse le reseau ouvert expres) tentaient alors de vraies requetes vers
+   images.openfoodfacts.org, cdnjs.cloudflare.com ou une tuile de carte
+   (jusqu'a 272 pour essai-recherche-rendu). Bloque : ces sorties-la tombent a
+   zero, et aucun essai ne change de verdict, sauf les deux qui ont besoin du
+   service worker (essai-amorcage, essai-service-worker).
 
    LA REGLE vit dans outils/navigateur.mjs : ouvrirNavigateur le bloque par
    defaut ; un essai qui en a besoin ecrit serviceWorkers: "allow", et

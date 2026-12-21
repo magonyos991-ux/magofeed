@@ -2,6 +2,14 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 21/12/2026 (matin) — les essais ne sortent plus sur Internet en cachette (T-008)
+- **Changé dans l'app** : rien à voir sur l'iPhone. Les contrôles d'avant mise en ligne ne dépendent plus d'Internet là où
+  ils croyaient l'avoir coupé.
+- Mesure d'abord : 38 outils laissaient naître le service worker, 13 envoyaient par lui des requêtes que l'essai croyait
+  refuser (jusqu'à 272), vers Open Food Facts, cdnjs ou une tuile. Aucune vers la base.
+- Une seule règle au lieu de 38 corrections : outils/navigateur.mjs le bloque par défaut. Avant : essai-sans-service-worker
+  4 échecs sur 6. Après : 6/6, trois fois sur trois. essai-photo-tap, dehors pour cette raison, entre au déploiement (61 essais).
+
 ## 20/12/2026 (soir) — 26 essais de plus gardent chaque mise en ligne (T-004)
 - **Changé dans l'app** : rien à voir sur l'iPhone. Avant chaque mise en ligne, 59 essais tournent au lieu de 32
   (dont le parcours complet « chercher une boisson → y aller → confirmer »). Un défaut qu'ils attrapent bloque la mise en ligne.

@@ -563,6 +563,8 @@ function candidatsMjs() {
      fuites sur le contexte (ctx, ou pg.context()) au lieu de la page. Ou
      serviceWorkers:"block" quand l'essai ne mesure pas le service worker —
      mais c'est un changement de comportement, qui demande de relancer.
+     REFERME LE 21/12/2026 (T-008) : navigateur.mjs bloque le service worker
+     par defaut, pour tous. La regle est plus bas (AVEC_SW).
      Le motif de ce controle ne reconnait que la forme litterale
      « route("**''/*" ». Il ne voit donc pas les formes a expression reguliere
      ni a fonction, et c'est sans consequence : la regle de coupure ne
@@ -1157,6 +1159,29 @@ function toutesLesSources(depart, trouvees) {
     ? "OUTIL QUI POSE magoOnboard SANS magoob : " + sansIntro.join(", ")
       + " — il mesurera l'app SOUS l'ecran d'introduction, sans rien dire"
     : "les " + avecIntro + " outils qui sautent l'introduction posent bien les deux cles (magoOnboard et magoob)");
+
+  /* ══ LE SERVICE WORKER NE VIT QUE LA OU ON L'EPROUVE (T-008, 21/12/2026) ═══
+     page.route ne voit pas ses requetes : un essai qui le laisse naitre croit
+     tout refuser et sort quand meme. navigateur.mjs le bloque donc par defaut
+     (prouve en vrai par essai-sans-service-worker). Ici, on tient la liste
+     EXACTE de ceux qui le rouvrent : un essai de plus doit s'y inscrire, un
+     essai qui n'en a plus besoin doit en sortir. */
+  const AVEC_SW = ["outils/essai-amorcage.mjs", "outils/essai-sans-service-worker.mjs", "outils/essai-service-worker.mjs"];
+  const CLE_SW = "service" + "Workers";
+  const rouvrent = [];
+  for (const p3 of sources) {
+    const code3 = retirerCommentairesJs(readFileSync(p3, "utf8"));
+    /* Tout ce qui n'est pas litteralement « block » compte : une variable
+       pourrait valoir « allow » sans que ce texte apparaisse. */
+    const poses = [...code3.matchAll(new RegExp(CLE_SW + "[\"']?\\s*:\\s*([^,}\\n]*)", "g"))].map((m) => m[1].trim());
+    if (poses.some((v) => !/^["']block["']$/.test(v))) rouvrent.push(p3.slice(RACINE.length + 1).split("\\").join("/"));
+  }
+  rouvrent.sort();
+  dit(rouvrent.join(", ") === AVEC_SW.join(", "), rouvrent.join(", ") === AVEC_SW.join(", ")
+    ? "le service worker n'est laisse libre que par les " + AVEC_SW.length + " essais qui l'eprouvent"
+    : "LISTE DES ESSAIS QUI LAISSENT VIVRE LE SERVICE WORKER INEXACTE — mesure : [" + (rouvrent.join(", ") || "aucun")
+      + "] ; declare : [" + AVEC_SW.join(", ") + "]. page.route ne voit pas ses requetes :"
+      + " retire l'option si l'essai ne l'eprouve pas, sinon inscris-le ici");
 }
 
 /* ══ UN LECTEUR DE YAML MINIMAL, ET SANS AUCUNE DEPENDANCE ════════════════
