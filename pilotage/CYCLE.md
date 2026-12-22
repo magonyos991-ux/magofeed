@@ -15,7 +15,8 @@ programmes (outils/moteur/), pas dans le jugement de la session.
 1. **Cloner / mettre à jour** le dépôt ; `git fetch --depth=50 origin main`.
    **Base** : `origin/main` si `pilotage/` y existe ; sinon (le moteur n'est pas encore fusionné)
    `origin/claude/systeme-autonome`, et lancer la porte avec `MOTEUR_BASE=origin/claude/systeme-autonome`.
-   Installer : `npm install --no-save eslint@9.15.0 eslint-plugin-html@8.1.2 acorn leaflet@1.9.4 leaflet.markercluster@1.5.3 esbuild @fontsource/space-grotesk`
+   Installer : `npm install --no-save eslint@9.15.0 eslint-plugin-html@8.1.2 acorn leaflet@1.9.4 leaflet.markercluster@1.5.3 esbuild @fontsource/space-grotesk firebase@10.12.2`
+   (firebase : le SDK que outils/sdk-local.mjs construit pour les essais, gstatic étant refusé ici — T-010)
    (tout dans la MÊME commande : un second `npm install --no-save` retire les paquets du premier).
 2. **Lire** CLAUDE.md, pilotage/LISEZ-MOI.md, PROGRESS.md, FEEDBACK.md.
 3. **Choisir** : `node outils/moteur/choisir.mjs`. Code 3 → noter `journal.mjs fin_cycle resultat=rien raison=...` et **s'arrêter**.

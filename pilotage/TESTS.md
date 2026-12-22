@@ -4,6 +4,21 @@ Régénérer : `node outils/moteur/batterie.mjs --tous` (≈ 1 h ici) ou sans op
 Trois verdicts : **VERT**, **ROUGE** (l'app ou l'essai a un défaut), **NON MESURÉ** (l'essai dit lui-même qu'il n'a rien pu mesurer).
 Ne jamais compter un « non mesuré » comme vert.
 
+## Mesure du 22/12/2026 (T-010) : les sept rouges hors déploiement
+Passés un par un sur main (c7c6ea5), puis sur la branche. **Aucun n'était un défaut de l'app.**
+
+| Essai | Avant | Cause prouvée | Après |
+|---|---|---|---|
+| nutrition-regles | rouge (ENOENT) | essai : cache écrit dans le /tmp d'une session de novembre ; outil réseau par nature | non mesuré (2) sans réseau |
+| carte-demontee | rouge, 9 | conteneur (cdnjs ENOTFOUND) + essai : la copie npm de Leaflet n'a pas l'empreinte de cdnjs, aucun repli | vert |
+| firestore-reseau | rouge, 1 | conteneur : gstatic refusé (403), SDK absent | vert (SDK local) |
+| retour | rouge, 2 | conteneur : même cause, le module Firebase ne tournait pas | vert (SDK local) |
+| carte-boisson | délai 240 s | conteneur + essai : 30 ouvertures × 30 s sans Leaflet ; un contrôle exigeait le voile gris refusé le 12/12 | non mesuré (2) en 35 s |
+| carte-fond | plantage | essai en retard sur le design : 0 gros pin, 8 points au zoom 17 | vert |
+| recherche-rendu | intermittent | essai : mergeCatalog 90/151/95 ms contre un seuil de 150 ; splash x4 déclaré « note » mais compté | vert 3/3 |
+
+Pour mesurer firestore-reseau, retour et demarrage-leger ici : `firebase@10.12.2` et esbuild dans la commande d'installation de CYCLE.md.
+
 ## Mesure du 21/12/2026 (T-008) : ce qui sortait par le service worker
 Un mandataire compteur devant chaque outil à navigateur qui ne bloquait pas le service worker (37 essais, 2 outils), deux passages :
 service worker libre, puis bloqué. **38 le laissaient naître** (repetition-commercant non mesuré : firebase-tools absent).
@@ -30,7 +45,7 @@ nouvel essai n'est ni lancé ni expliqué. **Mesuré ici, réseau extérieur ref
 | service-worker | vert 3/3 ici, **rouge au premier run GitHub** (20/12) : ERR_PROXY_CONNECTION_FAILED vers 127.0.0.1 via son proxy mort ; ressorti |
 | nutrition-par-nom | outil de mesure, pas un essai : 90 vraies requêtes à search.openfoodfacts.org (~100 s sur GitHub), ne sort jamais en échec ; son « vert » ici était 90/90 erreurs réseau, donc un non mesuré |
 | amorcage, demarrage-leger | non mesurés ici (firebase-tools/gstatic absents du conteneur ; SDK local) |
-| carte-boisson, carte-demontee, firestore-reseau, nutrition-regles | déjà dans T-010 (délai, rouges) |
+| carte-boisson, carte-demontee, firestore-reseau, nutrition-regles | expliqués par T-010 (22/12), voir plus haut |
 | carte-fond | rouge : `getBoundingClientRect` d'un gros pin absent au zoom 17 ; cause supposée (piles du 12/12), à prouver → T-010 |
 | recherche-rendu | rouge au 1er passage, vert seul juste après : intermittent → T-010 |
 | zone-reelle | interroge la vraie base, par nature |
