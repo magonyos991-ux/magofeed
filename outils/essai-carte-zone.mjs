@@ -143,6 +143,10 @@ tousErreurs.push(...h.erreurs); await h.ctx.close();
   await hb.pg.evaluate(() => exploreMap.setView([50.8467, 4.3525], 14, { animate: false })); await attendreCalme(hb.pg);
   const b = await hb.pg.evaluate(() => ({ titre: document.getElementById("explore-sheet-title").textContent, gris: (window._exploreHorsBoisson || []).length }));
   ok("16. boisson jamais confirmée : la liste dit où la chercher, au lieu de « Aucun magasin ici »", b.gris > 0 && /Personne ne l.a confirm/.test(b.titre) && Number((b.titre.match(/\d+/) || [0])[0]) === b.gris, `« ${b.titre} » · ${b.gris} magasins gris`);
+  const b2 = await hb.pg.evaluate(() => { const st = document.getElementById("explore-status"), r = st.getBoundingClientRect();
+    return { sub: document.getElementById("explore-subtitle").textContent, gauche: Math.round(r.left), droite: Math.round(r.right), large: innerWidth, texte: st.textContent.slice(0, 60) }; });
+  ok("16b. boisson jamais confirmée : l'en-tête dit la même chose que la liste (plus de « 0 magasin »)", /Personne ne l.a confirm/.test(b2.sub) && Number((b2.sub.match(/\d+/) || [0])[0]) === b.gris, `« ${b2.sub} »`);
+  ok("16c. le bandeau du bas tient dans l'écran (plus coupé des deux côtés)", b2.gauche >= 0 && b2.droite <= b2.large, `de ${b2.gauche} à ${b2.droite} px sur ${b2.large} · « ${b2.texte}… »`);
   tousErreurs.push(...hb.erreurs); await hb.ctx.close();
 }
 /* 14. Langues et thème sombre */
