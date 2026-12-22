@@ -5,12 +5,12 @@ Trois verdicts : **VERT**, **ROUGE** (l'app ou l'essai a un défaut), **NON MESU
 Ne jamais compter un « non mesuré » comme vert.
 
 ## Mesure du 22/12/2026 (T-010) : les sept rouges hors déploiement
-Passés un par un sur main (c7c6ea5), puis sur la branche. **Aucun n'était un défaut de l'app.**
+Passés un par un sur main (c7c6ea5), puis sur la branche. **Aucun n'était un défaut de l'app.** Après : 4 verts, 3 « non mesuré » honnêtes.
 
 | Essai | Avant | Cause prouvée | Après |
 |---|---|---|---|
 | nutrition-regles | rouge (ENOENT) | essai : cache écrit dans le /tmp d'une session de novembre ; outil réseau par nature | non mesuré (2) sans réseau |
-| carte-demontee | rouge, 9 | conteneur (cdnjs ENOTFOUND) + essai : la copie npm de Leaflet n'a pas l'empreinte de cdnjs, aucun repli | vert |
+| carte-demontee | rouge, 9 | conteneur (cdnjs ENOTFOUND) + essai : la copie npm de Leaflet n'a pas l'empreinte de cdnjs, aucun repli | non mesuré (2) : 19 contrôles de la course verts sur la copie locale, **chargeur de l'app non éprouvé ici** (repli seulement si cdnjs injoignable ; jamais sur empreinte différente — mutant du contrôle indépendant) |
 | firestore-reseau | rouge, 1 | conteneur : gstatic refusé (403), SDK absent | vert (SDK local) |
 | retour | rouge, 2 | conteneur : même cause, le module Firebase ne tournait pas | vert (SDK local) |
 | carte-boisson | délai 240 s | conteneur + essai : 30 ouvertures × 30 s sans Leaflet ; un contrôle exigeait le voile gris refusé le 12/12 | non mesuré (2) en 35 s |

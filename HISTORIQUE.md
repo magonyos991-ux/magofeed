@@ -1136,4 +1136,4 @@ d'un service worker : 13 outils croyaient tout refuser et demandaient quand meme
 ### 22/12/2026 — sept essais rouges expliqués, aucun défaut de l'app (T-010)
 Les essais rouges hors déploiement venaient du conteneur (cdnjs et gstatic refusés), d'essais restés sur l'ancien design
 (gros pins, voile gris refusé par Ilias le 12/12) et de mesures de temps bruitées comptées comme verdicts. Avant : 1/7 vert.
-Après : 5 verts, 2 « non mesuré » honnêtes. Le SDK Firebase des essais se construit en local (outils/sdk-local.mjs).
+Après : 4 verts, 3 « non mesuré » honnêtes. Le SDK Firebase des essais se construit en local (outils/sdk-local.mjs).

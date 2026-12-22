@@ -129,7 +129,7 @@ via un seul module partagé. Installer : `npm install --no-save leaflet@1.9.4 le
 - depend: T-009
 - source: batterie du 11/12 (voir TESTS.md)
 - branche: auto/t-010
-- preuve: batterie des 7 essais (22/12, main c7c6ea5) avant : 1/7 vert (5 rouges, 1 DELAI). Après : 5 verts (recherche-rendu ×3), 2 non mesurés honnêtes en code 2. Classement prouvé : nutrition-regles = essai (chemin tmp d'une vieille session) + outil réseau par nature ; carte-demontee = conteneur (cdnjs ENOTFOUND) + essai (copie npm ≠ empreinte cdnjs, aucun repli) ; firestore-reseau et retour = conteneur (gstatic 403) → SDK local outils/sdk-local.mjs ; carte-boisson = conteneur + essai (30 × 30 s sans Leaflet) + un contrôle qui défendait le voile gris refusé le 12/12 ; carte-fond = essai en retard sur le design (0 gros pin, 8 points au zoom 17) ; recherche-rendu = essai (mesures de temps bruitées : 90/151/95 ms, splash x4 déclaré « note » mais compté). Aucun défaut de l'app trouvé.
+- preuve: batterie des 7 essais (22/12, main c7c6ea5) avant : 1/7 vert (5 rouges, 1 DELAI). Après : 4 verts (recherche-rendu ×3), 3 non mesurés honnêtes en code 2 (carte-demontee : chargeur de l'app non éprouvé sans cdnjs). Contrôle indépendant : REFUSE (repli Leaflet trop large, mutant vert) puis corrigé. Classement prouvé : nutrition-regles = essai (chemin tmp d'une vieille session) + outil réseau par nature ; carte-demontee = conteneur (cdnjs ENOTFOUND) + essai (copie npm ≠ empreinte cdnjs, aucun repli) ; firestore-reseau et retour = conteneur (gstatic 403) → SDK local outils/sdk-local.mjs ; carte-boisson = conteneur + essai (30 × 30 s sans Leaflet) + un contrôle qui défendait le voile gris refusé le 12/12 ; carte-fond = essai en retard sur le design (0 gros pin, 8 points au zoom 17) ; recherche-rendu = essai (mesures de temps bruitées : 90/151/95 ms, splash x4 déclaré « note » mais compté). Aucun défaut de l'app trouvé.
 nutrition-regles (lit un fichier temporaire d'une vieille session : défaut d'essai), carte-demontee, firestore-reseau,
 carte-boisson (délai). Ajoutés par T-004 (20/12) : carte-fond (cherche un gros pin au zoom 17, alors que les piles
 de points du 12/12 ne gardent un gros pin qu'aux magasins certifiés : l'essai semble en retard sur le design, à prouver),
@@ -443,7 +443,7 @@ avant la devinette ; sinon on écrit le chiffre et on s'arrête là. Mesurer AUS
 - source: T-010 (22/12)
 - branche:
 - preuve:
-carte-demontee, firestore-reseau, carte-fond, recherche-rendu sont verts ici depuis T-010, mais dehors dans pages.yml.
+firestore-reseau, carte-fond, recherche-rendu sont verts ici depuis T-010 ; carte-demontee y sort en 2 (chargeur non éprouvé sans cdnjs) : vérifier sur un runner qu'une adresse Leaflet cassée le rend rouge, mais dehors dans pages.yml.
 Les passer trois fois, puis les brancher un par un et regarder le premier run GitHub (réseau ouvert, cdnjs et gstatic joignables).
 carte-boisson sort en 2 ici (Leaflet de cdnjs introuvable) : sa section 7 ne se mesure que sur un runner.
 
