@@ -119,6 +119,9 @@ export async function ouvrirApp(nav, devices, docs, opts) {
     if (/\/stores\/[^/:]+$/.test(url) && rq.method() === "GET") { const d = parId[url.split("/").pop()]; return d ? json(r, { name: url, fields: d.f }) : r.fulfill({ status: 404, body: "{}" }); }
     return json(r, [{ readTime: "x" }]);
   });
+  /* opts.bloquer : une adresse à refuser (ex. le SDK des notifications, comme le
+     bloqueur de l'iPhone d'Ilias le 22/12/2026). Posée en dernier : prioritaire. */
+  if (opts.bloquer) await pg.route(opts.bloquer, r => r.abort("blockedbyclient"));
   await pg.addInitScript(a => { try { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); for (const k in a) localStorage.setItem(k, a[k]); } catch (e) { } }, opts.stock || {});
   await pg.goto(ORIGINE + "/index.html", { waitUntil: "domcontentloaded" });
   await pg.waitForFunction(() => window.DRINKS && DRINKS.length > 100, null, { timeout: 40000 });

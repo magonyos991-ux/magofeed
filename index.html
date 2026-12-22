@@ -1728,7 +1728,14 @@ window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;_diag
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, initializeFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, increment, addDoc, serverTimestamp, onSnapshot, query, orderBy, where, limit, writeBatch, arrayUnion, arrayRemove, deleteDoc, deleteField, startAt, endAt, startAfter, documentId, getCountFromServer, getDocFromServer, Timestamp, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, browserSessionPersistence, setPersistence, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithRedirect, linkWithRedirect, getRedirectResult, signInWithCredential, deleteUser, reauthenticateWithPopup, EmailAuthProvider, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, linkWithCredential, signOut, unlink, updatePassword, reauthenticateWithCredential, sendEmailVerification, fetchSignInMethodsForEmail, verifyBeforeUpdateEmail, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
+/* firebase-messaging N'EST PLUS IMPORTÉ ICI (22/12/2026). Mesuré sur l'iPhone
+   d'Ilias (relevé #diag, iOS 18.7, Safari) : app, firestore, auth et functions
+   se chargent, mais firebase-messaging.js échoue (« Load failed »). Un seul
+   import manquant, et le navigateur refuse TOUT le module : plus de base, plus
+   de carte, plus de position, plus de compte — pour un fichier qui ne sert
+   qu'aux notifications. On le charge désormais à la demande, dans
+   fbEnablePush (chargerMessaging) : s'il est bloqué, seules les notifications
+   le sont, et l'app le dit. */
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 /* Repère de diagnostic (#diag) : les cinq imports du SDK ont réussi. */
 window._modDebut = Date.now();
@@ -6366,6 +6373,14 @@ async function _ecrirePush(uid, charge) {
     }
   }
 }
+/* Le SDK des notifications, chargé une seule fois et seulement quand on en a
+   besoin. null s'il ne se charge pas (bloqueur, réseau) : l'appelant le dit. */
+var _promesseMessaging = null;
+function chargerMessaging() {
+  if (!_promesseMessaging) _promesseMessaging = import("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js")
+    .catch(function (e) { console.warn("SDK notifications indisponible :", e); _promesseMessaging = null; return null; });
+  return _promesseMessaging;
+}
 window.fbEnablePush = async function(lat, lng, silencieux) {
   try {
     // GARDE-FOU DE CONSENTEMENT. Plusieurs endroits de l'app rallument le push
@@ -6422,7 +6437,9 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
       return { ok: true };
     }
     if (!window.MAGO_VAPID_KEY) { console.warn("Push: VAPID key absente"); return { ok: false, reason: "novapid" }; }
-    if (!(await isSupported())) return { ok: false, reason: "unsupported" };
+    var M = await chargerMessaging();
+    if (!M) return { ok: false, reason: "messaging-bloque" };
+    if (!(await M.isSupported())) return { ok: false, reason: "unsupported" };
     var perm = await Notification.requestPermission();
     if (perm !== "granted") return { ok: false, reason: "denied" };
     // serviceWorker.ready ne se resout JAMAIS si aucun worker n'a pu
@@ -6432,8 +6449,8 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
       new Promise(function(res) { setTimeout(function() { res(null); }, 8000); })
     ]);
     if (!reg) return { ok: false, reason: "sw-timeout" };
-    var messaging = getMessaging(app);
-    var token = await getToken(messaging, { vapidKey: window.MAGO_VAPID_KEY, serviceWorkerRegistration: reg });
+    var messaging = M.getMessaging(app);
+    var token = await M.getToken(messaging, { vapidKey: window.MAGO_VAPID_KEY, serviceWorkerRegistration: reg });
     if (!token) return { ok: false, reason: "notoken" };
     var user = await ensureAuthed();
     // On n'ecrit la position QUE si on l'a. Ecrire null en fusion effacait la
@@ -6444,7 +6461,7 @@ window.fbEnablePush = async function(lat, lng, silencieux) {
     if (lat != null && lng != null) { _payload.lat = lat; _payload.lng = lng; }
     var _ecr = await _ecrirePush(user.uid, _payload);
     if (!_ecr.ok) return { ok: false, reason: _ecr.reason };
-    onMessage(messaging, function(payload) {
+    M.onMessage(messaging, function(payload) {
       var n = payload.notification || {};
       try { new Notification(n.title || "Magofeed", { body: n.body || "", icon: "icons/icon-192.png" }); } catch (e) {}
     });
@@ -31406,6 +31423,7 @@ function togglePush(){
       setPushWanted(false);
       if(r&&r.reason==="denied")toast("Permission refusée par le téléphone");
       else if(r&&r.reason==="unsupported")toast("Sur iPhone : ajoute d'abord l'app à l'écran d'accueil");
+      else if(r&&r.reason==="messaging-bloque")toast("Ce navigateur bloque le module des notifications. Ajoute l'app à l'écran d'accueil, ou désactive le bloqueur de contenu pour ce site.");
       else if(r&&r.reason==="refus")toast("Le serveur a refusé d'enregistrer ce téléphone. La panne n'est pas sur ton téléphone, et réessayer n'y changera rien : envoie-moi une capture de cet écran.");
       else toast("Réessaie dans un instant");
       playSound("err");
