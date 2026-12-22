@@ -497,4 +497,5 @@ try{
   // Récupération auto UNE seule fois (si pas déjà tentée dans cette session).
   if(!_triedRecover)setTimeout(_doRecover,1300);
 }
-
+/* Dernière ligne : cette tranche est arrivée et s'est exécutée en entier (voir __magoBootOK dans index.html). */
+(window.__magoTranches=window.__magoTranches||{})["90-demarrage"]=true;

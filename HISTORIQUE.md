@@ -1149,3 +1149,5 @@ d'un service worker : 13 outils croyaient tout refuser et demandaient quand meme
 Les essais rouges hors déploiement venaient du conteneur (cdnjs et gstatic refusés), d'essais restés sur l'ancien design
 (gros pins, voile gris refusé par Ilias le 12/12) et de mesures de temps bruitées comptées comme verdicts. Avant : 1/7 vert.
 Après : 4 verts, 3 « non mesuré » honnêtes. Le SDK Firebase des essais se construit en local (outils/sdk-local.mjs).
+
+- 22/12/2026 (branche sortie/vitrine, PRÉPARÉE, pas encore en production — attend le oui d'Ilias) : Vitrine + correctifs de carte + main fusionnés. Retirés pour la production : le panneau #diag et sa sonde, et la « réparation unique » du service worker (fondée sur une fausse piste ; elle rechargeait la page en pleine mesure dans essai-service-worker). Ajouté : une tranche app/ absente fait voir le panneau de panne au lieu d'une Vitrine amputée en silence (essai-tranche-absente 4 échecs → 14/14). essai-horaires mis à la règle d'Ilias du 20/12 (une devinette reste avec « Ouvert », marquée inconnue, jamais comptée ouverte). La tâche T-031 du moteur, numéro déjà réservé, devient T-037.

@@ -346,3 +346,5 @@ window.vtActions=vtActions;
 window.vtGoutees=vtGoutees;window.vtPas=vtPas;window.vtGouts=vtGouts;
 if(window.MAGO_VITRINE){document.documentElement.classList.add("vitrine");}
 (function(){function go(){try{vtOrdonner();}catch(e){}}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go);else go();})();
+/* Dernière ligne : cette tranche est arrivée et s'est exécutée en entier (voir __magoBootOK dans index.html). */
+(window.__magoTranches=window.__magoTranches||{})["85-vitrine"]=true;

@@ -135,6 +135,19 @@ window.__MAGOFEED_COPYRIGHT__ = "© 2026 Magofeed — Tous droits réservés";
   var armT=setTimeout(bloque,90000);
   document.addEventListener("DOMContentLoaded",function(){clearTimeout(armT);armT=setTimeout(bloque,20000);});
   window.__magoBootOK=function(){
+    /* UNE TRANCHE ABSENTE NE PASSE PLUS EN SILENCE (22/12/2026). Les tranches
+       app/80-pour-toi.js et app/85-vitrine.js ne bloquent pas le démarrage :
+       sans elles, l'accueil s'affichait, amputé de la Vitrine, sans un mot
+       (essai-tranche-absente : 4 échecs). Chaque tranche se signale à sa
+       dernière ligne dans window.__magoTranches ; ici on exige que TOUTES les
+       balises <script src="app/…"> de la page aient répondu. Sinon : pas de
+       « démarrage réussi », et le panneau de panne dit laquelle manque. */
+    var manque=[];
+    try{[].forEach.call(document.querySelectorAll('script[src^="app/"]'),function(sc){
+      var n=String(sc.getAttribute("src")).replace(/^app\//,"").replace(/\.js.*$/,"");
+      if(!(window.__magoTranches&&window.__magoTranches[n]))manque.push(n);
+    });}catch(e){}
+    if(manque.length){panel("Une partie de l'app n'a pas chargé ("+manque.join(", ")+"). Recharge la page.");return;}
     window.__MAGO_BOOTED__=true;
     clearTimeout(armT);
     try{var c=document.getElementById("mago-crash");if(c)c.remove();}catch(e){}
@@ -1686,39 +1699,14 @@ try{
    n'existe pas : le module Firebase ci-dessous ne va pas jusqu'au bout, et
    rien ne le dit. On garde les erreurs de chargement (un import qui échoue
    déclenche « error » sur la balise, visible seulement en capture) et les
-   erreurs non rattrapées, pour les montrer sous la carte. Des messages
+   erreurs non rattrapées. Rien ne les affiche en production : le panneau #diag
+   n'a servi qu'au site de test, où il a trouvé la cause (le SDK des
+   notifications, bloqué par Safari, voir chargerMessaging). Des messages
    techniques seulement : aucune donnée personnelle. */
 window._diagErreurs=[];
 function _diagNoter(t){try{if(window._diagErreurs.length<8)window._diagErreurs.push(String(t).slice(0,160));}catch(e){}}
-/* REPARATION UNIQUE. Si le module Firebase ne se charge pas (ses imports
-   échouent), l'app n'a plus de base : ni carte, ni compte, ni envoi. Le
-   20/12/2026, c'était un service worker installé plus tôt qui servait mal le
-   SDK. On retire alors le service worker et ses copies de bibliothèques, et on
-   recharge UNE fois par session (sessionStorage empêche toute boucle). Rien
-   d'autre n'est effacé : ni localStorage, ni favoris, ni points, ni photos. */
-function _reparerModule(){
-  try{
-    if(sessionStorage.getItem("magoReparationModule"))return;
-    sessionStorage.setItem("magoReparationModule","1");
-  }catch(e){return;}
-  var fini=function(){try{location.reload();}catch(e){}};
-  try{
-    var etapes=[];
-    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)
-      etapes.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}));
-    if(window.caches&&caches.keys)
-      etapes.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return /^magofeed-lib-/.test(k);}).map(function(k){return caches.delete(k);}));}));
-    Promise.all(etapes).then(fini,fini);
-    setTimeout(fini,3000);
-  }catch(e){fini();}
-}
 window.addEventListener("error",function(e){
   var c=e&&e.target;
-  /* Seulement si un service worker sert la page, et qu'on a du réseau : sans
-     service worker, retirer quoi que ce soit ne changerait rien, et hors ligne
-     le rechargement échouerait pareil. */
-  if(c&&c.tagName==="SCRIPT"&&c.type==="module"&&!c.src&&!window._modDebut&&
-     navigator.serviceWorker&&navigator.serviceWorker.controller&&navigator.onLine!==false)_reparerModule();
   if(c&&c!==window&&c.tagName)_diagNoter("chargement "+c.tagName+" "+(c.src||c.href||(c.type==="module"?"module inline":"")));
   else _diagNoter((e.message||"erreur")+" @"+String(e.filename||"").split("/").pop()+":"+e.lineno);
 },true);
@@ -4962,8 +4950,8 @@ window.magasinCompleter = async function (s) {
    devenait « Aucun magasin ici ». Désormais :
    - un zéro du SDK lu depuis sa mémoire est une PANNE, pas une zone vide :
      on rejette, et la carte dit « Chargement impossible, réessaie » ;
-   - chaque chargement laisse son relevé dans window._diagZone, que l'adresse
-     #diag affiche sous la carte (pour une capture d'écran). */
+   - chaque chargement laisse son relevé dans window._diagZone (invisible :
+     le panneau #diag qui l'affichait n'a servi qu'au site de test). */
 window.fbQueryZone = async function (lat, lng, radiusKm, did) {
   var diag = { t: Date.now(), legere: null, sdk: null, memoire: null };
   window._diagZone = diag;
@@ -30069,7 +30057,6 @@ function exploreLoadStores(useCache){
   }
   q.then(function(list){
     if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
-    setTimeout(function(){exploreAfficherDiag(list,null);},50);
     if(_seq!==window._exploreSeq){
       // un mouvement plus recent a pris la main — sauf un simple repeint en cache
       if(!_reseau||window._exploreDernierReseau!==_seq||_question!==String((exploreFilter&&exploreFilter.drinkId)||""))return;
@@ -30465,50 +30452,7 @@ function exploreLoadStores(useCache){
     if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
     console.warn("explore:",e);
     if(status)status.textContent=tr("Chargement impossible, r\u00E9essaie");
-    exploreAfficherDiag(null,e);
   });
-}
-/* #diag dans l'adresse : une ligne sous la carte dit ce qui est arrivé, pour
-   qu'une capture d'écran suffise à comprendre un téléphone qu'on n'a pas en main.
-   Aucune donnée personnelle : des nombres et le nom du chemin. */
-/* SONDE FICHIER PAR FICHIER (#diag). « chargement SCRIPT module inline » dit
-   qu'un import a échoué, pas lequel ni pourquoi. On redemande les cinq
-   fichiers du SDK, un par un, de deux façons : import() (le message d'erreur
-   exact du moteur) et fetch() en mode cors (le statut HTTP, le type de
-   réponse). Une seule fois par page. */
-function _sondeSdk(){
-  if(window._sondeSdkTxt!==undefined)return;
-  window._sondeSdkTxt="sonde en cours…";
-  var base="https://www.gstatic.com/firebasejs/10.12.2/firebase-",noms=["app","firestore","auth","messaging","functions"],res=[];
-  Promise.all(noms.map(function(n,i){
-    var u=base+n+".js";
-    var f=fetch(u,{mode:"cors",cache:"no-store"}).then(function(r){return r.status+"/"+r.type;},function(e){return "fetch✗ "+String(e&&e.message||e).slice(0,40);});
-    var m=import(u).then(function(){return "import ok";},function(e){return "import✗ "+String((e&&e.name)||"")+": "+String((e&&e.message)||e).slice(0,70);});
-    return Promise.all([f,m]).then(function(x){res[i]=n+" "+x[0]+" "+x[1];});
-  })).then(function(){
-    var sw=navigator.serviceWorker&&navigator.serviceWorker.controller?"oui":"non",rep="?";
-    try{rep=sessionStorage.getItem("magoReparationModule")||"non";}catch(e){}
-    window._sondeSdkTxt="SW aux commandes: "+sw+" · réparation: "+rep+" · UA: "+navigator.userAgent.replace(/.*(OS [\d_]+).*(Version\/[\d.]+).*/,"$1 $2")+"\n"+res.join("\n");
-    try{exploreAfficherDiag(window._exploreRawList||null,null);}catch(e){}
-  });
-}
-function exploreAfficherDiag(list,err){
-  try{
-    if(!/diag/.test(location.hash||""))return;
-    _sondeSdk();
-    var d=window._diagZone||{},el=document.getElementById("explore-diag");
-    if(!el){el=document.createElement("div");el.id="explore-diag";
-      el.style.cssText="position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:9999;background:#111;color:#0f0;font:11px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap";
-      document.body.appendChild(el);}
-    el.textContent="module: début "+(window._modDebut?"oui":"NON")+" · fin "+(window._modFin?"oui":"NON")+
-      " · fbQueryZone: "+typeof window.fbQueryZone+" · db: "+typeof window.db+
-      " · erreurs: "+((window._diagErreurs||[]).join(" | ")||"aucune")+"\n"+
-      "légère: "+d.legere+" · sdk: "+d.sdk+" · mémoire sdk: "+d.memoire+
-      " · reçus: "+(list?list.length:"-")+" · bruts: "+((window._exploreRawList||[]).length)+
-      " · en ligne: "+navigator.onLine+(err?" · erreur: "+String((err&&err.message)||err).slice(0,90):"")+
-      " · STORES: "+((window.STORES||[]).length)+" · "+(document.getElementById("explore-subtitle")||{}).textContent+
-      "\n"+(window._sondeSdkTxt||"");
-  }catch(e){}
 }
 /* « Aucun magasin » n'avait qu'une seule voix, qu'on n'ait rien cherche, que
    la recherche ait echoue, ou qu'elle ait vraiment rendu zero. Trois etats,
