@@ -15,8 +15,12 @@
    node outils/essai-alerte-trouvee.mjs
 */
 import { readFileSync } from "node:fs";
+/* La racine du depot, et non le dossier courant : lance depuis ailleurs
+   (le deploiement, T-004), le dossier courant lisait un autre endroit. */
+import { RACINE } from "./racine.mjs";
+import { join as joindre } from "node:path";
 
-const src = readFileSync("functions-a-deployer/notifications-push.js", "utf8");
+const src = readFileSync(joindre(RACINE, "functions-a-deployer/notifications-push.js"), "utf8");
 const d = src.indexOf("const bd = new Set((before.drinks || []).map(String));");
 const f = src.indexOf("if (added.length > 3) return;", d);
 if (d === -1 || f === -1) { console.error("le calcul des boissons a annoncer est introuvable"); process.exit(2); }

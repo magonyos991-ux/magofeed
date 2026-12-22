@@ -2,6 +2,23 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 21/12/2026 (matin) — les essais ne sortent plus sur Internet en cachette (T-008)
+- **Changé dans l'app** : rien à voir sur l'iPhone. Les contrôles d'avant mise en ligne ne dépendent plus d'Internet là où
+  ils croyaient l'avoir coupé.
+- Mesure d'abord : 38 outils laissaient naître le service worker, 13 envoyaient par lui des requêtes que l'essai croyait
+  refuser (jusqu'à 272), vers Open Food Facts, cdnjs ou une tuile. Aucune vers la base.
+- Une seule règle au lieu de 38 corrections : outils/navigateur.mjs le bloque par défaut. Avant : essai-sans-service-worker
+  4 échecs sur 6. Après : 6/6, trois fois sur trois. essai-photo-tap, dehors pour cette raison, entre au déploiement (61 essais).
+
+## 20/12/2026 (soir) — 26 essais de plus gardent chaque mise en ligne (T-004)
+- **Changé dans l'app** : rien à voir sur l'iPhone. Avant chaque mise en ligne, 59 essais tournent au lieu de 32
+  (dont le parcours complet « chercher une boisson → y aller → confirmer »). Un défaut qu'ils attrapent bloque la mise en ligne.
+- Mesure : les 41 essais dehors passés 3 fois ; 32 verts 3/3, 28 entrés (les 4 autres : outillage absent du déploiement, ou service worker non coupé).
+  Mesuré dans le conteneur ; sur GitHub, c'est déduit : le premier déploiement le dira. 15 restent dehors, chacun avec sa raison écrite dans pages.yml. Avant : essai-essais-deployes, 42 essais sans décision. Après : 0.
+- Premier run sur GitHub : essai-service-worker rouge (ERR_PROXY_CONNECTION_FAILED), le site n'a pas été mis à jour ; essai ressorti aussitôt.
+  Le contrôle a aussi fait ressortir nutrition-par-nom (vraies requêtes réseau, ~100 s, ne rougit jamais).
+- Deux rouges nouveaux, ajoutés à T-010 : carte-fond et recherche-rendu (intermittent).
+
 ## 19/12/2026 (matin) — sans réseau, les magasins gardés s'affichent tout de suite (T-021)
 - **Changé dans l'app** : sans réseau (métro, cave, mode avion), les magasins déjà gardés sur le téléphone apparaissent
   dès l'ouverture, et la carte « Autour de toi » les montre. Avant, l'app attendait 6 secondes en disant « On explore ta

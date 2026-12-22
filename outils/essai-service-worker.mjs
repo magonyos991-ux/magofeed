@@ -214,7 +214,8 @@ catch (e) {
 }
 const erreurs = [];
 async function ouvrirContexte() {
-  const ctx = await nav.newContext({ ...devices["iPhone 13"], locale: "fr-BE", geolocation: { latitude: 50.8793, longitude: 4.3511 }, permissions: ["geolocation"] });
+  /* « allow » : c'est lui qu'on eprouve ; navigateur.mjs le bloque par defaut. */
+  const ctx = await nav.newContext({ ...devices["iPhone 13"], locale: "fr-BE", serviceWorkers: "allow", geolocation: { latitude: 50.8793, longitude: 4.3511 }, permissions: ["geolocation"] });
   const pg = await ctx.newPage();
   pg.on("pageerror", (e) => erreurs.push(String(e.message).slice(0, 140)));
   /* Compte sans intercepter : une interception desactiverait le cache HTTP que

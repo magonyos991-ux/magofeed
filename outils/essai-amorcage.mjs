@@ -115,7 +115,10 @@ catch(e){
 /* Le telephone : iPhone 13, CPU ralenti, tuiles et photos abortees, Firebase
    injoignable (API, SDK) sauf demande contraire, intro deja vue. */
 async function ouvrir({cpu=1,init,sdk=false,api=false,lent=null,sw=true}={}){
-  const ctx=await nav.newContext({...devices["iPhone 13"],locale:"fr-BE",ignoreHTTPSErrors:true,
+  /* serviceWorkers « allow » : la scene du hors-ligne attend le service worker,
+     et les autres mesurent le demarrage tel qu'il est vraiment, avec lui.
+     navigateur.mjs le bloque par defaut (T-008). */
+  const ctx=await nav.newContext({...devices["iPhone 13"],locale:"fr-BE",ignoreHTTPSErrors:true,serviceWorkers:"allow",
     geolocation:{latitude:50.8793,longitude:4.3511},permissions:["geolocation"]});
   const pg=await ctx.newPage();
   const j={pageerror:[],console:[]};

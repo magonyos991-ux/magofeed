@@ -106,7 +106,33 @@ export async function ouvrirNavigateur(options) {
       + "dependent d'une permission de notification ne mesureront alors rien. "
       + "Remede : npx playwright install chromium");
   }
-  return pw.chromium.launch(opts);
+  return sansServiceWorker(await pw.chromium.launch(opts));
+}
+
+/* ══ LE SERVICE WORKER EST BLOQUE, SAUF SI L'ESSAI LE DEMANDE (T-008) ═══════
+   page.route ne voit PAS les requetes d'un service worker. Des que sw.js
+   prenait la main, un essai qui posait « tout refuser » laissait donc partir
+   les vignettes et les bibliotheques vers Internet, sans le savoir. Mesure du
+   21/12/2026, un mandataire compteur devant chaque essai : 37 essais et le
+   controle avant mise en ligne le laissaient naitre, 13 d'entre eux sortaient
+   ainsi pour de vrai (sans compter essai-retour, qui laisse le reseau ouvert
+   expres). Sur un runner au reseau ouvert, l'essai pouvait meme recevoir le
+   vrai Leaflet et jouer une autre scene que celle qu'on croit.
+
+   POURQUOI ICI et pas dans chaque essai : dix-neuf l'ecrivaient deja un par
+   un, les autres l'avaient oublie. Tous les essais ouvrent leur navigateur par
+   cette fonction ; le defaut pose ici vaut pour ceux d'aujourd'hui et pour les
+   suivants. Celui qui eprouve le service worker ecrit serviceWorkers: "allow"
+   et s'inscrit dans la liste de controle-deploiement.mjs.
+
+   On enveloppe les DEUX portes : newPage() ne doit pas dependre de la facon
+   dont Playwright l'ecrit en interne. Preuve : outils/essai-sans-service-worker.mjs. */
+function sansServiceWorker(nav) {
+  for (const porte of ["newContext", "newPage"]) {
+    const dOrigine = nav[porte].bind(nav);
+    nav[porte] = (options) => dOrigine(Object.assign({ serviceWorkers: "block" }, options || {}));
+  }
+  return nav;
 }
 
 /* LA PERMISSION EST-ELLE VRAIMENT ACCORDEE ? A appeler apres grantPermissions,

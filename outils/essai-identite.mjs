@@ -21,6 +21,10 @@
    node outils/essai-identite.mjs [chemin/index.html]
 */
 import { readFileSync } from "node:fs";
+/* La racine du depot, et non le dossier courant : lance depuis ailleurs
+   (le deploiement, T-004), le dossier courant lisait un autre endroit. */
+import { RACINE } from "./racine.mjs";
+import { join as joindre } from "node:path";
 import { texteApp } from "./source-app.mjs";
 
 const fichier = process.argv[2] || "index.html";
@@ -40,7 +44,7 @@ function corpsDe(nom) {
   }
   throw new Error("fin de " + nom + " introuvable");
 }
-const drinksSrc = readFileSync("data/drinks.js", "utf8").replace(/^\/\*[\s\S]*?\*\//, "");
+const drinksSrc = readFileSync(joindre(RACINE, "data/drinks.js"), "utf8").replace(/^\/\*[\s\S]*?\*\//, "");
 
 /* MEME PRINCIPE QUE corpsDe, POUR LES TABLES. mergeCatalog s'appuie sur des
    listes de mots declarees au niveau du fichier. Les recopier ici les aurait
