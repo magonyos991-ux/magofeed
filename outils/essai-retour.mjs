@@ -12,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
 import { lireLeaflet } from "./leaflet-local.mjs";
+import { preparerSdk, servirSdk } from "./sdk-local.mjs";
 /* LE NAVIGATEUR PASSE PAR outils/navigateur.mjs. CE QUI S'EST PASSE LE 29/11.
    Cet essai a ete branche dans pages.yml apres avoir ete mesure stable trois
    fois de suite — en local. Il a echoue au premier passage en CI :
@@ -96,6 +97,14 @@ await pg.route("**/*",(r)=>{
   if(/identitytoolkit\.googleapis\.com/.test(u)){refusees++; return r.abort();}
   return r.continue();
 });
+/* LE SDK SANS GSTATIC (T-010, 22/12/2026). Dans le conteneur du moteur, gstatic
+   est refuse (HTTP 403) : le module Firebase ne tournait pas, et les deux
+   controles du bas tombaient en echec — « aucun compte cree » faute du moindre
+   appel a refuser, « le module a tourne » faute de module. Ce n'etait ni l'app
+   ni la coupure : c'etait le conteneur. On sert donc le SDK 10.12.2 construit
+   localement (outils/sdk-local.mjs) ; sans copie locale, la requete part vers
+   le vrai gstatic, comme avant (runner GitHub). */
+await servirSdk(pg, await preparerSdk().catch(()=>null));
 await pg.addInitScript(()=>{try{["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});}catch(e){}});
 await pg.goto(`http://127.0.0.1:${port}/index.html`);
 await pg.waitForFunction(()=>window.DRINKS&&DRINKS.length>100,{timeout:40000});

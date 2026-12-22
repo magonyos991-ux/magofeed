@@ -4,10 +4,20 @@
    donne un couple couverture/precision ; on ne retient une regle que si sa
    precision est assez haute pour ne pas mentir. */
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { RACINE } from "./racine.mjs";
 const UA={headers:{"User-Agent":"Magofeed/1.0 (github magonyos991-ux/magofeed)"}};
 const racine=RACINE;
-const cacheFic="/tmp/claude-0/-home-user-magofeed/a4554d7d-14ce-523f-8a9e-0a25d074053d/scratchpad/off-hits.json";
+/* OU GARDER LES RESULTATS TELECHARGES (T-010, 22/12/2026). Le chemin etait
+   ecrit en dur dans le dossier temporaire d'une session de novembre : dans
+   toute autre session il n'existe pas, et l'outil mourait sur ENOENT en
+   ECRIVANT son cache — rouge sans rien dire de l'app. Le dossier temporaire
+   de la machine existe partout ; MAGO_OFF_CACHE permet d'en choisir un autre.
+   Ce fichier n'est PAS un essai de l'app : c'est une mesure ponctuelle qui
+   compare des regles sur de vraies reponses d'Open Food Facts. Il ne peut
+   donc jamais etre « vert » sans reseau : voir la sortie en code 2 plus bas. */
+const cacheFic=process.env.MAGO_OFF_CACHE||path.join(os.tmpdir(),"magofeed-off-hits.json");
 globalThis.window={};
 (0,eval)(fs.readFileSync(racine+"/data/drinks.js","utf8"));
 (0,eval)(fs.readFileSync(racine+"/data/nutrition.js","utf8"));
@@ -28,16 +38,30 @@ let cache={};
 if(fs.existsSync(cacheFic))cache=JSON.parse(fs.readFileSync(cacheFic,"utf8"));
 let aChercher=ech.filter(d=>!cache[d.id]);
 console.log("echantillon",ech.length,"| a telecharger",aChercher.length);
+let horsReseau=0;
 for(const d of aChercher){
   const q=encodeURIComponent((d.brand||"")+" "+(d.name||""));
   const u="https://search.openfoodfacts.org/search?q="+q+"&page_size=15&fields=code,product_name,brands,nutriments";
   try{
     const r=await fetch(u,UA);
-    cache[d.id]=r.ok?((await r.json()).hits||[]):[];
-  }catch(e){cache[d.id]=[];}
+    if(!r.ok){horsReseau++;continue;}
+    cache[d.id]=(await r.json()).hits||[];
+  }catch(e){horsReseau++;continue;}
   await new Promise(r=>setTimeout(r,850));
 }
-fs.writeFileSync(cacheFic,JSON.stringify(cache));
+/* Une reponse reseau ratee n'entre PAS dans le cache : avant, elle y entrait
+   comme « aucun resultat », et la mesure suivante, lue depuis le cache, aurait
+   compte une panne de reseau comme une fiche introuvable. */
+try{fs.mkdirSync(path.dirname(cacheFic),{recursive:true});fs.writeFileSync(cacheFic,JSON.stringify(cache));}
+catch(e){console.log("cache non ecrit ("+e.code+") : la prochaine mesure retelechargera");}
+const mesurees=ech.filter(d=>cache[d.id]).length;
+if(horsReseau)console.log("requetes en echec reseau :",horsReseau);
+/* CODE 2 : « rien mesure ». Sans reponse d'Open Food Facts pour au moins la
+   moitie de l'echantillon, les pourcentages plus bas ne veulent rien dire. */
+if(mesurees<ech.length/2){
+  console.error("ARRET : "+mesurees+"/"+ech.length+" fiches avec une reponse d'Open Food Facts (reseau injoignable ?) — cet outil n'a RIEN mesure");
+  process.exit(2);
+}
 
 function evalue(nom,regle){
   let repondu=0,accord=0,desaccord=0;

@@ -47,10 +47,10 @@
    soient les SEULS ecarts. */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync } from "node:fs";
 import { extname, join, basename } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { preparerSdk } from "./sdk-local.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
 
 const R = RACINE;
@@ -275,24 +275,10 @@ function creerFausseBase(base, mode) {
   return { traiter, stats };
 }
 
-/* ── Le SDK, sans gstatic ─────────────────────────────────────────────────── */
-async function preparerSdk() {
-  if (process.env.MAGO_SDK_DIR && existsSync(process.env.MAGO_SDK_DIR)) return process.env.MAGO_SDK_DIR;
-  const paquets = join(R, "functions-a-deployer", "tests-regles", "node_modules");
-  if (!existsSync(join(paquets, "firebase", "package.json"))) return null;
-  let esbuild = null;
-  for (const c of [process.env.MAGO_ESBUILD, "esbuild", "/tmp/outillage/node_modules/esbuild/lib/main.js"]) {
-    if (!c) continue;
-    try { esbuild = await import(c); break; } catch (e) { /* suivant */ }
-  }
-  if (!esbuild) return null;
-  const src = mkdtempSync(join(tmpdir(), "sdk-src-")), out = mkdtempSync(join(tmpdir(), "sdk-out-"));
-  const { writeFileSync } = await import("node:fs");
-  const noms = ["app", "firestore", "auth", "messaging", "functions"];
-  noms.forEach((n) => writeFileSync(join(src, "firebase-" + n + ".js"), 'export * from "firebase/' + n + '";\n'));
-  await esbuild.build({ entryPoints: noms.map((n) => join(src, "firebase-" + n + ".js")), bundle: true, splitting: true, format: "esm", outdir: out, minify: true, nodePaths: [paquets], platform: "browser", conditions: ["browser", "import"], logLevel: "error" });
-  return out;
-}
+/* ── Le SDK, sans gstatic ───────────────────────────────────────────────────
+   La recette vit dans outils/sdk-local.mjs depuis le 22/12/2026 (T-010) :
+   firestore-reseau et retour en avaient besoin aussi. Elle cherche le paquet
+   firebase@10.12.2 dans tests-regles puis a la racine. */
 
 /* ── Le serveur du depot ──────────────────────────────────────────────────── */
 const srv = createServer(async (q, s) => {

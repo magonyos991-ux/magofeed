@@ -2,6 +2,15 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 22/12/2026 (matin) — sept essais rouges expliqués, aucun défaut de l'app (T-010)
+- **Changé dans l'app** : rien, rien à voir sur l'iPhone. Les contrôles disent maintenant la vérité dans le conteneur du moteur.
+- Chaque rouge classé, preuve à l'appui : réseau du conteneur (cdnjs introuvable, gstatic refusé), essais en retard sur
+  le design du 12/12 (gros pins devenus points, voile gris refusé par Ilias), mesures de temps bruitées comptées comme verdicts,
+  un chemin temporaire d'une vieille session. SDK Firebase construit en local pour les essais (outils/sdk-local.mjs).
+- Avant : 1 vert sur 7 (5 rouges, 1 coupé au délai). Après : 4 verts (recherche-rendu 3 fois sur 3), 3 « non mesuré » honnêtes (dont carte-demontee : la carte est éprouvée, le chargeur de l'app ne l'est pas sans cdnjs).
+- Contrôle indépendant : REFUSE d'abord (le repli Leaflet de carte-demontee rendait vert une adresse de Leaflet cassée dans l'app) ; corrigé.
+- Pas fait : les faire entrer au déploiement (T-037, créée sous le numéro T-031 déjà pris).
+
 ## 21/12/2026 (matin) — les essais ne sortent plus sur Internet en cachette (T-008)
 - **Changé dans l'app** : rien à voir sur l'iPhone. Les contrôles d'avant mise en ligne ne dépendent plus d'Internet là où
   ils croyaient l'avoir coupé.

@@ -214,7 +214,19 @@ const mesure=(pg)=>pg.evaluate(()=>{
     openExploreMap({}); await d(2200);
     exploreMap.setView([48.857,2.335],17,{animate:false}); await d(2500);
     window._routes=0; window.showRouteToStore=function(){window._routes++;};
-    const pins=()=>[...document.querySelectorAll("#explore-map .leaflet-marker-icon")].filter(e=>e.querySelector(".mago-pin-head"));
+    /* QUELS MARQUEURS TOUCHER (T-010, 22/12/2026). Cet essai cherchait des
+       « .mago-pin-head » au zoom 17 et n'en trouvait AUCUN : depuis le choix
+       d'Ilias du 11/12 (piles et points, livre le 12/12), un magasin ni sur, ni
+       certifie, ni porteur de la boisson cherchee reste un petit point a
+       initiale meme dans la rue (« .mago-dot.rue »). C'est le cas de tous les
+       magasins fabriques ici. L'essai etait en retard sur le design, pas l'app
+       en defaut : il plantait sur pins()[0] indefini. Le point garde le meme
+       clic et le meme appui long (meme marqueur, meme gestionnaire) : on
+       touche donc l'un ou l'autre, et on dit combien de chaque. */
+    const pins=()=>[...document.querySelectorAll("#explore-map .leaflet-marker-icon")].filter(e=>e.querySelector(".mago-pin-head,.mago-dot"));
+    const sorte={gros:document.querySelectorAll("#explore-map .leaflet-marker-icon .mago-pin-head").length,
+                 points:document.querySelectorAll("#explore-map .leaflet-marker-icon .mago-dot").length};
+    if(pins().length<4) return {manque:true,sorte};
     const el=pins()[0];
     const r=el.getBoundingClientRect();
     el.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,clientX:r.left+10,clientY:r.top+10}));
@@ -243,8 +255,9 @@ const mesure=(pg)=>pg.evaluate(()=>{
     document.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));
     await d(800);
     const el4=pins()[3]; el4.dispatchEvent(new MouseEvent("click",{bubbles:true})); await d(200);
-    return {menuOuvert,drapeauOuvert,drapeauApres,tap1:r1,tap2:r2,temoin:{menu:menuT,drapeau:window._pinMenuVientDeSOuvrir,tap1:window._routes}};
+    return {sorte,menuOuvert,drapeauOuvert,drapeauApres,tap1:r1,tap2:r2,temoin:{menu:menuT,drapeau:window._pinMenuVientDeSOuvrir,tap1:window._routes}};
   });
+  verifier("C : au moins 4 magasins touchables au zoom 17",!res.manque,"gros pins="+res.sorte.gros+", points="+res.sorte.points);
   verifier("C : le menu etait ouvert sous le doigt",res.menuOuvert&&res.drapeauOuvert);
   verifier("C : rien ne reste bloque apres le rechargement",res.drapeauApres===false,"drapeau="+res.drapeauApres);
   verifier("C : le tap suivant agit du premier coup",res.tap1===1,"tap1="+res.tap1);
