@@ -133,6 +133,18 @@ const ajout = await h.pg.evaluate(async () => {
 ok("13a. ajout d'un magasin qui existe déjà à < 60 m : on demande, et rien n'est écrit si on refuse", ajout.confirms === 1 && ajout.refuse === 0, JSON.stringify(ajout));
 ok("13b. ajout d'un magasin neuf : écrit et visible", ajout.ecrits.indexOf("Épicerie Essai Neuve") >= 0 && ajout.dansStores, ajout.ecrits.join(", "));
 tousErreurs.push(...h.erreurs); await h.ctx.close();
+/* 16. Mode boisson, boisson que personne n'a confirmée : la liste ne dit plus
+   « Aucun magasin ici » sous une carte couverte de pins gris (22/12/2026). */
+{
+  const hb = await Z.ouvrirApp(nav, devices, docs, { env });
+  await hb.pg.waitForTimeout(1500);
+  await hb.pg.evaluate(() => { const d = DRINKS.find(x => /Sac Sac/i.test(x.name)) || DRINKS[5]; openExploreMap({ drinkId: d.id, name: d.name }); });
+  await hb.pg.waitForTimeout(2500);
+  await hb.pg.evaluate(() => exploreMap.setView([50.8467, 4.3525], 14, { animate: false })); await attendreCalme(hb.pg);
+  const b = await hb.pg.evaluate(() => ({ titre: document.getElementById("explore-sheet-title").textContent, gris: (window._exploreHorsBoisson || []).length }));
+  ok("16. boisson jamais confirmée : la liste dit où la chercher, au lieu de « Aucun magasin ici »", b.gris > 0 && /Personne ne l.a confirm/.test(b.titre) && Number((b.titre.match(/\d+/) || [0])[0]) === b.gris, `« ${b.titre} » · ${b.gris} magasins gris`);
+  tousErreurs.push(...hb.erreurs); await hb.ctx.close();
+}
 /* 14. Langues et thème sombre */
 for (const [lang, sombre] of [["nl-BE", false], ["ar", true], ["en-GB", true]]) {
   const hh = await ouvrir(docs, { locale: lang, sombre });
