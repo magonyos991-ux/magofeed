@@ -231,15 +231,21 @@ contenant / C silhouette fine, marque a la verticale) : la A. B coupe les noms l
 C se lit la tete penchee et reste un baton dans la liste. A garde la forme du produit, le nom en grand dans la carte, zero logo imite.
 
 ## T-017 · Liste et recherche de magasins
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - depend: T-013
 - source: Ilias 11/12 — « la recherche des magasins avec les pins » ; prolonge T-012/T-013
-- branche:
-- preuve:
+- branche: auto/t-017
+- preuve: outils/essai-liste-carte-statuts.mjs rouge avant (6/18), vert ×3 après (19/19, épreuve 6b ajoutée : pastilles de la fiche en français dans les autres langues) ; branché dans pages.yml ; porte et contrôle indépendant : voir pilotage/etat/
 Cohérence entre la liste et la carte (mêmes 3 statuts, même ordre « sûr d'abord »). Méthode commune.
+Choix (3 pistes pesées par écrit) : 1. la même pastille que la fiche dans chaque ligne de la liste sous la carte, et
+le tri « sûr d'abord » partout ; 2. la liste coupée en trois sections titrées (en rayon / possibles / ne l'ont pas) ;
+3. une simple barre de couleur à gauche de chaque ligne. La 1 : l'info utile d'abord, le même mot et la même couleur
+que la fiche (rien à réapprendre), aucune hauteur ajoutée (rien d'empilé), couleurs pleines (règle anti-fade).
+Fond : une seule fonction (statutStockPour) remplace quatre formules recopiées ; une confirmation de 30 jours et plus
+n'est plus verte nulle part, un magasin du catalogue que les gens disent vide est « Absente » partout.
 
 ## T-018 · Tour du propriétaire : écrans vides, chargements, erreurs
 - statut: a-faire

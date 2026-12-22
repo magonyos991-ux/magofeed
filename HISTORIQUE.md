@@ -1137,3 +1137,8 @@ d'un service worker : 13 outils croyaient tout refuser et demandaient quand meme
 Les essais rouges hors déploiement venaient du conteneur (cdnjs et gstatic refusés), d'essais restés sur l'ancien design
 (gros pins, voile gris refusé par Ilias le 12/12) et de mesures de temps bruitées comptées comme verdicts. Avant : 1/7 vert.
 Après : 4 verts, 3 « non mesuré » honnêtes. Le SDK Firebase des essais se construit en local (outils/sdk-local.mjs).
+
+### 22/12/2026 — liste et carte : mêmes trois statuts, même ordre « sûr d'abord » (T-017)
+Quatre endroits (carte Explorer, liste sous la carte, aperçu et liste de la fiche) calculaient chacun le statut d'un
+magasin : un même magasin vert ici, orange là. Une seule fonction désormais (statutStockPour) ; la liste sous la carte
+porte la pastille de la fiche et trie sûr d'abord. Preuve : outils/essai-liste-carte-statuts.mjs (6/18 avant, 19/19 ×3 après).

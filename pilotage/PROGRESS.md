@@ -2,6 +2,15 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 22/12/2026 (soir) — la liste et la carte disent la même chose de chaque magasin (T-017)
+- **Changé dans l'app** : sur la carte d'une boisson, la liste qui glisse sous la carte dit maintenant pour chaque
+  magasin s'il l'a (✓ vert), s'il l'a peut-être (? orange) ou s'il ne l'a pas (✕ rouge), avec les mêmes mots que la
+  fiche, et met en tête ceux qui l'ont. Avant, elle ne disait rien et mettait en tête le plus proche, même vide.
+- Corrigé au passage : une confirmation de plus d'un mois était orange dans la liste mais verte sur les cartes ; un
+  magasin du catalogue que des gens disent vide était vert dans la liste. Maintenant un seul statut, partout.
+  Les pastilles de la fiche restaient en français dans les dix autres langues : traduites.
+- Avant : essai-liste-carte-statuts 6/18. Après : 19/19, trois fois sur trois ; branché dans pages.yml.
+
 ## 22/12/2026 (matin) — sept essais rouges expliqués, aucun défaut de l'app (T-010)
 - **Changé dans l'app** : rien, rien à voir sur l'iPhone. Les contrôles disent maintenant la vérité dans le conteneur du moteur.
 - Chaque rouge classé, preuve à l'appui : réseau du conteneur (cdnjs introuvable, gstatic refusé), essais en retard sur
