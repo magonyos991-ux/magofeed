@@ -293,7 +293,7 @@ Piste : lire le cache tout de suite et l'afficher, puis laisser Firestore le rem
 écraser des données fraîches par le cache. Quand c'est corrigé : transformer l'accroc T-021 de l'essai en contrôle (« < 2 s »).
 
 ## T-022 · Fiche boisson : la distance vient du cache, pas de ma position
-- statut: en-cours
+- statut: fait
 - autonomie: ilias
 - priorite: 2
 - tentatives: 0
