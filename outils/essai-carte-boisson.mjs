@@ -249,9 +249,18 @@ verifier("la boucle de peinture ajoute le lot en retrait",
 verifier("le lot en retrait vient du filtre, pas d'ailleurs",
   /var\s+_retrait\s*=\s*\(window\._exploreHorsBoisson\|\|\[\]\)/.test(source),
   "_retrait <- window._exploreHorsBoisson");
-verifier("les pins en retrait sont bien grises",
-  /exploreFilter&&!hasDrink\)\?"opacity:\.4;filter:grayscale\(1\)"/.test(source),
-  "opacity:.4 + grayscale(1)");
+/* MIS EN RETRAIT, MAIS OPAQUES (T-010, 22/12/2026). Ce controle exigeait le
+   voile « opacity:.4;filter:grayscale(1) ». Le 12/12, Ilias l'a refuse
+   (« transparent, fade, pas attirant » ; FEEDBACK.md : « jamais de voile
+   d'opacite, jamais de gris sur la carte grise ») et le voile est devenu une
+   simple desaturation, opaque (dd5efe6). Le controle etait donc rouge parce
+   qu'il defendait un design abandonne. Ce qu'il protege reste vrai et c'est
+   ce qu'on verifie : un magasin sans la boisson est peint DIFFEREMMENT (en
+   retrait), et sans voile d'opacite. */
+verifier("les pins en retrait sont bien distingues, sans voile",
+  /exploreFilter&&!hasDrink\)\?"filter:saturate\(/.test(source)
+    && !/exploreFilter&&!hasDrink\)\?"opacity:/.test(source),
+  "desatures (filter:saturate), aucune opacite");
 
 /* ─── 7. La carte Explorer d'une boisson n'est pas bloquee a UN pin ─────────
    DEFAUT MESURE (audit, 30 ouvertures, x1 et x4) : 14 fois sur 30, la carte
@@ -371,7 +380,24 @@ async function ouvrirDansUnePageNeuve(){
   return {...etat,errs};
 }
 const ouvertures=[];
-for(let k=0;k<N_OUVERTURES;k++)ouvertures.push(await ouvrirDansUnePageNeuve());
+/* ON S'ARRETE DES LA PREMIERE SI LES BIBLIOTHEQUES N'ARRIVENT PAS (T-010,
+   22/12/2026). MESURE : dans le conteneur du moteur, cdnjs est refuse et la
+   copie npm de Leaflet n'a pas l'empreinte epinglee (cdnjs minifie lui-meme).
+   Chaque ouverture attendait alors 30 s une couche qui ne pouvait pas naitre,
+   trente fois : ~17 min, et la batterie coupait l'essai a 240 s en « DELAI »
+   sans qu'il ait pu dire son propre verdict (« greffon non servi : section 7
+   non mesuree », code 2). Rouvrir 29 pages sans Leaflet ne mesure rien de
+   plus : une seule suffit a le constater. Avec les bibliotheques, rien ne
+   change : les trente ouvertures ont lieu. */
+for(let k=0;k<N_OUVERTURES;k++){
+  const o=await ouvrirDansUnePageNeuve();
+  ouvertures.push(o);
+  const cdnMuetIci=Object.values(libsServies).some(v=>/^CDN injoignable|EMPREINTE DIFFERENTE/.test(v));
+  if(k===0&&!o.greffon&&cdnMuetIci){
+    console.log("  bibliotheques de carte non servies a la premiere ouverture : les "+(N_OUVERTURES-1)+" suivantes ne mesureraient rien de plus");
+    break;
+  }
+}
 const greffonLa=ouvertures.every(o=>o.greffon);
 const effondrees=ouvertures.filter(o=>o.couches<100||!o.memeClasse);
 const balisesMax=Math.max(...ouvertures.map(o=>o.balises));
@@ -418,7 +444,9 @@ erreurs.slice(0,4).forEach(e=>console.log("    "+e));
       donc la coupure DOIT avoir refuse quelque chose. Zero signifie que la
       route n'est pas posee la ou elle croit l'etre — le cas du goto sur
       « localhost » teste par un startsWith sur « 127.0.0.1 ». */
-const couchesFausses=N_OUVERTURES-exactes;
+/* ouvertures.length et non N_OUVERTURES : quand on s'arrete a la premiere
+   faute de bibliotheques, les ouvertures jamais jouees ne sont pas fausses. */
+const couchesFausses=ouvertures.length-exactes;
 const coupureMuette=refusees===0;
 console.log("  requetes externes refusees par la coupure : "+refusees
   +" · sorties qui ont ABOUTI : "+fuites.length
@@ -428,7 +456,7 @@ if(fuites.length){
   fuites.slice(0,8).forEach(u=>console.log("    "+u));
 }
 if(coupureMuette)console.log("  COUPURE MUETTE : zero requete refusee, alors que la page importe le SDK Firebase — la coupure n'a pas ete posee la ou elle croit l'etre");
-if(couchesFausses)console.log("  COUCHES : "+couchesFausses+" ouverture(s) sur "+N_OUVERTURES+" ou le nombre de couches ne vaut pas le lot confie a la peinture");
+if(couchesFausses)console.log("  COUCHES : "+couchesFausses+" ouverture(s) sur "+ouvertures.length+" ou le nombre de couches ne vaut pas le lot confie a la peinture");
 
 /* « JE N'AI PAS PU MESURER » : le greffon markercluster n'a pas pu etre servi
    parce que le CDN interroge cote Node n'a pas repondu (ou a rendu une autre

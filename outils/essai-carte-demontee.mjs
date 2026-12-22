@@ -32,6 +32,7 @@ import { extname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { RACINE } from "./racine.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
+import { lireLeaflet } from "./leaflet-local.mjs";
 /* Le texte de l'app vient du RECONSTITUEUR (outils/source-app.mjs), pas de
    index.html en direct. Le bloc <script> de index.html est coupe en tranches
    app/*.js, et le reconstitueur les remet a la place exacte de leur balise.
@@ -181,7 +182,37 @@ const charge = await pg.evaluate(() => new Promise((res) => {
                              () => { if (!fini) { fini = true; clearTimeout(t); res("echec du chargeur"); } }); }
   catch (e) { fini = true; clearTimeout(t); res("exception " + e.message); }
 }));
-ok("Leaflet se charge a la demande", await pg.evaluate(() => !!window.L), charge + " " + JSON.stringify(servi));
+/* ══ REPLI QUAND CDNJS EST INJOIGNABLE, ET SEULEMENT ALORS (T-010, 22/12/2026)
+   MESURE : dans le conteneur du moteur, cdnjs est refuse par le reseau
+   (ENOTFOUND), et la copie npm de Leaflet n'a PAS l'empreinte epinglee —
+   cdnjs sert son propre « leaflet.min.js » (sha512-puJW3E…), npm livre
+   « leaflet.js » (sha512-BwHfrr…), meme version 1.9.4, minifies differemment.
+   Le navigateur refuse donc legitimement la copie, window.L n'existe pas, et
+   les 9 controles de la carte tombaient en echec pour une raison qui ne dit
+   RIEN de l'application.
+   Dans ce cas SEUL, on pose la copie locale verifiee en version
+   (outils/leaflet-local.mjs) pour eprouver la course des rappels differes.
+   MAIS LE CHARGEUR DE L'APP N'EST ALORS PAS EPROUVE, et on le dit : le
+   controle « Leaflet se charge a la demande » devient une scene non jouee,
+   donc au mieux un code 2, jamais un vert. Le controle independant l'a
+   prouve par un mutant (adresse de Leaflet cassee dans l'app : la premiere
+   version de ce repli rendait TOUT EST VERT).
+   JAMAIS DE REPLI sur « EMPREINTE DIFFERENTE » : sur un runner qui voit
+   cdnjs, c'est soit une adresse cassee dans l'app (404), soit une empreinte
+   que cdnjs ne sert plus — une carte cassee en production. Les deux restent
+   rouges, comme avant. */
+let repli = false;
+const cdnInjoignable = Object.entries(servi).some(([u, v]) => /\/leaflet\/[^/]+\/leaflet[^/]*\.js$/.test(u) && /^CDN injoignable/.test(v));
+if (!(await pg.evaluate(() => !!window.L)) && cdnInjoignable) {
+  try {
+    const loc = await lireLeaflet([["/leaflet.js", "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"]]);
+    await pg.addScriptTag({ content: loc["/leaflet.js"] });
+    repli = true;
+    servi["leaflet (repli)"] = "copie npm 1.9.4 posee dans la page : cdnjs injoignable ici";
+  } catch (e) { servi["leaflet (repli)"] = "impossible : " + String(e && e.message).slice(0, 80); }
+}
+if (repli) nonJouees.push("le chargeur de Leaflet de l'app (cdnjs injoignable ici ; la course est eprouvee sur la copie locale)");
+else ok("Leaflet se charge a la demande", await pg.evaluate(() => !!window.L), charge + " " + JSON.stringify(servi));
 
 /* Le regroupement de marqueurs a son propre chargeur, et c'est LUI qui decide
    si initLeafletMap arme ses rappels differes. */

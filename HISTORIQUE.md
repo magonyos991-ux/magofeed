@@ -1132,3 +1132,8 @@ d'un service worker : 13 outils croyaient tout refuser et demandaient quand meme
 « allow » et s'inscrit dans controle-deploiement.mjs. Preuve : outils/essai-sans-service-worker.mjs (4 echecs sur 6 avant, 6/6 x3 apres).
 
 - 22/12/2026 (production, validé par Ilias : « exact comme ça ») : le SDK des notifications (firebase-messaging.js) n'est plus importé au démarrage mais chargé à la demande dans fbEnablePush. Mesuré sur l'iPhone d'Ilias (site de test, relevé #diag) : Safari refusait ce seul fichier (« Load failed », bloqueur de contenu probable), et cet import manquant faisait refuser TOUT le module Firebase — ni base, ni carte, ni position. Preuve : essai-sdk-notifs-bloque (main d'avant : 3 échecs, « 1 magasin » = le Carrefour Ixelles écrit en dur ; après : 6/6, 52 magasins). Seul ce correctif part en production, sans le reste de exp/vitrine. À SURVEILLER : essai-demarrage-leger 4b, déjà instable, a donné 5 rouges sur 6 avec le correctif contre 2 sur 6 sans ; échantillon trop petit pour conclure.
+
+### 22/12/2026 — sept essais rouges expliqués, aucun défaut de l'app (T-010)
+Les essais rouges hors déploiement venaient du conteneur (cdnjs et gstatic refusés), d'essais restés sur l'ancien design
+(gros pins, voile gris refusé par Ilias le 12/12) et de mesures de temps bruitées comptées comme verdicts. Avant : 1/7 vert.
+Après : 4 verts, 3 « non mesuré » honnêtes. Le SDK Firebase des essais se construit en local (outils/sdk-local.mjs).

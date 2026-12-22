@@ -45,6 +45,7 @@ import { readFileSync } from "node:fs";
 import { texteApp } from "./source-app.mjs";
 import { extname, join } from "node:path";
 import { RACINE } from "./racine.mjs";
+import { preparerSdk, servirSdk } from "./sdk-local.mjs";
 
 const R=RACINE;
 const M={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png"};
@@ -82,6 +83,8 @@ const CACHE_V=(src.match(/const CACHE_DATA_V = "([^"]+)"/)||[])[1]||"";
 v("version du cache magasins lue dans la source", !!CACHE_V, "CACHE_DATA_V="+CACHE_V);
 
 /* ── 2. Cache de 30 h, Firestore coupe ───────────────────────────────────── */
+let SDK_LOCAL=null;
+try{ SDK_LOCAL=await preparerSdk(); }catch(e){ console.warn("SDK local indisponible :",String(e&&e.message).slice(0,120)); }
 const nav=await ouvrirNavigateur({args:["--no-sandbox"],
   proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:"127.0.0.1,localhost"}:undefined});
 const LAT=50.8793, LNG=4.3511;
@@ -104,6 +107,11 @@ const TS_30H=Date.now()-30*3600*1000;
   /* Le SDK vient de gstatic ; TOUT le reste du monde exterieur est coupe —
      Firestore, Auth, OSM, Open Food Facts. C'est le tunnel. */
   await pg.route(u=>!/^http:\/\/127\.0\.0\.1/.test(u.href)&&!/gstatic\.com/.test(u.hostname),r=>r.abort());
+  /* gstatic est refuse dans le conteneur du moteur (HTTP 403, mesure le
+     22/12/2026) : la scene 2 tombait en echec sans rien dire de l'app. Le SDK
+     est alors construit localement depuis firebase@10.12.2 (outils/sdk-local.mjs)
+     et servi a sa place ; sans copie locale, on va au vrai gstatic, comme avant. */
+  await servirSdk(pg, SDK_LOCAL);
   await pg.addInitScript(({cacheV,lat,lng,ts,temoins})=>{
     try{
       ["magoOnboard","magoob","magotuto","magoCoach"].forEach(function(k){localStorage.setItem(k,"1");});
@@ -116,7 +124,7 @@ const TS_30H=Date.now()-30*3600*1000;
      silencieux part vers Firestore (coupe) : on attend qu'il ait rendu
      son verdict (_fbLoading retombe). */
   const sdk=await pg.waitForFunction(()=>typeof window.fbLoadNearbyStores==="function",{timeout:40000}).then(()=>true).catch(()=>false);
-  v("scene 2 : le SDK Firebase est charge", sdk, sdk?"module Firebase present":"gstatic injoignable : scene 2 impossible");
+  v("scene 2 : le SDK Firebase est charge", sdk, sdk?("module Firebase present"+(SDK_LOCAL?" (SDK local 10.12.2)":" (gstatic)")):(SDK_LOCAL?"SDK local servi, et pourtant pas de module : a regarder":"gstatic injoignable et pas de SDK local (npm install --no-save esbuild firebase@10.12.2) : scene 2 impossible"));
   if(sdk){
     await pg.waitForFunction(()=>window._fbReady===true,{timeout:30000}).catch(()=>{});
     const avant=await pg.evaluate(()=>({stores:(window.STORES||[]).length,loading:window._fbLoading}));
