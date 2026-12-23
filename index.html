@@ -11751,7 +11751,12 @@ function renderWhereFound(ctx){
   }
   var near=(STORES||[]).filter(function(s){return typeof s.dist==="number";})
     .sort(function(a,b){return a.dist-b.dist;}).slice(0,3);
-  if(!near.length&&!(STORES||[]).length)return; // aucun magasin charge : rien a proposer
+  /* AUCUN MAGASIN EN MÉMOIRE N'EST PLUS UNE RAISON DE SE TAIRE (23/12/2026).
+     Ce retour cachait TOUT le bloc, y compris « Autre magasin… », c'est-à-dire
+     la seule porte qui va chercher les magasins sur la carte. Après un scan
+     sur un téléphone dont la liste n'était pas encore chargée, on ne pouvait
+     donc plus dire où on l'avait vue. Sans magasin proche, on garde le titre,
+     « Autre magasin… » et « passer ». */
   var title=document.createElement("div");
   title.style.cssText="font-size:12px;font-weight:700;color:var(--s2);margin-bottom:8px";
   title.textContent=tr("O\u00F9 l'as-tu trouv\u00E9 ?");
@@ -19026,6 +19031,7 @@ function openDrinkZoom(d){
   var ov=document.getElementById("img-zoom");
   if(!ov)return;
   window._zoomBoisson=d;
+  try{_zoomGesteRaz();}catch(e){}
   var nom=document.getElementById("img-zoom-name");
   if(nom)nom.textContent=d.name;
   if(!getCachedDrinkImage(d)){
@@ -19189,8 +19195,102 @@ function closeDrinkZoom(){
     ov.style.display="none";
     var pic=document.getElementById("img-zoom-pic");
     if(pic){pic.onerror=null;pic.removeAttribute("src");}
+    try{_zoomGesteRaz();}catch(e){}
   },230);
 }
+/* ══ GESTES DE LA VISIONNEUSE (Ilias, 23/12/2026) ═════════════════════════
+   « zoomer avec deux doigts et fermer l'image avec un geste vers le bas ».
+   - deux doigts : la photo grossit (x1 à x4) autour du point entre les doigts ;
+   - un doigt, photo grossie : on la promène ;
+   - un doigt, photo normale, vers le bas : la photo suit le doigt, le fond
+     s'éclaircit ; lâchée à plus de 110 px (ou lancée vite), la visionneuse se
+     ferme, sinon elle revient ;
+   Un tap simple ferme toujours, comme avant (pas de double tap : son premier
+   tap fermerait déjà la visionneuse).
+   Le geste se joue sur ce qui est affiché : la photo, ou le dessin quand il
+   n'y a pas de photo. Après un geste, le « clic » que le navigateur envoie au
+   lâcher ne doit PAS fermer la visionneuse : _zoomGesteClicMange le mange.
+   touch-action:none empêche Safari de zoomer la PAGE à la place de la photo. */
+var _zg={e:1,x:0,y:0,bas:0,mode:"",d0:0,e0:1,cx:0,cy:0,x0:0,y0:0,t0:0,dernierTap:0,mange:false};
+function _zoomCible(){
+  var pic=document.getElementById("img-zoom-pic"),art=document.getElementById("img-zoom-art");
+  if(art&&art.style.display!=="none"&&(!pic||pic.style.display==="none"||!pic.getAttribute("src")))return art;
+  return pic;
+}
+function _zoomAppliquer(anime){
+  var c=_zoomCible(),ov=document.getElementById("img-zoom");if(!c||!ov)return;
+  c.style.transition=anime?"transform .22s cubic-bezier(.32,.72,0,1)":"none";
+  c.style.transform="translate("+_zg.x+"px,"+(_zg.y+_zg.bas)+"px) scale("+_zg.e+")";
+  var f=Math.max(0,Math.min(1,_zg.bas/320));
+  ov.style.background="rgba(12,10,8,"+(0.94*(1-f*0.75)).toFixed(3)+")";
+}
+function _zoomGesteRaz(){
+  _zg.e=1;_zg.x=0;_zg.y=0;_zg.bas=0;_zg.mode="";
+  ["img-zoom-pic","img-zoom-art"].forEach(function(id){var el=document.getElementById(id);if(el){el.style.transform="";el.style.transition="";}});
+  var ov=document.getElementById("img-zoom");if(ov)ov.style.background="rgba(12,10,8,.94)";
+}
+function _zoomBorner(){
+  _zg.e=Math.max(1,Math.min(4,_zg.e));
+  if(_zg.e===1){_zg.x=0;_zg.y=0;return;}
+  var lx=(window.innerWidth||390)*(_zg.e-1)/2,ly=(window.innerHeight||844)*(_zg.e-1)/2;
+  _zg.x=Math.max(-lx,Math.min(lx,_zg.x));_zg.y=Math.max(-ly,Math.min(ly,_zg.y));
+}
+(function(){
+  var ov=document.getElementById("img-zoom");if(!ov)return;
+  ov.style.touchAction="none";
+  function dist(t){var a=t[0],b=t[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
+  ov.addEventListener("touchstart",function(ev){
+    if(ev.target&&ev.target.closest&&ev.target.closest("#img-zoom-close,#img-zoom-hd"))return;
+    var t=ev.touches;
+    if(t.length>=2){
+      _zg.mode="pince";_zg.d0=dist(t)||1;_zg.e0=_zg.e;
+      _zg.cx=(t[0].clientX+t[1].clientX)/2;_zg.cy=(t[0].clientY+t[1].clientY)/2;_zg.x0=_zg.x;_zg.y0=_zg.y;
+      _zg.mange=true;
+    }else if(t.length===1){
+      _zg.mange=false;
+      _zg.mode=_zg.e>1.01?"promene":"bas";
+      _zg.cx=t[0].clientX;_zg.cy=t[0].clientY;_zg.x0=_zg.x;_zg.y0=_zg.y;_zg.t0=Date.now();
+    }
+  },{passive:true});
+  ov.addEventListener("touchmove",function(ev){
+    var t=ev.touches;if(!_zg.mode)return;
+    if(ev.cancelable)ev.preventDefault();
+    if(_zg.mode==="pince"&&t.length>=2){
+      var mx=(t[0].clientX+t[1].clientX)/2,my=(t[0].clientY+t[1].clientY)/2;
+      _zg.e=_zg.e0*(dist(t)/_zg.d0);
+      _zg.x=_zg.x0+(mx-_zg.cx);_zg.y=_zg.y0+(my-_zg.cy);
+      _zoomBorner();_zoomAppliquer(false);
+    }else if(_zg.mode==="promene"&&t.length===1){
+      _zg.x=_zg.x0+(t[0].clientX-_zg.cx);_zg.y=_zg.y0+(t[0].clientY-_zg.cy);
+      if(Math.abs(t[0].clientX-_zg.cx)+Math.abs(t[0].clientY-_zg.cy)>8)_zg.mange=true;
+      _zoomBorner();_zoomAppliquer(false);
+    }else if(_zg.mode==="bas"&&t.length===1){
+      var dy=t[0].clientY-_zg.cy;
+      if(Math.abs(dy)>8)_zg.mange=true;
+      _zg.bas=Math.max(0,dy);_zoomAppliquer(false);
+    }
+  },{passive:false});
+  ov.addEventListener("touchend",function(ev){
+    if(ev.touches&&ev.touches.length)return;   // un doigt reste posé : on attend
+    var m=_zg.mode;_zg.mode="";
+    if(m==="bas"){
+      var v=_zg.bas/Math.max(1,Date.now()-_zg.t0);
+      if(_zg.bas>110||(_zg.bas>40&&v>0.6)){_zg.mange=true;closeDrinkZoom();return;}
+      _zg.bas=0;_zoomAppliquer(true);
+    }else if(m==="pince"){
+      if(_zg.e<1.05){_zg.e=1;_zg.x=0;_zg.y=0;}
+      _zoomBorner();_zoomAppliquer(true);
+    }
+  },{passive:true});
+  /* Le clic qui suit un geste ne ferme pas ; un tap sur une photo grossie la
+     ramène à sa taille au lieu de fermer. On le mange en capture. Un tap
+     simple sur une photo à sa taille ferme toujours, comme avant. */
+  ov.addEventListener("click",function(ev){
+    if(ev.target&&ev.target.closest&&ev.target.closest("#img-zoom-close"))return;
+    if(_zg.mange){ev.stopPropagation();ev.preventDefault();_zg.mange=false;return;}
+    if(_zg.e>1.01){ev.stopPropagation();ev.preventDefault();_zg.e=1;_zg.x=0;_zg.y=0;_zoomAppliquer(true);}
+  },true);
+})();
 /* Branche la vignette d'une ligne de liste : le tap sur la VIGNETTE ouvre la
    boisson en grand (sa photo, ou son dessin en attendant la photo) ; le reste
    de la ligne continue d'ouvrir la boisson. Avant, sans photo en cache, la
@@ -22700,7 +22800,10 @@ function foundHere(storeId){
    moyen de dire "elle y est" NI "elle n'y est plus". */
 function mapStockReport(storeId,inStock){
   if(!exploreFilter||exploreFilter.drinkId==null){toast("Choisis d'abord une boisson à chercher");playSound("err");return;}
-  var s=(STORES||[]).find(function(x){return String(x.id)===String(storeId)||String(x.fbId)===String(storeId);});
+  /* Les magasins de la carte ne sont pas tous dans STORES : magasinConnu
+     regarde aussi la liste chargée par la carte. Sinon « En stock » ne faisait
+     rien, sans un mot, sur un magasin pourtant affiché. */
+  var s=(STORES||[]).find(function(x){return String(x.id)===String(storeId)||String(x.fbId)===String(storeId);})||magasinConnu(storeId);
   if(!s)return;
   var did=exploreFilter.drinkId,sid=String(s.id);
   if(inStock){
@@ -29113,6 +29216,21 @@ function renderExploreSheet(list){
         tr("Personne n\u2019y est encore allé. Décoche « En stock » pour voir les magasins qui l\u2019ont peut-être.")+'</div></div>';
     return;
   }
+  /* PERSONNE NE L'A SIGNALÉE : LA LISTE MONTRE OÙ LA CHERCHER (23/12/2026).
+     Le titre annonçait « N magasin(s) où la chercher » au-dessus d'une liste
+     VIDE : ces magasins n'existaient que sous forme de pins gris. Ilias :
+     « même lorsqu'une boisson n'a aucune disponibilité confirmée, l'utilisateur
+     doit pouvoir explorer tous les magasins environnants et signaler sa
+     présence facilement ». On liste donc les magasins autour, les plus proches
+     d'abord ; toucher une ligne ouvre l'itinéraire, dont la bannière demande
+     « Tu la vois en rayon ? ». Rien n'est affirmé : le titre dit bien que
+     personne ne l'a confirmée, et chaque ligne dit « à vérifier ». */
+  var _aVerifier=false;
+  if(!arr.length&&exploreFilter&&(window._exploreHorsBoisson||[]).length){
+    arr=window._exploreHorsBoisson.filter(function(s){return typeof s.lat==="number";}).slice();
+    arr.sort(function(a,b){return (a.dist==null?9e9:a.dist)-(b.dist==null?9e9:b.dist);});
+    _aVerifier=true;
+  }
   var _prices=_did?arr.map(function(s){return prixPerime(prixVuLe(s,_did))?null:getStorePrice(s,_did);}).filter(function(p){return typeof p==="number"&&p>0;}):[];
   var _minP=_prices.length?Math.min.apply(null,_prices):null;
   // Tri "moins cher d'abord" (prix connus en tete, inconnus a la fin), sinon distance.
@@ -29130,7 +29248,15 @@ function renderExploreSheet(list){
      annoncé. Une nouvelle zone repart à 80. */
   if(window._exploreListeSrc!==list){window._exploreListeSrc=list;window._exploreListeMax=80;}
   var _maxL=window._exploreListeMax||80;
-  el.innerHTML=arr.slice(0,_maxL).map(function(s){
+  var _enteteVerif=_aVerifier
+    ? '<div style="padding:4px 14px 10px;font-size:12.5px;font-weight:600;color:var(--s2);line-height:1.45">'+
+        sanitize(tr("Tu l'as vue dans l'un d'eux ? Touche-le, puis dis si elle est en rayon."))+'</div>'
+    : "";
+  var _piedVerif=_aVerifier
+    ? '<div class="exsheet-row" role="button" tabindex="0" onclick="exploreAddStore()" onkeydown="if(event.key===\'Enter\'){exploreAddStore();}" style="justify-content:center;font-weight:800;color:var(--s1)">'+
+        sanitize(tr("Ton magasin n'est pas dans la liste ? Ajoute-le"))+'</div>'
+    : "";
+  el.innerHTML=_enteteVerif+arr.slice(0,_maxL).map(function(s){
     var dist=s.dist?(s.dist<1000?Math.round(s.dist)+" m":(s.dist/1000).toFixed(1)+" km"):"";
     var open=storeOpenState(s);
     /* Un « fermé » rouge tire d'une simple deduction sur l'enseigne est un
@@ -29161,7 +29287,7 @@ function renderExploreSheet(list){
   }).join("")+(arr.length>_maxL
     ?'<div class="exsheet-row" role="button" tabindex="0" onclick="exploreListePlus()" onkeydown="if(event.key===\'Enter\'){exploreListePlus();}" style="justify-content:center;font-weight:800;color:var(--s1);min-height:44px">'+
       sanitize(trh("Voir {n} magasin(s) de plus",{n:Math.min(200,arr.length-_maxL)}))+'</div>'
-    :"");
+    :"")+_piedVerif;
   // Aucun vendeur pour cette boisson : au lieu d'un cul-de-sac, on propose la
   // veille (etre prevenu) et l'ajout manuel ("je sais ou la trouver").
   if(!arr.length){
@@ -30489,12 +30615,15 @@ function exploreLoadStores(useCache){
           /* On n'a pas pu lire les rayons : on ne conclut rien. */
           status.textContent=tr("Rayons non v\u00e9rifiables pour l\u2019instant");
         }else if(withDrink){
-          status.textContent=(withDrink>1
-              ? trh("{n} magasins vendent {b}",{n:withDrink,b:exploreFilter.name})
-              : trh("{n} magasin vend {b}",{n:withDrink,b:exploreFilter.name}))
-            +" \u00B7 "+_suite;
+          /* « vendent » affirmait une vente. Ce qu'on compte, ce sont des
+             magasins où quelqu'un l'a SIGNALÉE (parfois il y a longtemps) ;
+             « vue en rayon » est réservé à _sureCount. Ilias, 23/12/2026 :
+             « il ne faut jamais induire l'utilisateur en erreur ». */
+          status.textContent=trh("Signalée dans {n} magasin(s)",{n:withDrink})+" \u00B7 "+_suite;
         }else{
-          status.textContent=trh("Personne ne vend {b} par ici",{b:exploreFilter.name})+" \u00B7 "+_suite;
+          /* « Personne ne vend {b} par ici » affirmait une ABSENCE que
+             personne n'a vérifiée : zéro signalement n'est pas zéro vente. */
+          status.textContent=trh("Personne n'a encore signalé {b} par ici",{b:exploreFilter.name})+" \u00B7 "+_suite;
         }
       }else{
         /* Le vrai total de la zone, toujours (les bulles portent le reste).
@@ -32684,6 +32813,37 @@ function animateRouteDraw(coords,group){
   window._routeAnim=requestAnimationFrame(frame);
   window._routeAnimTO=setTimeout(function(){try{pw.style.strokeDashoffset=0;pd.style.strokeDashoffset=0;}catch(e){}window._routeAnimTO=null;},dur+500);
 }
+function _banniereSignalerSansTrajet(st){
+  try{
+    var host=document.getElementById("explore-map-host");
+    if(!host||host.style.display==="none")return false;
+    var sid=String(st.id||st.fbId);
+    var old=document.getElementById("route-banner");if(old)old.remove();
+    var _sheet=document.getElementById("explore-sheet");
+    if(_sheet&&typeof _sheet.dataset.prevTransform==="undefined"){_sheet.dataset.prevTransform=_sheet.style.transform||"";_sheet.style.transition="transform .3s ease";_sheet.style.transform="translateY(110%)";}
+    var _statusEl=document.getElementById("explore-status");if(_statusEl)_statusEl.style.display="none";
+    try{if(exploreMap&&exploreMap.setView)exploreMap.setView([st.lat,st.lng],Math.max(exploreMap.getZoom(),16),{animate:true});}catch(e){}
+    var esc=sid.replace(/'/g,"\\'");
+    var b=document.createElement("div");
+    b.id="route-banner";
+    b.style.cssText="position:absolute;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:1200;background:var(--app-bg);border:1.5px solid var(--border);border-radius:20px;padding:12px 13px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.22)";
+    b.innerHTML=
+      '<div style="display:flex;align-items:center;gap:11px;width:100%">'+
+        '<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(st.name||"")+'</div>'+
+        '<div style="font-size:12px;color:var(--s2);margin-top:1px">'+sanitize(st.brand||"")+'</div></div>'+
+        '<div onclick="clearRoute()" role="button" tabindex="0" aria-label="'+attr(tr("Fermer"))+'" style="flex-shrink:0;width:30px;height:30px;border-radius:10px;background:var(--bg2);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--s2);font-weight:800">\u2715</div>'+
+      '</div>'+
+      '<div style="font-size:12px;font-weight:700;color:var(--s2);margin:-2px 2px 0">'+sanitize(tr("Tu la vois en rayon ?"))+'</div>'+
+      '<div id="route-stock-row" style="display:flex;gap:9px;width:100%">'+
+        '<button onclick="mapStockReport(\''+esc+'\',true)" style="flex:1;padding:12px 8px;border-radius:13px;border:1.5px solid #16a34a;background:#16a34a;color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;font-family:inherit">'+sanitize(tr("En stock"))+'</button>'+
+        '<button onclick="mapStockReport(\''+esc+'\',false)" style="flex:1;padding:12px 8px;border-radius:13px;border:1.5px solid var(--border);background:var(--bg2);color:#dc2626;font-size:13.5px;font-weight:800;cursor:pointer;font-family:inherit">'+sanitize(tr("En rupture"))+'</button>'+
+      '</div>'+
+      '<div onclick="clearRoute();var h=document.getElementById(\'explore-map-host\');if(h){h.classList.remove(\'in\');h.style.display=\'none\';}window._cameFromExplore=true;openStoreDetail(\''+esc+'\')" role="button" tabindex="0" style="text-align:center;padding:9px;border-radius:12px;background:var(--bg2);font-size:13px;font-weight:700;color:var(--s1);cursor:pointer">'+sanitize(tr("Voir la fiche"))+'</div>';
+    host.appendChild(b);
+    playSound("pop");
+    return true;
+  }catch(e){return false;}
+}
 function clearRoute(){
   if(window._routeAnim){cancelAnimationFrame(window._routeAnim);window._routeAnim=null;}
   if(window._routeAnimTO){clearTimeout(window._routeAnimTO);window._routeAnimTO=null;}
@@ -32730,6 +32890,12 @@ function showRouteToStore(lat,lng,store,sansCompter){
      compte pas. Le bouton « Y aller », lui, compte toujours. */
   if(!sansCompter)bumpStoreStat(window._navDest,"itineraires");
   if(typeof userLat!=="number"||!userLat){
+    /* CHASSE SANS POSITION : ON RESTE SUR LA CARTE ET ON POSE LA QUESTION
+       (23/12/2026). On quittait la carte pour la fiche du magasin, et la
+       question « Tu la vois en rayon ? » — le geste qui fait vivre Magofeed —
+       disparaissait avec elle : signaler une boisson dans un magasin de la
+       liste devenait impossible sans activer sa position. */
+    if(exploreFilter&&exploreFilter.drinkId!=null&&window._navDest&&_banniereSignalerSansTrajet(window._navDest))return;
     /* Sans position, on ne peut pas tracer de chemin — mais partir dans
        Google Maps sans rien demander est une sortie brutale de l'app que
        personne n'a demandee. On ouvre la FICHE du magasin : c'est la, et

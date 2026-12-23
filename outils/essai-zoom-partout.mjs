@@ -9,6 +9,10 @@
    6. carte ouverte sur une boisson sans boisson sélectionnée (cas du scan) :
       la vignette montre la boisson et s'agrandit ;
    7. les images de l'accueil Vitrine portent le repère ;
+   9. deux doigts grossissent la photo, et le lâcher ne ferme pas ;
+  10. un tap sur la photo grossie la ramène à sa taille, sans fermer ;
+  11. un petit glissement vers le bas : la photo revient ;
+  12. un vrai glissement vers le bas ferme la visionneuse ;
    8. zéro erreur JavaScript. */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -21,7 +25,7 @@ const srv = createServer(async (q, s) => { let u = decodeURIComponent(q.url.spli
 await new Promise(r => srv.listen(0, r)); const O = "http://127.0.0.1:" + srv.address().port;
 let nav; try { nav = await ouvrirNavigateur({}); } catch (e) { console.error("ARRET : aucun navigateur — rien mesuré"); srv.close(); process.exit(2); }
 const etapes = []; const ok = (n, c, d) => etapes.push([n, !!c, d || ""]); const erreurs = [];
-const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE" });
+const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, locale: "fr-BE", hasTouch: true });
 const pg = await ctx.newPage(); pg.on("pageerror", e => erreurs.push(String(e.message).slice(0, 150)));
 await pg.route("**/*", r => r.request().url().startsWith(O + "/") ? r.continue() : r.abort());
 await pg.addInitScript(() => { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); });
@@ -91,6 +95,27 @@ const rep = await pg.evaluate(() => {
 });
 const vus = Object.values(rep).filter(x => x.n > 0);
 ok("7. les images de l'accueil portent le repère", vus.length > 0 && vus.every(x => x.marques === x.n), JSON.stringify(rep));
+// 9-12 : les gestes, avec de vrais TouchEvent
+await pg.evaluate(() => openDrinkZoom(DRINKS[3]));
+await pg.waitForTimeout(500);
+const geste = (pts, pause = 30) => pg.evaluate(async ([pts, pause]) => {
+  const ov = document.getElementById("img-zoom");
+  const mk = (l) => l.map((p, i) => new Touch({ identifier: i + 1, target: ov, clientX: p[0], clientY: p[1] }));
+  for (const [type, l] of pts) { const t = mk(l); ov.dispatchEvent(new TouchEvent(type, { touches: type === "touchend" ? [] : t, changedTouches: t, bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, pause)); }
+}, [pts, pause]);
+const echelle = () => pg.evaluate(() => { const c = _zoomCible(); const m = (c.style.transform || "").match(/scale\(([\d.]+)\)/); return m ? Number(m[1]) : 1; });
+await geste([["touchstart", [[170, 400], [220, 400]]], ["touchmove", [[150, 400], [240, 400]]], ["touchmove", [[110, 400], [280, 400]]], ["touchend", [[110, 400], [280, 400]]]]);
+await pg.mouse.click(195, 400); await pg.waitForTimeout(350);
+const e9 = await echelle();
+ok("9. deux doigts grossissent la photo, le lâcher ne ferme pas", e9 > 2.5 && await ouvert(), "échelle " + e9);
+await pg.mouse.click(195, 400); await pg.waitForTimeout(400);
+ok("10. un tap sur la photo grossie la ramène à sa taille, sans fermer", (await echelle()) === 1 && await ouvert());
+await geste([["touchstart", [[195, 300]]], ["touchmove", [[195, 330]]], ["touchmove", [[195, 360]]], ["touchend", [[195, 360]]]], 250);
+await pg.waitForTimeout(400);
+ok("11. un petit glissement lent vers le bas : la photo revient", await ouvert());
+await geste([["touchstart", [[195, 300]]], ["touchmove", [[195, 380]]], ["touchmove", [[195, 470]]], ["touchmove", [[195, 540]]], ["touchend", [[195, 540]]]]);
+await pg.waitForTimeout(500);
+ok("12. un vrai glissement vers le bas ferme la visionneuse", !(await ouvert()));
 ok("8. aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await ctx.close(); await nav.close(); srv.close();
 let tout = true; for (const [n, c, d] of etapes) { console.log((c ? "  ok    " : "  ECHEC ") + n + (d ? "  — " + d : "")); if (!c) tout = false; }

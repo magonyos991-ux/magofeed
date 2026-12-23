@@ -147,6 +147,30 @@ tousErreurs.push(...h.erreurs); await h.ctx.close();
     return { sub: document.getElementById("explore-subtitle").textContent, gauche: Math.round(r.left), droite: Math.round(r.right), large: innerWidth, texte: st.textContent.slice(0, 60) }; });
   ok("16b. boisson jamais confirmée : l'en-tête dit la même chose que la liste (plus de « 0 magasin »)", /Personne ne l.a confirm/.test(b2.sub) && Number((b2.sub.match(/\d+/) || [0])[0]) === b.gris, `« ${b2.sub} »`);
   ok("16c. le bandeau du bas tient dans l'écran (plus coupé des deux côtés)", b2.gauche >= 0 && b2.droite <= b2.large, `de ${b2.gauche} à ${b2.droite} px sur ${b2.large} · « ${b2.texte}… »`);
+  /* 16d-16f (23/12/2026) : le bandeau ne prétend plus que personne ne la vend,
+     la liste MONTRE les magasins où la chercher, et toucher l'un d'eux ouvre
+     la question « Tu la vois en rayon ? ». */
+  ok("16d. bandeau honnête : pas « personne ne vend », mais « personne n'a encore signalé »", !/ne vend/.test(b2.texte) && /encore signal/.test(b2.texte), `« ${b2.texte} »`);
+  const b3 = await hb.pg.evaluate(() => ({ lignes: document.querySelectorAll("#explore-sheet-list .exsheet-row[onclick^='exploreSheetPick']").length, gris: (window._exploreHorsBoisson || []).length,
+    pied: /pas dans la liste/.test(document.getElementById("explore-sheet-list").textContent) }));
+  ok("16e. la liste montre les magasins où la chercher (plus de liste vide), et l'ajout du sien", b3.lignes === Math.min(80, b3.gris) && b3.pied, JSON.stringify(b3));
+  await hb.pg.evaluate(() => { const r = document.querySelector("#explore-sheet-list .exsheet-row[onclick^='exploreSheetPick']"); r.click(); });
+  await hb.pg.waitForTimeout(1500);
+  const b4 = await hb.pg.evaluate(() => ({ banniere: !!document.getElementById("route-banner"), boutons: document.querySelectorAll("#route-stock-row button").length,
+    texte: ((document.getElementById("route-banner") || {}).textContent || "").slice(0, 80) }));
+  ok("16f. toucher un de ces magasins demande « Tu la vois en rayon ? » (signaler en un geste)", b4.banniere && b4.boutons === 2 && /rayon/.test(b4.texte), JSON.stringify(b4));
+  /* « En stock » demande une relecture (magasin + boisson) avant tout envoi ;
+     on refuse : rien ne doit partir. */
+  const b5 = await hb.pg.evaluate(async () => {
+    const env = []; const avant = window.fbAddReport; window.fbAddReport = function () { env.push([...arguments]); };
+    document.querySelector("#route-stock-row button").click();
+    await new Promise(r => setTimeout(r, 900));
+    const fiche = document.getElementById("relecture-sheet"); const txt = fiche ? fiche.textContent.slice(0, 120) : "";
+    const non = document.getElementById("relecture-non"); if (non) non.click();
+    await new Promise(r => setTimeout(r, 700)); window.fbAddReport = avant;
+    return { relecture: !!fiche, txt, envoyes: env.length };
+  });
+  ok("16g. « En stock » fait relire magasin et boisson, et un refus n'envoie rien", b5.relecture && b5.envoyes === 0, JSON.stringify(b5));
   tousErreurs.push(...hb.erreurs); await hb.ctx.close();
 }
 /* 14. Langues et thème sombre */
