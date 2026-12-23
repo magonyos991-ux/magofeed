@@ -159,7 +159,7 @@ function pourToiCarteVitrine(c){
   var d=c.d,nom=desechapper(d.name||""),col=vtCouleur(d),t=vtTexte(col);
   var aria=nom+". "+pourToiRaisonTexte(c.raison)+(c.proche?". "+trh("Vue chez {m}, à {d}",{m:c.proche.nom,d:nearbyDistLabel(c.proche.dist)}):"");
   return '<div role="listitem" class="vt-pt" data-pour-toi="'+attr(String(d.id))+'">'+
-    '<div class="vt-pt-art" aria-hidden="true">'+vtArt(d)+'</div>'+
+    '<div class="vt-pt-art" aria-hidden="true" data-zoom-did="'+attr(String(d.id))+'">'+vtArt(d)+'</div>'+
     '<div class="vt-pt-fond" role="button" tabindex="0" aria-label="'+attr(aria)+'" style="background:'+col+';color:'+t+'">'+
       '<b>'+sanitize(nom)+'</b>'+
       '<span class="vt-pt-bas"><span class="vt-pt-pastille" style="background:'+(t==="#ffffff"?"rgba(255,255,255,.22)":"rgba(26,23,20,.12)")+'">'+(c.raison.type==="saveur"?"♥ ":"")+sanitize(pourToiMot(c.raison))+'</span>'+

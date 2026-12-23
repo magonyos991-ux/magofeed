@@ -47,7 +47,7 @@ function vtActions(id,jour){
   var d=vtDrink(id);if(!d)return;
   var veille=false;try{veille=isWatched(d.id);}catch(e){}
   var b=function(q,txt,sub){return '<button class="vt-act" data-vt-geste="'+q+'" data-id="'+attr(String(d.id))+'"><b>'+sanitize(txt)+'</b>'+(sub?'<small>'+sanitize(sub)+'</small>':'')+'</button>';};
-  vtFeuille('<div class="vt-act-tete"><span class="vt-act-art" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b>'+sanitize(desechapper(d.name))+'</b></div>'+
+  vtFeuille('<div class="vt-act-tete"><span class="vt-act-art" data-zoom-did="'+attr(String(d.id))+'" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b>'+sanitize(desechapper(d.name))+'</b></div>'+
     b("goutee",tr("Déjà goûtée"),tr("Elle ne te sera plus proposée. Note-la pour dire si tu as aimé"))+
     b("trouver",veille?tr("Tu la cherches déjà"):tr("Je veux la trouver"),tr("On te prévient dès qu'elle est vue près de toi"))+
     b("pas",tr("Pas pour moi"),tr("Elle disparaît de tes suggestions"))+
@@ -70,7 +70,7 @@ function vtMasquees(){
   var q=vtPas(),ids=Object.keys(q).sort(function(a,b){return q[b]-q[a];});
   if(!ids.length){vtFermerFeuille();return;}
   vtFeuille('<b style="display:block;font-size:18px;color:var(--s1);margin-bottom:6px">'+sanitize(tr("Boissons masquées"))+'</b>'+ids.map(function(id){var d=vtDrink(id);if(!d)return"";
-    return '<div class="vt-act" style="display:flex;align-items:center;gap:12px"><span class="vt-act-art" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b style="flex:1;font-size:14.5px">'+sanitize(desechapper(d.name))+'</b><button class="vt-btn-blanc" style="background:var(--bg3);color:var(--s1)" data-vt-geste="remettre" data-id="'+attr(String(d.id))+'">'+sanitize(tr("Remettre"))+'</button></div>';}).join(""));
+    return '<div class="vt-act" style="display:flex;align-items:center;gap:12px"><span class="vt-act-art" data-zoom-did="'+attr(String(d.id))+'" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b style="flex:1;font-size:14.5px">'+sanitize(desechapper(d.name))+'</b><button class="vt-btn-blanc" style="background:var(--bg3);color:var(--s1)" data-vt-geste="remettre" data-id="'+attr(String(d.id))+'">'+sanitize(tr("Remettre"))+'</button></div>';}).join(""));
 }
 /* ── feuille du bas (actions et Radar) ── */
 function vtFeuille(html,cls){
@@ -124,7 +124,7 @@ function vtJourHTML(d){
   var c=vtCouleur(d),t=vtTexte(c),sv=[];try{sv=pourToiSaveurs(d.id).slice(0,2);}catch(e){}
   return '<div class="vt-jour vt-entree" style="background:'+c+';color:'+t+'">'+
     '<span class="vt-jour-halo" style="background:'+(t==="#ffffff"?"rgba(255,255,255,.14)":"rgba(255,255,255,.5)")+'"></span>'+
-    '<span class="vt-jour-art" aria-hidden="true">'+vtArt(d)+'</span>'+
+    '<span class="vt-jour-art" aria-hidden="true" data-zoom-did="'+attr(String(d.id))+'">'+vtArt(d)+'</span>'+
     '<div class="vt-jour-txt">'+
       '<span class="vt-jour-k">'+sanitize(tr("Découverte du jour"))+'</span>'+
       '<b class="vt-jour-nom" role="button" tabindex="0" data-vt-fiche="'+attr(String(d.id))+'">'+sanitize(desechapper(d.name))+'</b>'+
@@ -210,7 +210,7 @@ function vitrinePoserRadar(host,card,etat,info){
     var n=info.n,ouv=info.ouverts;
     titre=n>1?trh("{n} magasins près de toi",{n:n}):tr("1 magasin près de toi");
     sous=(ouv!=null?trh("{o} ouverts",{o:ouv})+" · ":"")+trh("le plus proche à {d}",{d:info.proche});
-    droite=(info.pres||[]).slice(0,3).map(function(e,i){return '<span class="vt-radar-can" style="background:'+(e.d.light||"var(--bg3)")+';margin-left:'+(i?"-10px":"0")+'">'+vtArt(e.d)+'</span>';}).join("");
+    droite=(info.pres||[]).slice(0,3).map(function(e,i){return '<span class="vt-radar-can" data-zoom-did="'+attr(String(e.d.id))+'" style="background:'+(e.d.light||"var(--bg3)")+';margin-left:'+(i?"-10px":"0")+'">'+vtArt(e.d)+'</span>';}).join("");
     ligne.onclick=function(){try{playSound("pop");}catch(e){}vtOuvrirRadar();};
     ligne.setAttribute("aria-label",titre+". "+sous);
   }

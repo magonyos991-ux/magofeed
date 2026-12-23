@@ -18774,8 +18774,27 @@ function getCachedDrinkImage(d){
   var e=imgCache[String(d.id)];
   return(e&&e.url)?e.url:null;
 }
+/* TOUTE IMAGE DE BOISSON S'AGRANDIT AU TOUCHER (Ilias, 23/12/2026 : « partout
+   si y a une image et qu'on appuie dessus c'est censé l'agrandir »). Jusqu'ici
+   seules la fiche, la carte et les lignes de liste ouvraient la visionneuse.
+   drinkIconHTML pose un repère data-zoom-did sur la RACINE de l'image qu'il
+   rend (aucun élément ajouté : les styles et les sélecteurs existants restent
+   vrais), et un seul écouteur, plus bas (_zoomAuToucher), ouvre la visionneuse.
+   Une boisson hors catalogue (découverte de la chasse) est gardée dans
+   _zoomHorsCatalogue pour qu'on la retrouve au toucher. */
+var _zoomHorsCatalogue={};
+function _marquerZoom(html,d){
+  try{
+    var id=String(d.id);
+    if(!(window.DRINKS||[]).some(function(x){return String(x.id)===id;}))_zoomHorsCatalogue[id]=d;
+    return String(html).replace(/^\s*<(span|svg|div|img)\b/,function(m,t){return "<"+t+' data-zoom-did="'+attr(id)+'"';});
+  }catch(e){return html;}
+}
 function drinkIconHTML(d){
   if(!d)return"";
+  return _marquerZoom(_drinkIconHTMLBrut(d),d);
+}
+function _drinkIconHTMLBrut(d){
   var url=getCachedDrinkImage(d);
   if(!url){
     /* Dessin PAR PARFUM : chaque boisson a son gabarit de marque decline avec
@@ -19025,6 +19044,32 @@ function openDrinkZoom(d){
   if(closeBtn)closeBtn.focus();
   playSound("pop");
 }
+/* Une photo seule (découverte proposée avec sa photo) : même visionneuse. */
+function openPhotoZoom(src,nom){
+  if(!src)return;
+  openDrinkZoom({id:"photo-"+String(src).length+"-"+String(src).slice(-24).replace(/[^a-zA-Z0-9]/g,""),name:nom||"",img:src});
+}
+/* L'écouteur unique, en CAPTURE : il passe avant le clic de la ligne ou de
+   la carte qui contient l'image (sinon toucher l'image ouvrirait la fiche).
+   Ne s'en mêle pas : sur la carte Leaflet, dans la visionneuse elle-même,
+   dans les conteneurs qui ouvrent déjà la visionneuse (.rphoto, fiche,
+   vignette de la carte), ni dans les listes de CHOIX où toucher l'image
+   veut dire choisir (options d'un message, gestes rapides). */
+function _zoomAuToucher(e){
+  try{
+    var t=e.target;if(!t||!t.closest)return;
+    var cible=t.closest("[data-zoom-did],[data-zoom-src]");
+    if(!cible)return;
+    if(t.closest(".leaflet-container,#img-zoom,.rphoto,#res-emoji,#explore-thumb,.msg-opt-i,.pp-geste-i,.vt-saveur-art"))return;
+    e.preventDefault();e.stopPropagation();
+    var src=cible.getAttribute("data-zoom-src");
+    if(src){openPhotoZoom(src,cible.getAttribute("data-zoom-nom")||"");return;}
+    var id=cible.getAttribute("data-zoom-did");
+    var d=(window.DRINKS||[]).find(function(x){return String(x.id)===id;})||_zoomHorsCatalogue[id];
+    if(d)openDrinkZoom(d);
+  }catch(err){}
+}
+document.addEventListener("click",_zoomAuToucher,true);
 function _zoomOuvertSur(d){
   var ov=document.getElementById("img-zoom");
   return !!(ov&&ov.style.display==="flex"&&window._zoomBoisson&&d&&String(window._zoomBoisson.id)===String(d.id));
@@ -28909,14 +28954,24 @@ function exploreSetHeader(shown,sure){
              : (shown+" magasin"+(shown>1?"s":"")
                 +(typeof sure==="number"?" \u00b7 "+sure+" vue"+(sure>1?"s":"")+" en rayon":"")
                 +" \u00b7 voir la fiche")));
-    if(thumb){thumb.style.display="flex";try{if(curSel)thumb.innerHTML=drinkIconHTML(curSel);}catch(e){}
+    /* LA VIGNETTE MONTRE LA BOISSON DU FILTRE, pas « curSel ». Après un scan
+       (B'lue Litchi, capture d'Ilias du 23/12/2026), la carte s'ouvrait sur la
+       boisson scannée alors que curSel était vide ou désignait une autre
+       boisson : la vignette restait un carré blanc, et la toucher ne faisait
+       rien. On prend la boisson du filtre ; curSel seulement si c'est elle. */
+    var _dVig=null;
+    try{
+      _dVig=(curSel&&String(curSel.id)===String(exploreFilter.drinkId))?curSel
+        :((window.DRINKS||[]).find(function(x){return String(x.id)===String(exploreFilter.drinkId);})||null);
+    }catch(eV){}
+    if(thumb){thumb.style.display="flex";try{thumb.innerHTML=_dVig?drinkIconHTML(_dVig):"";}catch(e){}
       /* Tap sur la vignette = la boisson en grand, tout de suite (sa photo,
          ou son dessin le temps que la photo arrive). Le reste de la barre
          continue d'ouvrir la fiche. */
       thumb.onclick=function(e){
-        if(!curSel)return;
+        if(!_dVig)return;
         e.stopPropagation();
-        openDrinkZoom(curSel);
+        openDrinkZoom(_dVig);
       };
     }
     if(chev)chev.style.display="flex";
@@ -32306,6 +32361,7 @@ function _peindreImage(box,src,cover){
      carré blanc (capture d'Ilias, Chasse, « Pepsi Mountain Dew », 22/12/2026).
      Une fois l'image connue, si elle est plus de deux fois plus haute que
      large, elle remplit le carré, cadrée sur le haut de l'étiquette. */
+  try{box.setAttribute("data-zoom-src",src);}catch(e){}
   box.insertAdjacentHTML("afterbegin",'<img src="'+attr(src)+'" alt="" onload="_cadrerPhotoHaute(this)" style="width:100%;height:100%;object-fit:'+(cover?"cover":"contain")+';display:block;border-radius:inherit;background:#fff">');
 }
 function _cadrerPhotoHaute(img){

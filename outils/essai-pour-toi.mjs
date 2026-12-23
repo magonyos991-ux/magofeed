@@ -94,7 +94,10 @@ await pg.evaluate(()=>{renderPourToi();});
 const carte=pg.locator("[data-pour-toi]").first();
 await carte.scrollIntoViewIfNeeded();
 const idCarte=await carte.getAttribute("data-pour-toi");
-await carte.tap();await pg.waitForTimeout(700);
+/* Depuis le 23/12/2026, toucher la CANETTE l'agrandit (zoom partout,
+   essai-zoom-partout) : on touche le bas de la carte, son nom, comme un doigt
+   qui veut la fiche. */
+{const bb=await carte.boundingBox();await carte.tap({position:{x:Math.round(bb.width/2),y:Math.round(bb.height-18)}});}await pg.waitForTimeout(700);
 const ouvert=await pg.evaluate(()=>typeof curSel!=="undefined"&&curSel?String(curSel.id):"");
 ok("6. un tap sur la carte ouvre la fiche de cette boisson",ouvert===idCarte,ouvert+" / "+idCarte);
 ok("7. zéro erreur JavaScript, zéro appel réseau sortant",erreurs.length===0,erreurs.join(" | ")+" refusés:"+refusees);
