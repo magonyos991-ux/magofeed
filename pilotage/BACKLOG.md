@@ -255,7 +255,7 @@ n'est plus verte nulle part, un magasin du catalogue que les gens disent vide es
 - depend: T-003
 - source: demande initiale d'Ilias §9 (écrans vides, de chargement, messages d'erreur)
 - branche: auto/t-018
-- preuve: outils/tour-etats.mjs (17 états × 3 variantes, 51/51 joués le 23/12) ; liste dans pilotage/ETATS.md : 5 défauts → T-032 à T-036 ; outils/essai-etats.mjs rouge avant (ni liste ni outil), vert après
+- preuve: outils/tour-etats.mjs (17 états × 3 variantes, 51/51 joués le 23/12) ; liste dans pilotage/ETATS.md : 6 défauts → T-032 à T-037 ; contrôle indépendant REFUSE d'abord (E3 incomplet, magasin « vide » qui ne l'était pas), corrigé ; outils/essai-etats.mjs rouge avant (ni liste ni outil), vert après
 Capturer chaque état vide / chargement / erreur de l'app, en faire la liste, et créer une tâche par défaut trouvé.
 Ne rien corriger dans cette tâche-ci : elle produit des tâches (avec leur source), pas du code.
 
@@ -487,9 +487,11 @@ bord droit ≤ 382 px en 390 px, en français et en allemand (phrases plus longu
 - source: T-018, pilotage/ETATS.md E3 (mesuré en anglais le 23/12)
 - branche:
 - preuve:
-« Aucun résultat », « Proposer en photo » (emptyStateHTML de la recherche : vérifier TOUS ses appels), « C'est mon
-magasin » (fiche magasin), « N magasins ici » (bandeau de la carte, concaténé), « N autour de toi » (en-tête de la carte).
-Règle du 13/12 : partout, dans les dix langues ; l'essai joue chaque état en anglais ET dans une autre langue.
+Liste complète dans pilotage/ETATS.md E3 : recherche (« Aucun résultat », « Proposer en photo » — vérifier TOUS les
+appels d'emptyStateHTML), carte et fiche boisson (« Enseigne ▾ », « N magasins ici », « N autour de toi », « 0 magasin · 0 vue
+en rayon · voir la fiche »), fiche magasin (« C'est mon magasin », « Ouvert · », « 1 min à pied », « N référencées »).
+Commencer par inventorier les phrases recollées (morceau traduit + nombre ou symbole) sur ces écrans. Règle du 13/12 :
+partout, dans les dix langues ; l'essai joue chaque état en anglais ET dans une autre langue.
 
 ## T-035 · Fiche boisson sans fond de carte : message en double et liste « Chargement… »
 - statut: a-faire
@@ -515,4 +517,16 @@ comme l'en-tête le promet (« la liste reste accessible »).
 « 12 magasin(s) autour de toi », « 0 découverte(s) acceptée(s) · 0 confirmation(s) » : accorder selon le nombre (modèles
 singulier/pluriel traduits). Position refusée : l'en-tête de la carte ne dit pas « autour de toi ». Inventorier d'abord
 les « (s) » affichés à l'utilisateur (hors administration) et les traiter tous.
+
+## T-037 · Fiche d'un magasin inconnu : « 497 référencées »
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E6 (capture fiche-magasin-vide, 23/12)
+- branche:
+- preuve:
+Un magasin dont personne n'a signalé aucune boisson affiche « Boissons 497 · 497 référencées » et une liste « À confirmer ».
+D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). Si c'est voulu, le dire honnêtement
+(« personne n'a encore rien signalé ici · aide à vérifier ») au lieu de « référencées ». Méthode commune si le visuel change.
 

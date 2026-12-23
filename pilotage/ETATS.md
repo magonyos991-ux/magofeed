@@ -22,9 +22,13 @@ et « La recherche des commerces a échoué — réessaie dans un moment » sort
 Sur la fiche boisson, il passe en plus sous le message « La carte de fond ne répond pas » (deux messages empilés).
 
 ### E3 — Textes d'états vides restés en français dans les autres langues → T-034
-Mesuré en anglais : « Aucun résultat » et « Proposer en photo » (recherche sans résultat), « C'est mon magasin »
-(fiche d'un magasin), « 12 magasins ici » (bandeau de la carte), « 12 autour de toi » (en-tête de la carte).
-Règle d'Ilias du 13/12 : « chaque mot doit être traduit ».
+Mesuré en anglais, en regardant chaque capture (le relevé automatique n'en voit qu'une partie) :
+- recherche sans résultat : « Aucun résultat », « Proposer en photo » ;
+- carte et fiche boisson : « Enseigne ▾ » (filtre), « 12 magasins ici » (bandeau), « 12 autour de toi » (en-tête),
+  « 0 magasin · 0 vue en rayon · voir la fiche » (en-tête de la fiche boisson) ;
+- fiche magasin : « C'est mon magasin », « Ouvert · Mo-Su… », « Google Maps · 1 min à pied », « 497 référencées ».
+Plusieurs sont des morceaux traduits recollés à un nombre ou un symbole (« Enseigne » + « ▾ », « min à pied ») : la table
+a la clé, la phrase affichée ne la trouve pas. Règle d'Ilias du 13/12 : « chaque mot doit être traduit ».
 
 ### E4 — Fiche boisson sans fond de carte : le même message deux fois, et une liste « Chargement… » → T-035
 État : `fiche-boisson-*` quand Leaflet n'arrive pas (première ouverture sans réseau). Au centre « La carte n'a pas pu
@@ -36,11 +40,18 @@ se charger », en bas le message « Carte indisponible — vérifie ta connexion
 (Récompenses) : les pluriels se calculent, ils ne s'écrivent pas entre parenthèses. Position refusée : l'en-tête de la
 carte dit quand même « 12 autour de toi ».
 
+### E6 — Un magasin dont personne n'a rien dit affiche « 497 référencées » → T-037
+État : `fiche-magasin-vide` (night shop sans aucune boisson connue, sans enseigne). La fiche annonce « Boissons 497 »,
+« 497 référencées » et liste Coca-Cola, Coca-Cola Zéro… « À confirmer ». [déduit] C'est sans doute le catalogue proposé
+à confirmer ; mais « référencées » laisse croire que le magasin les a. À vérifier dans l'historique de la fiche avant de
+changer quoi que ce soit.
+
 ## Vus, rien à redire
 `demarrage-1s`, `demarrage-4s` (l'accueil est là en 1 s, catalogue compris) ; `accueil-sans-position` (« Activer ma
 position », clair) ; `recherche-vide` (populaires) ; `profil-invite` ; `messages-vides`, `amis-vides` (« Tu es hors
 ligne », honnête) ; `activite-vide` (« Rien pour l'instant » + explication) ; `recompenses` ; `carte-sans-position`
-(hors textes, voir E3, E5). Le mode sombre ne montre aucun texte illisible sur ces états.
+(hors textes, voir E3, E5 ; sur une capture, un pin fabriqué recouvre le bouton « + » du zoom : non retenu, à revoir
+avec de vrais magasins). Le mode sombre ne montre aucun texte illisible sur ces états.
 
 ## Pas regardé (à faire au prochain tour, pas de tâche inventée)
 Erreurs serveur réelles (connexion, paiement, envoi de photo), caméra refusée au scan, écrans commerçant et

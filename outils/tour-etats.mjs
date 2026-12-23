@@ -80,7 +80,7 @@ const ETATS = [
   } },
   { nom: "fiche-boisson-sans-magasin", base: "pleine", quoi: "Fiche d'une boisson qu'aucun magasin n'a", jouer: () => { pick(window.__boissonSeule); } },
   { nom: "fiche-boisson-zone-vide", base: "vide", quoi: "Fiche boisson quand la zone n'a aucun magasin", jouer: () => { pick(window.__essaiBoisson); } },
-  { nom: "fiche-magasin-vide", base: "pleine", quoi: "Fiche d'un magasin sans aucune boisson connue", jouer: () => { openStoreDetail("e9"); } },
+  { nom: "fiche-magasin-vide", base: "pleine", quoi: "Fiche d'un magasin sans aucune boisson connue", jouer: () => { openStoreDetail("e8"); } },
   { nom: "carte-zone-vide", base: "vide", carte: true, quoi: "Carte des magasins, zone vide", jouer: () => { openExploreMap({}); } },
   { nom: "carte-sans-position", base: "pleine", position: false, carte: true, quoi: "Carte des magasins, position refusee", jouer: () => { openExploreMap({}); } },
   { nom: "profil-invite", base: "pleine", quoi: "Profil sans compte (aucune favorite, aucun point)", jouer: () => { navTo("profile"); } },
