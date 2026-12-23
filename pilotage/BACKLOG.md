@@ -248,14 +248,14 @@ Fond : une seule fonction (statutStockPour) remplace quatre formules recopiées 
 n'est plus verte nulle part, un magasin du catalogue que les gens disent vide est « Absente » partout.
 
 ## T-018 · Tour du propriétaire : écrans vides, chargements, erreurs
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - depend: T-003
 - source: demande initiale d'Ilias §9 (écrans vides, de chargement, messages d'erreur)
-- branche:
-- preuve:
+- branche: auto/t-018
+- preuve: outils/tour-etats.mjs (17 états × 3 variantes, 51/51 joués le 23/12) ; liste dans pilotage/ETATS.md : 5 défauts → T-032 à T-036 ; outils/essai-etats.mjs rouge avant (ni liste ni outil), vert après
 Capturer chaque état vide / chargement / erreur de l'app, en faire la liste, et créer une tâche par défaut trouvé.
 Ne rien corriger dans cette tâche-ci : elle produit des tâches (avec leur source), pas du code.
 
@@ -452,4 +452,67 @@ avant la devinette ; sinon on écrit le chiffre et on s'arrête là. Mesurer AUS
 firestore-reseau, carte-fond, recherche-rendu sont verts ici depuis T-010 ; carte-demontee y sort en 2 (chargeur non éprouvé sans cdnjs) : vérifier sur un runner qu'une adresse Leaflet cassée le rend rouge, mais dehors dans pages.yml.
 Les passer trois fois, puis les brancher un par un et regarder le premier run GitHub (réseau ouvert, cdnjs et gstatic joignables).
 carte-boisson sort en 2 ici (Leaflet de cdnjs introuvable) : sa section 7 ne se mesure que sur un runner.
+
+## T-032 · Accueil : « On explore ta zone… » reste affiché pour toujours
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E1 (mesuré le 23/12 : toujours là après 30 s, réseau coupé, zone vide ou muette)
+- branche:
+- preuve:
+Carte « Autour de toi » (renderNearby, état B) : quand la zone a répondu vide et que l'import OpenStreetMap a échoué ou
+fini sans rien, dire la vérité (aucun magasin connu ici pour l'instant ; ou pas de réseau) avec une action (« Ajouter un
+magasin », « Explorer la carte »). Garder l'onde tant qu'une réponse est vraiment attendue. 10 langues. Essai : zone vide
+réseau coupé → plus de « On explore » après la fin de l'import ; zone qui se remplit → les magasins apparaissent.
+
+## T-033 · Carte : le bandeau du bas déborde de l'écran
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E2 (captures fiche-boisson-sans-magasin, carte-zone-vide, 23/12)
+- branche:
+- preuve:
+#explore-status est en white-space:nowrap : les messages longs sortent des deux côtés, coupés. Les laisser passer à la
+ligne dans une largeur bornée (écran − marges), centrés ; et ne pas l'empiler avec le message « La carte de fond ne
+répond pas » (un seul message à la fois, ou l'un au-dessus de l'autre sans chevauchement). Essai : bord gauche ≥ 8 px et
+bord droit ≤ 382 px en 390 px, en français et en allemand (phrases plus longues), aucun chevauchement avec un toast.
+
+## T-034 · États vides : textes restés en français dans les autres langues
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E3 (mesuré en anglais le 23/12)
+- branche:
+- preuve:
+« Aucun résultat », « Proposer en photo » (emptyStateHTML de la recherche : vérifier TOUS ses appels), « C'est mon
+magasin » (fiche magasin), « N magasins ici » (bandeau de la carte, concaténé), « N autour de toi » (en-tête de la carte).
+Règle du 13/12 : partout, dans les dix langues ; l'essai joue chaque état en anglais ET dans une autre langue.
+
+## T-035 · Fiche boisson sans fond de carte : message en double et liste « Chargement… »
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E4 (capture fiche-boisson sans Leaflet, 23/12)
+- branche:
+- preuve:
+Leaflet injoignable (première ouverture sans réseau) : « La carte n'a pas pu se charger » au centre ET « Carte
+indisponible — vérifie ta connexion » en bas ; la feuille « Magasins autour de toi » dit « Chargement… ». Mesurer d'abord
+combien de temps « Chargement… » reste ; attendu : un seul message, et la liste des magasins réellement montrée,
+comme l'en-tête le promet (« la liste reste accessible »).
+
+## T-036 · Pluriels « (s) » et « autour de toi » sans position
+- statut: a-faire
+- autonomie: auto
+- priorite: 4
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E5 (captures carte et récompenses, 23/12)
+- branche:
+- preuve:
+« 12 magasin(s) autour de toi », « 0 découverte(s) acceptée(s) · 0 confirmation(s) » : accorder selon le nombre (modèles
+singulier/pluriel traduits). Position refusée : l'en-tête de la carte ne dit pas « autour de toi ». Inventorier d'abord
+les « (s) » affichés à l'utilisateur (hors administration) et les traiter tous.
 

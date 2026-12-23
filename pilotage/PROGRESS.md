@@ -2,6 +2,15 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 23/12/2026 (matin) — tour des écrans vides, d'attente et d'erreur (T-018)
+- **Changé dans l'app** : rien, rien à voir sur l'iPhone. Ce cycle a regardé les écrans que personne ne regarde.
+- `outils/tour-etats.mjs` joue 17 états (première ouverture sans réseau, zone sans magasin, position refusée, recherche
+  sans résultat, profil sans compte…) en français clair, sombre et en anglais : 51/51 captures.
+- 5 défauts trouvés, une tâche chacun (T-032 à T-036, liste dans pilotage/ETATS.md) : l'accueil dit « On explore ta
+  zone… » pour toujours ; le bandeau du bas de la carte déborde de l'écran ; des textes restent en français en anglais ;
+  la fiche boisson sans carte dit deux fois la même chose ; des « (s) » à la place des pluriels.
+- Avant : essai-etats 1/5 (ni liste ni outil). Après : 10/10 ; branché dans pages.yml.
+
 ## 22/12/2026 (soir) — la liste et la carte disent la même chose de chaque magasin (T-017)
 - **Changé dans l'app** : sur la carte d'une boisson, la liste qui glisse sous la carte dit maintenant pour chaque
   magasin s'il l'a (✓ vert), s'il l'a peut-être (? orange) ou s'il ne l'a pas (✕ rouge), avec les mêmes mots que la

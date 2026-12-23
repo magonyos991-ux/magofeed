@@ -1142,3 +1142,8 @@ Après : 4 verts, 3 « non mesuré » honnêtes. Le SDK Firebase des essais se c
 Quatre endroits (carte Explorer, liste sous la carte, aperçu et liste de la fiche) calculaient chacun le statut d'un
 magasin : un même magasin vert ici, orange là. Une seule fonction désormais (statutStockPour) ; la liste sous la carte
 porte la pastille de la fiche et trie sûr d'abord. Preuve : outils/essai-liste-carte-statuts.mjs (6/18 avant, 19/19 ×3 après).
+
+### 23/12/2026 — tour des écrans vides, d'attente et d'erreur (T-018)
+Les captures de T-003 ne montraient l'app que quand tout va bien. outils/tour-etats.mjs joue 17 états « quand rien ne
+va » × 3 variantes ; 5 défauts listés dans pilotage/ETATS.md, chacun devenu une tâche (T-032 à T-036). Aucun code de
+l'app changé. Preuve que la liste tient : outils/essai-etats.mjs (1/5 avant, 10/10 après).

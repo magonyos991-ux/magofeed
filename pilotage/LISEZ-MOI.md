@@ -25,6 +25,7 @@ Le reste se lit selon le chantier.
 | QUALITY.md | critères mesurables de lancement | — |
 | TESTS.md | couverture et derniers résultats réels | outils/essai-*.mjs |
 | PROGRESS.md | état courant | — |
+| ETATS.md | écrans vides / d'attente / d'erreur et leurs défauts (outils/tour-etats.mjs) | — |
 | CYCLE.md | protocole du moteur autonome | outils/moteur/ |
 | etat/ | fichiers écrits par les machines (journal, batteries) | — |
 
