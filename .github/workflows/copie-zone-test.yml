@@ -1,0 +1,27 @@
+# Remplit la base de TEST (magofeed-test) avec les LIEUX de Bruxelles et de
+# Liège, lus en lecture seule dans la production. Demandé par Ilias le
+# 23/12/2026 (« quand je veux l'ajouter au magasin près de chez moi il
+# n'existe même pas »). Seuls les champs du lieu sont copiés : aucune
+# confirmation, aucun pseudo, aucun propriétaire, aucun prix. Chaque fiche
+# porte copieTest = "2026-12-20" ; `--retirer` les efface toutes.
+# Le script refuse d'écrire ailleurs que dans magofeed-test.
+name: Copie des lieux vers la base de test
+on:
+  push:
+    branches: [copie/zone-test]
+permissions:
+  contents: read
+jobs:
+  copier:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund firebase-admin@12
+      - name: Copier (base de test uniquement)
+        env:
+          FIREBASE_TEST_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_TEST_SERVICE_ACCOUNT }}
+        run: node outils/copier-zone-test.mjs
+      - name: Recompter la base de test
+        run: node outils/diag-magasins.mjs | sed -n '/TEST/,$p'

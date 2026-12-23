@@ -1,4 +1,4 @@
-/* PRÉPARÉ, NON LANCÉ — attend l'accord d'Ilias (20/12/2026).
+/* LANCÉ le 23/12/2026 à la demande d'Ilias (workflow copie-zone-test.yml).
    Remplit la base de TEST avec les magasins de Bruxelles et de Liège, lus en
    LECTURE SEULE dans la production par la même porte publique que la carte.
    Pas une copie aveugle :
