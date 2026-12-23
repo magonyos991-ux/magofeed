@@ -454,12 +454,12 @@ Les passer trois fois, puis les brancher un par un et regarder le premier run Gi
 carte-boisson sort en 2 ici (Leaflet de cdnjs introuvable) : sa section 7 ne se mesure que sur un runner.
 
 ## T-032 · Accueil : « On explore ta zone… » reste affiché pour toujours
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E1 (mesuré le 23/12 : toujours là après 30 s, réseau coupé, zone vide ou muette)
-- branche:
+- branche: auto/t-032
 - preuve:
 Carte « Autour de toi » (renderNearby, état B) : quand la zone a répondu vide et que l'import OpenStreetMap a échoué ou
 fini sans rien, dire la vérité (aucun magasin connu ici pour l'instant ; ou pas de réseau) avec une action (« Ajouter un
