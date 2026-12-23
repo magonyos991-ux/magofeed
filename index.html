@@ -16281,6 +16281,47 @@ function presRailHTML(liste){
     '</div>';
   }).join("");
 }
+/* OU EN EST LA ZONE, POUR LA CARTE « AUTOUR DE TOI » (T-032).
+   « cherche »  : une reponse est vraiment attendue — l'import du monde tourne,
+                  ou la requete des magasins est partie il y a peu ;
+   « horsligne »: le telephone est hors ligne, ou rien n'a repondu a temps ;
+   « echec »    : OpenStreetMap et Overture n'ont pas pu etre lus ;
+   « vide »     : la zone a repondu et personne n'y connait de magasin.
+   LES DEUX PLAFONDS. La requete des magasins peut mettre 16 s sur un reseau
+   lent (mesure du 05/12) : tant qu'elle est en vol on attend, mais pas plus
+   de 45 s. Si RIEN n'est parti (le SDK Firebase n'a pas pu se charger : la
+   premiere ouverture dans le metro), 10 s suffisent. Un minuteur redessine
+   la carte a l'echeance : sinon elle garderait l'onde jusqu'au prochain
+   rendu, c'est-a-dire pour toujours. */
+var _nearbyAttenteDepuis=0,_nearbyAttenteMinuteur=null;
+function nearbyPhaseZone(){
+  var d=window._exploreDerniereRecherche||null;
+  var aRepondu=Object.prototype.toString.call(window._fbStoresLoaded)==="[object Array]";
+  if((typeof _autoImportBusy!=="undefined"&&_autoImportBusy)||(d&&d.etat==="monde")){_nearbyAttenteDepuis=0;return "cherche";}
+  if(navigator.onLine===false){_nearbyAttenteDepuis=0;return "horsligne";}
+  if(d&&d.etat==="echec"){_nearbyAttenteDepuis=0;return "echec";}
+  if(aRepondu||(d&&d.etat==="faite")){_nearbyAttenteDepuis=0;return "vide";}
+  // Aucune reponse de la zone pour l'instant : on attend, avec un plafond.
+  var now=Date.now();
+  if(!_nearbyAttenteDepuis)_nearbyAttenteDepuis=now;
+  var plafond=window._fbLoading?45000:10000;
+  var reste=_nearbyAttenteDepuis+plafond-now;
+  if(reste>0&&(window._fbLoading||!window._fbDernierEchec)){
+    if(!_nearbyAttenteMinuteur)_nearbyAttenteMinuteur=setTimeout(function(){
+      _nearbyAttenteMinuteur=null;
+      try{renderNearby();}catch(e){}
+    },reste+50);
+    return "cherche";
+  }
+  return "horsligne";
+}
+/* Le reseau revient : 90-demarrage.js relance la requete des magasins. La
+   carte repart en attente, avec un plafond neuf, au lieu de garder « pas de
+   reseau » pendant que les magasins arrivent. */
+window.addEventListener("online",function(){
+  _nearbyAttenteDepuis=0;
+  setTimeout(function(){try{renderNearby();}catch(e){}},50);
+});
 function renderNearby(){
   var host=document.getElementById("nearby-card");if(!host)return;
   sanitizeAutoStores();
@@ -16364,19 +16405,67 @@ function renderNearby(){
     return;
   }
 
-  // \u2500\u2500 ETAT B : position OK mais zone quasi vide \u2014 l'auto-import OSM la remplit.
-  if(near.length<3){
+  // \u2500\u2500 ETAT B : position OK mais zone quasi vide.
+  /* « ON EXPLORE TA ZONE… » N'EST DIT QUE SI QUELQUE CHOSE CHERCHE VRAIMENT.
+     Mesure du 23/12/2026 (tour des etats, T-018) : zone sans magasin connu,
+     reseau coupe, la carte promettait encore « Reviens dans un instant » avec
+     l'onde 30 s plus tard, alors que l'import OpenStreetMap avait echoue et
+     que rien ne se remplirait. On distingue donc quatre cas (nearbyPhaseZone) :
+     on cherche (l'onde, comme avant) ; pas de reseau ; la recherche a echoue ;
+     ou la zone a repondu et personne n'y connait de magasin. Les trois
+     derniers disent la verite et proposent une action. */
+  /* Un ou deux magasins connus et plus rien ne cherche : on les montre (etat A)
+     plutot que de dire « aucun magasin » ou d'attendre pour rien. */
+  var phase=near.length<3?nearbyPhaseZone():"";
+  if(near.length<3&&(phase==="cherche"||!near.length)){
     var b=document.createElement("div");
-    b.innerHTML=magoLoader(false)+   // l'onde : la zone se remplit, on attend vraiment
-      '<div style="font-size:13.5px;font-weight:700;color:var(--s1);line-height:1.35;margin-bottom:4px">On explore ta zone\u2026</div>'+
-      '<div style="font-size:12px;color:var(--s2);line-height:1.4;margin-bottom:12px">Magofeed recense les magasins autour de toi. Reviens dans un instant \u2014 ou pars explorer la carte.</div>';
+    var titreB,sousB;
+    if(phase==="cherche"){
+      titreB=tr("On explore ta zone\u2026");
+      sousB=tr("Magofeed recense les magasins autour de toi. Reviens dans un instant \u2014 ou pars explorer la carte.");
+    }else if(phase==="horsligne"){
+      titreB=tr("Pas de réseau pour l'instant");
+      sousB=tr("Les magasins autour de toi s'afficheront quand la connexion reviendra.");
+    }else if(phase==="echec"){
+      titreB=tr("La recherche des magasins n'a pas abouti");
+      sousB=tr("Réessaie dans un moment, ou ajoute un magasin que tu connais.");
+    }else{
+      titreB=tr("Aucun magasin connu ici pour l'instant");
+      sousB=tr("Sois le premier à en ajouter un \u2014 toute la communauté le verra.");
+    }
+    b.innerHTML=(phase==="cherche"?magoLoader(false):"")+   // l'onde : seulement quand on attend vraiment
+      '<div style="font-size:13.5px;font-weight:700;color:var(--s1);line-height:1.35;margin-bottom:4px">'+sanitize(titreB)+'</div>'+
+      '<div style="font-size:12px;color:var(--s2);line-height:1.4;margin-bottom:12px">'+sanitize(sousB)+'</div>';
+    var rowB=document.createElement("div");rowB.style.cssText="display:flex;gap:8px";
+    /* Ajouter un magasin : l'action utile quand on n'attend plus rien. Pas
+       hors ligne — l'ajout a besoin de la carte et du serveur. L'ajout vit
+       dans la carte (son centre = ce qu'on regarde) : on l'ouvre, puis on
+       ouvre le formulaire des que la carte existe. */
+    if(phase==="vide"||phase==="echec"){
+      var ab=document.createElement("div");
+      ab.setAttribute("role","button");ab.setAttribute("tabindex","0");ab.setAttribute("aria-label",tr("Ajouter un magasin"));
+      ab.style.cssText="flex:1;text-align:center;padding:11px;border-radius:13px;background:var(--s1);color:var(--app-bg);font-size:13px;font-weight:800;cursor:pointer";
+      ab.textContent=tr("Ajouter un magasin");
+      ab.onclick=function(){
+        playSound("pop");
+        openExploreMap();
+        var essais=0;
+        (function attendreCarte(){
+          if(window.exploreMap||(typeof exploreMap!=="undefined"&&exploreMap)){try{exploreAddStore();}catch(e){}return;}
+          if(++essais<40)setTimeout(attendreCarte,200);
+        })();
+      };
+      ab.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();ab.onclick();}};
+      rowB.appendChild(ab);
+    }
     var eb=document.createElement("div");
-    eb.setAttribute("role","button");eb.setAttribute("tabindex","0");eb.setAttribute("aria-label","Explorer la carte des magasins");
-    eb.style.cssText="text-align:center;padding:11px;border-radius:13px;border:1.5px solid var(--border);color:var(--s1);font-size:13px;font-weight:800;cursor:pointer";
+    eb.setAttribute("role","button");eb.setAttribute("tabindex","0");eb.setAttribute("aria-label",tr("Explorer la carte"));
+    eb.style.cssText="flex:1;text-align:center;padding:11px;border-radius:13px;border:1.5px solid var(--border);color:var(--s1);font-size:13px;font-weight:800;cursor:pointer";
     eb.textContent=tr("Explorer la carte");
     eb.onclick=function(){playSound("pop");openExploreMap();};
-    eb.onkeydown=function(ev){if(ev.key==="Enter"){eb.onclick();}};
-    b.appendChild(eb);card.appendChild(b);
+    eb.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();eb.onclick();}};
+    rowB.appendChild(eb);
+    b.appendChild(rowB);card.appendChild(b);
     host.innerHTML="";host.appendChild(card);
     return;
   }
@@ -26918,15 +27007,24 @@ function autoImportZone(cLat,cLng){
      banniere affichait « Aucun magasin dans cette zone » — le message du cas
      « on n'a rien cherche » — alors que la recherche tournait. */
   window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
+  /* L'accueil a pu se dessiner sur la reponse vide de la zone juste avant
+     ce depart : il repasse en attente, puisque maintenant on cherche (T-032). */
+  try{renderNearby();}catch(e){}
   var _marquerFaite=function(){
     zones[cell]=Date.now();
     try{localStorage.setItem("magoAutoZones",JSON.stringify(zones));}catch(e){}
   };
   var _marquerEchec=function(){
+    /* Un echec met fin a l'import : on le dit AVANT de redessiner, sinon
+       l'accueil se croyait encore en recherche et gardait l'onde. */
+    _autoImportBusy=false;
     echecs[cell]=Date.now();
     try{localStorage.setItem("magoAutoEchecs",JSON.stringify(echecs));}catch(e){}
     window._exploreDerniereRecherche={etat:"echec",quand:Date.now()};
     try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
+    /* La carte « Autour de toi » de l'accueil aussi : sans ce rendu, elle
+       gardait « On explore ta zone… » apres l'echec, pour toujours (T-032). */
+    try{renderNearby();}catch(e){}
   };
   /* Quand OpenStreetMap en connait moins de cinq, on demande au serveur
      d'interroger Overture Maps. Une fois par mois par zone, quel que soit le
@@ -26941,7 +27039,7 @@ function autoImportZone(cLat,cLng){
      repondu -> faite ; tout le reste -> echec note, nouvel essai dans dix
      minutes. */
   var _relaisMonde=function(nOsm,osmRate){
-    if(nOsm>=5){ _marquerFaite(); _autoImportBusy=false; return; }
+    if(nOsm>=5){ _marquerFaite(); _autoImportBusy=false; try{renderNearby();}catch(e){} return; }
     if(!window.fbChercherCommercesMonde){ _marquerEchec(); _autoImportBusy=false; return; }
     window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
     try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
@@ -26978,6 +27076,7 @@ function autoImportZone(cLat,cLng){
         _marquerEchec();
       }
       try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
+      try{renderNearby();}catch(e){}   // l'accueil quitte l'attente (T-032)
     }).catch(function(){
       _autoImportBusy=false;
       _marquerEchec();

@@ -1147,3 +1147,8 @@ porte la pastille de la fiche et trie sûr d'abord. Preuve : outils/essai-liste-
 Les captures de T-003 ne montraient l'app que quand tout va bien. outils/tour-etats.mjs joue 17 états « quand rien ne
 va » × 3 variantes ; 6 défauts listés dans pilotage/ETATS.md, chacun devenu une tâche (T-032 à T-037). Aucun code de
 l'app changé. Preuve que la liste tient : outils/essai-etats.mjs (1/5 avant, 10/10 après).
+
+### 23/12/2026 (soir) — l'accueil dit la vérité quand la zone est vide (T-032)
+« On explore ta zone… » restait affiché pour toujours, réseau coupé ou import OpenStreetMap échoué. nearbyPhaseZone
+distingue : on cherche (onde, avec plafond) / pas de réseau / échec / aucun magasin connu (+ « Ajouter un magasin »).
+L'import redessine l'accueil à son échec et à sa fin. Preuve : outils/essai-accueil-zone-vide.mjs (4/10 avant, 10/10 ×3).

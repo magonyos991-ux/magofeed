@@ -2,6 +2,14 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 23/12/2026 (soir) — l'accueil ne promet plus « On explore ta zone » pour rien (T-032)
+- **Changé dans l'app** : quand aucun magasin n'est connu autour de toi, la carte « Autour de toi » de l'accueil ne dit
+  plus « On explore ta zone… Reviens dans un instant » pour toujours. Elle garde l'onde tant que l'app cherche vraiment,
+  puis dit ce qui se passe : « Pas de réseau pour l'instant », « La recherche des magasins n'a pas abouti » ou « Aucun
+  magasin connu ici pour l'instant », avec un bouton « Ajouter un magasin » à côté de « Explorer la carte ». Dix langues.
+  Si un ou deux magasins sont connus, ils s'affichent au lieu d'une attente.
+- Avant : essai-accueil-zone-vide 4/10. Après : 10/10, trois fois sur trois ; branché dans pages.yml.
+
 ## 23/12/2026 (matin) — tour des écrans vides, d'attente et d'erreur (T-018)
 - **Changé dans l'app** : rien, rien à voir sur l'iPhone. Ce cycle a regardé les écrans que personne ne regarde.
 - `outils/tour-etats.mjs` joue 17 états (première ouverture sans réseau, zone sans magasin, position refusée, recherche

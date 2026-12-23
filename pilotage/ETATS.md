@@ -9,7 +9,7 @@ Le relevé automatique dit où regarder ; la liste ci-dessous a été écrite en
 
 ## Défauts trouvés (une tâche chacun)
 
-### E1 — L'accueil promet « On explore ta zone… » pour toujours → T-032
+### E1 — L'accueil promet « On explore ta zone… » pour toujours → T-032 (corrigé le 23/12, soir)
 États : `accueil-zone-vide`, `accueil-attente`. Quand la zone répond « aucun magasin » ou ne répond pas, la carte
 « Autour de toi » dit « On explore ta zone… Magofeed recense les magasins autour de toi. Reviens dans un instant ».
 Mesuré : toujours là après 30 s, réseau coupé (l'import OpenStreetMap a échoué, rien ne se remplira). C'est une
