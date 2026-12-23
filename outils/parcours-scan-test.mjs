@@ -13,14 +13,26 @@ for (const [nom, moteur] of [["webkit", webkit], ["chromium", chromium]]) {
   const nav = await moteur.launch();
   const ctx = await nav.newContext({ ...devices["iPhone 13"], locale: "fr-BE", geolocation: POS, permissions: ["geolocation"] });
   const pg = await ctx.newPage(); const err = [];
-  pg.on("pageerror", e => err.push(String(e.message).slice(0, 160)));
+  /* WebKit remonte comme « pageerror » le refus CORS d'un fetch pourtant
+     rattrapé par l'app (Overpass) : on le note à part, sans le compter. */
+  const cors = [];
+  pg.on("pageerror", e => { const m = String(e.message); if (/access control checks/.test(m)) cors.push(m.slice(0, 90)); else err.push(m.slice(0, 160)); });
   await pg.addInitScript(() => { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); });
   await pg.goto(URL, { waitUntil: "load", timeout: 60000 });
   await pg.waitForFunction(() => window.DRINKS && DRINKS.length > 100 && typeof openExploreMap === "function", null, { timeout: 60000 });
   const version = await pg.evaluate(() => (document.getElementById("mago-bandeau-test") || {}).textContent || "");
-  await pg.waitForTimeout(8000);
+  /* Combien de magasins la liste de démarrage tient-elle, et quand ? (WebKit
+     en avait 0 au premier passage, Chromium 1 400.) */
+  const demarrage = await pg.evaluate(async () => {
+    const t0 = Date.now(); const pas = [];
+    window.addEventListener("fbStoresLoaded", e => pas.push("evt " + ((e.detail || []).length) + " à " + Math.round((Date.now() - t0) / 1000) + " s"));
+    for (let i = 0; i < 45; i++) { if ((window.STORES || []).length) break; await new Promise(r => setTimeout(r, 1000)); }
+    return { stores: (window.STORES || []).length, apres: Math.round((Date.now() - t0) / 1000) + " s", pas, userLat: typeof userLat === "number" ? userLat : String(typeof userLat),
+      diag: window._diagZone ? JSON.stringify(window._diagZone).slice(0, 300) : "aucun", charge: window._fbStoresLoaded ? window._fbStoresLoaded.length : "non" };
+  });
   const L = []; const ok = (n, c, d) => { L.push((c ? "  ok    " : "  ECHEC ") + n + (d ? "  — " + d : "")); if (!c) toutOk = false; };
   const d = await pg.evaluate(() => { const x = DRINKS.find(d => /b.?lue/i.test((d.brand || "") + " " + d.name) && /litchi|lychee/i.test(d.name)); return x ? { id: x.id, name: x.name } : null; });
+  ok("0b. la liste de démarrage se remplit", demarrage.stores > 0, JSON.stringify(demarrage));
   ok("0. B'lue Litchi existe au catalogue", !!d, JSON.stringify(d) + " · " + version.slice(0, 60));
   if (!d) { console.log(`\n══ ${nom} ══\n` + L.join("\n")); await nav.close(); continue; }
   // 1. Juste après le scan : « Où l'as-tu trouvé ? »
@@ -63,7 +75,7 @@ for (const [nom, moteur] of [["webkit", webkit], ["chromium", chromium]]) {
   });
   ok("4a. toucher un magasin proche demande « Tu la vois en rayon ? »", sig.banniere && sig.boutons === 2, JSON.stringify({ m: sig.nomMag, b: sig.boutons }));
   ok("4b. « En stock » fait relire magasin + boisson ; refusé, rien n'est envoyé", sig.relecture && sig.envoyes === 0, `« ${sig.txt} »`);
-  ok("5. aucune erreur JavaScript", err.length === 0, err.slice(0, 3).join(" | "));
+  ok("5. aucune erreur JavaScript", err.length === 0, err.slice(0, 3).join(" | ") + (cors.length ? ` · ${cors.length} refus CORS rattrapés (Overpass)` : ""));
   console.log(`\n══ ${nom} ══\n` + L.join("\n"));
   await nav.close();
 }
