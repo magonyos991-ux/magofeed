@@ -2,6 +2,33 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 23/12/2026 (soir) — l'accueil ne promet plus « On explore ta zone » pour rien (T-038)
+- **Changé dans l'app** : quand aucun magasin n'est connu autour de toi, la carte « Autour de toi » de l'accueil ne dit
+  plus « On explore ta zone… Reviens dans un instant » pour toujours. Elle garde l'onde tant que l'app cherche vraiment,
+  puis dit ce qui se passe : « Pas de réseau pour l'instant », « La recherche des magasins n'a pas abouti » ou « Aucun
+  magasin connu ici pour l'instant », avec un bouton « Ajouter un magasin » à côté de « Explorer la carte ». Dix langues.
+  Si un ou deux magasins sont connus, ils s'affichent au lieu d'une attente.
+- Avant : essai-accueil-zone-vide 4/10. Après : 10/10, trois fois sur trois ; branché dans pages.yml.
+
+## 23/12/2026 (matin) — tour des écrans vides, d'attente et d'erreur (T-018)
+- **Changé dans l'app** : rien, rien à voir sur l'iPhone. Ce cycle a regardé les écrans que personne ne regarde.
+- `outils/tour-etats.mjs` joue 17 états (première ouverture sans réseau, zone sans magasin, position refusée, recherche
+  sans résultat, profil sans compte…) en français clair, sombre et en anglais : 51/51 captures.
+- 6 défauts trouvés, une tâche chacun (T-038 à T-043, liste dans pilotage/ETATS.md) : l'accueil dit « On explore ta
+  zone… » pour toujours ; le bandeau du bas de la carte déborde de l'écran ; des textes restent en français en anglais ;
+  la fiche boisson sans carte dit deux fois la même chose ; des « (s) » à la place des pluriels ; un magasin inconnu annonce « 497 référencées ».
+- Contrôle indépendant : REFUSE d'abord (liste du français restant incomplète, « magasin vide » qui n'en était pas un) ; corrigé.
+- Avant : essai-etats 1/5 (ni liste ni outil). Après : 10/10 ; branché dans pages.yml.
+
+## 22/12/2026 (soir) — la liste et la carte disent la même chose de chaque magasin (T-017)
+- **Changé dans l'app** : sur la carte d'une boisson, la liste qui glisse sous la carte dit maintenant pour chaque
+  magasin s'il l'a (✓ vert), s'il l'a peut-être (? orange) ou s'il ne l'a pas (✕ rouge), avec les mêmes mots que la
+  fiche, et met en tête ceux qui l'ont. Avant, elle ne disait rien et mettait en tête le plus proche, même vide.
+- Corrigé au passage : une confirmation de plus d'un mois était orange dans la liste mais verte sur les cartes ; un
+  magasin du catalogue que des gens disent vide était vert dans la liste. Maintenant un seul statut, partout.
+  Les pastilles de la fiche restaient en français dans les dix autres langues : traduites.
+- Avant : essai-liste-carte-statuts 6/18. Après : 19/19, trois fois sur trois ; branché dans pages.yml.
+
 ## 22/12/2026 (matin) — sept essais rouges expliqués, aucun défaut de l'app (T-010)
 - **Changé dans l'app** : rien, rien à voir sur l'iPhone. Les contrôles disent maintenant la vérité dans le conteneur du moteur.
 - Chaque rouge classé, preuve à l'appui : réseau du conteneur (cdnjs introuvable, gstatic refusé), essais en retard sur

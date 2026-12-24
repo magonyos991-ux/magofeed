@@ -1150,6 +1150,21 @@ Les essais rouges hors déploiement venaient du conteneur (cdnjs et gstatic refu
 (gros pins, voile gris refusé par Ilias le 12/12) et de mesures de temps bruitées comptées comme verdicts. Avant : 1/7 vert.
 Après : 4 verts, 3 « non mesuré » honnêtes. Le SDK Firebase des essais se construit en local (outils/sdk-local.mjs).
 
+### 22/12/2026 — liste et carte : mêmes trois statuts, même ordre « sûr d'abord » (T-017)
+Quatre endroits (carte Explorer, liste sous la carte, aperçu et liste de la fiche) calculaient chacun le statut d'un
+magasin : un même magasin vert ici, orange là. Une seule fonction désormais (statutStockPour) ; la liste sous la carte
+porte la pastille de la fiche et trie sûr d'abord. Preuve : outils/essai-liste-carte-statuts.mjs (6/18 avant, 19/19 ×3 après).
+
+### 23/12/2026 — tour des écrans vides, d'attente et d'erreur (T-018)
+Les captures de T-003 ne montraient l'app que quand tout va bien. outils/tour-etats.mjs joue 17 états « quand rien ne
+va » × 3 variantes ; 6 défauts listés dans pilotage/ETATS.md, chacun devenu une tâche (T-038 à T-043). Aucun code de
+l'app changé. Preuve que la liste tient : outils/essai-etats.mjs (1/5 avant, 10/10 après).
+
+### 23/12/2026 (soir) — l'accueil dit la vérité quand la zone est vide (T-038)
+« On explore ta zone… » restait affiché pour toujours, réseau coupé ou import OpenStreetMap échoué. nearbyPhaseZone
+distingue : on cherche (onde, avec plafond) / pas de réseau / échec / aucun magasin connu (+ « Ajouter un magasin »).
+L'import redessine l'accueil à son échec et à sa fin. Preuve : outils/essai-accueil-zone-vide.mjs (4/10 avant, 10/10 ×3).
+
 - 22/12/2026 (branche sortie/vitrine, PRÉPARÉE, pas encore en production — attend le oui d'Ilias) : Vitrine + correctifs de carte + main fusionnés. Retirés pour la production : le panneau #diag et sa sonde, et la « réparation unique » du service worker (fondée sur une fausse piste ; elle rechargeait la page en pleine mesure dans essai-service-worker). Ajouté : une tranche app/ absente fait voir le panneau de panne au lieu d'une Vitrine amputée en silence (essai-tranche-absente 4 échecs → 14/14). essai-horaires mis à la règle d'Ilias du 20/12 (une devinette reste avec « Ouvert », marquée inconnue, jamais comptée ouverte). La tâche T-031 du moteur, numéro déjà réservé, devient T-037.
 
 23/12/2026 — Retours d'Ilias sur le site de test (branche sortie/vitrine, pas en production).

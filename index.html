@@ -16382,6 +16382,47 @@ function presRailHTML(liste){
     '</div>';
   }).join("");
 }
+/* OU EN EST LA ZONE, POUR LA CARTE « AUTOUR DE TOI » (T-032).
+   « cherche »  : une reponse est vraiment attendue — l'import du monde tourne,
+                  ou la requete des magasins est partie il y a peu ;
+   « horsligne »: le telephone est hors ligne, ou rien n'a repondu a temps ;
+   « echec »    : OpenStreetMap et Overture n'ont pas pu etre lus ;
+   « vide »     : la zone a repondu et personne n'y connait de magasin.
+   LES DEUX PLAFONDS. La requete des magasins peut mettre 16 s sur un reseau
+   lent (mesure du 05/12) : tant qu'elle est en vol on attend, mais pas plus
+   de 45 s. Si RIEN n'est parti (le SDK Firebase n'a pas pu se charger : la
+   premiere ouverture dans le metro), 10 s suffisent. Un minuteur redessine
+   la carte a l'echeance : sinon elle garderait l'onde jusqu'au prochain
+   rendu, c'est-a-dire pour toujours. */
+var _nearbyAttenteDepuis=0,_nearbyAttenteMinuteur=null;
+function nearbyPhaseZone(){
+  var d=window._exploreDerniereRecherche||null;
+  var aRepondu=Object.prototype.toString.call(window._fbStoresLoaded)==="[object Array]";
+  if((typeof _autoImportBusy!=="undefined"&&_autoImportBusy)||(d&&d.etat==="monde")){_nearbyAttenteDepuis=0;return "cherche";}
+  if(navigator.onLine===false){_nearbyAttenteDepuis=0;return "horsligne";}
+  if(d&&d.etat==="echec"){_nearbyAttenteDepuis=0;return "echec";}
+  if(aRepondu||(d&&d.etat==="faite")){_nearbyAttenteDepuis=0;return "vide";}
+  // Aucune reponse de la zone pour l'instant : on attend, avec un plafond.
+  var now=Date.now();
+  if(!_nearbyAttenteDepuis)_nearbyAttenteDepuis=now;
+  var plafond=window._fbLoading?45000:10000;
+  var reste=_nearbyAttenteDepuis+plafond-now;
+  if(reste>0&&(window._fbLoading||!window._fbDernierEchec)){
+    if(!_nearbyAttenteMinuteur)_nearbyAttenteMinuteur=setTimeout(function(){
+      _nearbyAttenteMinuteur=null;
+      try{renderNearby();}catch(e){}
+    },reste+50);
+    return "cherche";
+  }
+  return "horsligne";
+}
+/* Le reseau revient : 90-demarrage.js relance la requete des magasins. La
+   carte repart en attente, avec un plafond neuf, au lieu de garder « pas de
+   reseau » pendant que les magasins arrivent. */
+window.addEventListener("online",function(){
+  _nearbyAttenteDepuis=0;
+  setTimeout(function(){try{renderNearby();}catch(e){}},50);
+});
 function renderNearby(){
   try{if(window.renderPourToi)renderPourToi();}catch(e){}   /* « Pour toi » se redessine avec « Près de toi » : meme position, memes declencheurs */
   try{if(window.renderVitrine)renderVitrine();}catch(e){}   /* idem pour la découverte du jour et les saveurs (app/85-vitrine.js) */
@@ -16468,19 +16509,67 @@ function renderNearby(){
     return;
   }
 
-  // \u2500\u2500 ETAT B : position OK mais zone quasi vide \u2014 l'auto-import OSM la remplit.
-  if(near.length<3){
+  // \u2500\u2500 ETAT B : position OK mais zone quasi vide.
+  /* « ON EXPLORE TA ZONE… » N'EST DIT QUE SI QUELQUE CHOSE CHERCHE VRAIMENT.
+     Mesure du 23/12/2026 (tour des etats, T-018) : zone sans magasin connu,
+     reseau coupe, la carte promettait encore « Reviens dans un instant » avec
+     l'onde 30 s plus tard, alors que l'import OpenStreetMap avait echoue et
+     que rien ne se remplirait. On distingue donc quatre cas (nearbyPhaseZone) :
+     on cherche (l'onde, comme avant) ; pas de reseau ; la recherche a echoue ;
+     ou la zone a repondu et personne n'y connait de magasin. Les trois
+     derniers disent la verite et proposent une action. */
+  /* Un ou deux magasins connus et plus rien ne cherche : on les montre (etat A)
+     plutot que de dire « aucun magasin » ou d'attendre pour rien. */
+  var phase=near.length<3?nearbyPhaseZone():"";
+  if(near.length<3&&(phase==="cherche"||!near.length)){
     var b=document.createElement("div");
-    b.innerHTML=magoLoader(false)+   // l'onde : la zone se remplit, on attend vraiment
-      '<div style="font-size:13.5px;font-weight:700;color:var(--s1);line-height:1.35;margin-bottom:4px">On explore ta zone\u2026</div>'+
-      '<div style="font-size:12px;color:var(--s2);line-height:1.4;margin-bottom:12px">Magofeed recense les magasins autour de toi. Reviens dans un instant \u2014 ou pars explorer la carte.</div>';
+    var titreB,sousB;
+    if(phase==="cherche"){
+      titreB=tr("On explore ta zone\u2026");
+      sousB=tr("Magofeed recense les magasins autour de toi. Reviens dans un instant \u2014 ou pars explorer la carte.");
+    }else if(phase==="horsligne"){
+      titreB=tr("Pas de réseau pour l'instant");
+      sousB=tr("Les magasins autour de toi s'afficheront quand la connexion reviendra.");
+    }else if(phase==="echec"){
+      titreB=tr("La recherche des magasins n'a pas abouti");
+      sousB=tr("Réessaie dans un moment, ou ajoute un magasin que tu connais.");
+    }else{
+      titreB=tr("Aucun magasin connu ici pour l'instant");
+      sousB=tr("Sois le premier à en ajouter un \u2014 toute la communauté le verra.");
+    }
+    b.innerHTML=(phase==="cherche"?magoLoader(false):"")+   // l'onde : seulement quand on attend vraiment
+      '<div style="font-size:13.5px;font-weight:700;color:var(--s1);line-height:1.35;margin-bottom:4px">'+sanitize(titreB)+'</div>'+
+      '<div style="font-size:12px;color:var(--s2);line-height:1.4;margin-bottom:12px">'+sanitize(sousB)+'</div>';
+    var rowB=document.createElement("div");rowB.style.cssText="display:flex;gap:8px";
+    /* Ajouter un magasin : l'action utile quand on n'attend plus rien. Pas
+       hors ligne — l'ajout a besoin de la carte et du serveur. L'ajout vit
+       dans la carte (son centre = ce qu'on regarde) : on l'ouvre, puis on
+       ouvre le formulaire des que la carte existe. */
+    if(phase==="vide"||phase==="echec"){
+      var ab=document.createElement("div");
+      ab.setAttribute("role","button");ab.setAttribute("tabindex","0");ab.setAttribute("aria-label",tr("Ajouter un magasin"));
+      ab.style.cssText="flex:1;text-align:center;padding:11px;border-radius:13px;background:var(--s1);color:var(--app-bg);font-size:13px;font-weight:800;cursor:pointer";
+      ab.textContent=tr("Ajouter un magasin");
+      ab.onclick=function(){
+        playSound("pop");
+        openExploreMap();
+        var essais=0;
+        (function attendreCarte(){
+          if(window.exploreMap||(typeof exploreMap!=="undefined"&&exploreMap)){try{exploreAddStore();}catch(e){}return;}
+          if(++essais<40)setTimeout(attendreCarte,200);
+        })();
+      };
+      ab.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();ab.onclick();}};
+      rowB.appendChild(ab);
+    }
     var eb=document.createElement("div");
-    eb.setAttribute("role","button");eb.setAttribute("tabindex","0");eb.setAttribute("aria-label","Explorer la carte des magasins");
-    eb.style.cssText="text-align:center;padding:11px;border-radius:13px;border:1.5px solid var(--border);color:var(--s1);font-size:13px;font-weight:800;cursor:pointer";
+    eb.setAttribute("role","button");eb.setAttribute("tabindex","0");eb.setAttribute("aria-label",tr("Explorer la carte"));
+    eb.style.cssText="flex:1;text-align:center;padding:11px;border-radius:13px;border:1.5px solid var(--border);color:var(--s1);font-size:13px;font-weight:800;cursor:pointer";
     eb.textContent=tr("Explorer la carte");
     eb.onclick=function(){playSound("pop");openExploreMap();};
-    eb.onkeydown=function(ev){if(ev.key==="Enter"){eb.onclick();}};
-    b.appendChild(eb);card.appendChild(b);
+    eb.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();eb.onclick();}};
+    rowB.appendChild(eb);
+    b.appendChild(rowB);card.appendChild(b);
     if(window.vitrinePoserRadar&&vitrinePoserRadar(host,card,"zone-vide",{}))return;
     host.innerHTML="";host.appendChild(card);
     return;
@@ -20814,9 +20903,11 @@ function populateClusterMarkers(cluster){
     enGrand=!!(bx&&bx.classList.contains("map-fullscreen"));
   }catch(e){}
   if(!enGrand&&stores.length>12){
-    stores=stores.slice().sort(function(a,b){
-      var ca=magasinConfirmePour(a,curSel.id)?1:0, cb=magasinConfirmePour(b,curSel.id)?1:0;
-      if(ca!==cb)return cb-ca;
+    /* Les absents ne sont pas epingles (voir plus bas) : on les retire
+       AVANT de couper a douze, sinon ils prenaient la place d'un possible. */
+    stores=stores.filter(function(s){return statutStockPour(s,curSel.id)!=="no";}).sort(function(a,b){
+      var ra=rangStatut(statutStockPour(a,curSel.id)), rb=rangStatut(statutStockPour(b,curSel.id));
+      if(ra!==rb)return rb-ra;
       return (a.dist||9e9)-(b.dist||9e9);
     }).slice(0,12);
   }
@@ -20835,10 +20926,7 @@ function populateClusterMarkers(cluster){
     // ROUGE barre = elle n'y est PAS (signalee absente, ou magasin affiche en mode
     // "autour de moi" alors qu'il ne l'a pas — un Lidl a cote ne doit jamais
     // laisser croire qu'il a un Mountain Dew)
-    var hasDrink=curSel?magasinALaBoisson(s,curSel.id):true;
-    var conf=curSel?((s.confirmations||{})[curSel.id]||0):0;
-    var sure=curSel?magasinConfirmePour(s,curSel.id):false;
-    var status=_repli?"autour":((!hasDrink||conf<0)?"no":(sure?"sure":"maybe"));
+    var status=_repli?"autour":(curSel?statutStockPour(s,curSel.id):"maybe");
     // Filtre "en stock seulement" : on ne garde QUE les magasins qui l'ont vraiment
     // (vert coche), pour savoir ou ALLER a coup sur plutot qu'ou essayer.
     if(window._mapInStockOnly&&status!=="sure")return;
@@ -23813,12 +23901,12 @@ function renderStoreList(){
        — mais l'etiquette perd son aplomb et dit depuis quand. Le catalogue
        verifie a la main echappe a la peremption : ce n'est pas une observation
        de passage, c'est un referencement. */
-    var perime=!!(fr&&fr.f<=0.4)&&!storeVerifiedFor(s,sid);
-    var isSure=(storeVerifiedFor(s,sid)||confN>0)&&!perime;
-    var isNo=confN<0;
-    var stCol=isSure?"#16a34a":(isNo?"#dc2626":"#f59e0b");
-    var stBg=isSure?"#f0fdf4":(isNo?"#fef2f2":"#fffbeb");
-    var stTxt=isSure?"#15803d":(isNo?"#b91c1c":"#b45309");
+    /* Le statut est celui des pins (statutStockPour), plus une formule a
+       part : un magasin du catalogue que des gens disent vide etait vert ici
+       et absent de la carte. */
+    var _pa=pastilleStatut(s,sid);
+    var _st=_pa.st;
+    var stCol=_pa.col, stBg=_pa.bg, stTxt=_pa.txt;
     /* LA PASTILLE DIT AUSSI D'OU VIENT L'INFORMATION.
        Avant, un magasin referencé au catalogue de son enseigne affichait
        « En stock » — puis, trente pixels plus bas, un second badge
@@ -23828,7 +23916,8 @@ function renderStoreList(){
        Un seul mot desormais : « En stock » quand des gens l'ont vu sur place,
        « Au catalogue » quand c'est l'enseigne qui le reference. La nuance est
        portee la ou elle est lue, et le badge separe n'existe plus. */
-    var vuParDesGens=confN>0&&!perime;
+    /* (Le mot est choisi par pastilleStatut, partagee avec la liste sous la
+       carte Explorer : les deux listes ne peuvent plus dire deux choses.) */
     /* CINQUIEME LIBELLE DU MEME ELEMENT : « Annonce par Pales ».
        Il suit exactement le precedent raconte juste au-dessus — la nuance est
        portee par LE MOT, pas par un second badge. Et le nom de la marque est
@@ -23839,10 +23928,11 @@ function renderStoreList(){
        Aucune couleur nouvelle : l'ambre dit deja « pas verifie », et c'est
        exactement ce que dit une annonce. stIco reste « ? ». Le libelle est
        borne a l'ecriture (14 caracteres de marque), donc rien a tronquer ici. */
-    var _decl=(!isSure&&!isNo&&!perime&&window.declarationPour)?window.declarationPour(s,sid):null;
-    var stLbl=isSure?(vuParDesGens?"En stock":"Au catalogue"):(isNo?"Absente":(perime?"\u00c0 reconfirmer":(_decl?trh("Annonc\u00e9 par {m}",{m:_decl.marque}):"\u00c0 v\u00e9rifier")));
-    var stIco=isSure?"✓":(isNo?"✕":"?");
+    /* tr() : la pastille restait en francais dans les dix autres langues
+       (mesure le 22/12, essai-liste-carte-statuts, epreuve 6). */
+    var stLbl=_pa.lbl, stIco=_pa.ico;
     var div=document.createElement("div");div.className="store-card";
+    div.setAttribute("data-statut",_st);
     div.style.borderLeft="4px solid "+stCol;
     div.innerHTML='<div class="store-top">'+
       '<div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;cursor:pointer" onclick="openStoreDetail(\''+storeIdStr.replace(/'/g,"\\'")+'\')">'+
@@ -23855,7 +23945,7 @@ function renderStoreList(){
         '<div style="flex:1;min-width:0">'+
           '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">'+
             '<div class="store-name">'+sanitize(s.name)+'</div>'+
-            '<span style="flex-shrink:0;display:inline-flex;align-items:center;gap:3px;padding:2px 9px;border-radius:999px;background:'+stBg+';color:'+stTxt+';font-size:10px;font-weight:800;letter-spacing:.2px;white-space:nowrap">'+stIco+' '+stLbl+'</span>'+
+            '<span style="flex-shrink:0;display:inline-flex;align-items:center;gap:3px;padding:2px 9px;border-radius:999px;background:'+stBg+';color:'+stTxt+';font-size:10px;font-weight:800;letter-spacing:.2px;white-space:nowrap">'+stIco+' '+sanitize(tr(stLbl))+'</span>'+
             (storePrice?'<span class="pchip'+(estMoinsCher?' best':'')+'">'+storePrice+(estMoinsCher?' \u00b7 le moins cher':'')+'</span>':"")+
           '</div>'+
           '<div class="store-meta"><span>'+dist+'</span><span>·</span>'+
@@ -27181,15 +27271,24 @@ function autoImportZone(cLat,cLng){
      banniere affichait « Aucun magasin dans cette zone » — le message du cas
      « on n'a rien cherche » — alors que la recherche tournait. */
   window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
+  /* L'accueil a pu se dessiner sur la reponse vide de la zone juste avant
+     ce depart : il repasse en attente, puisque maintenant on cherche (T-032). */
+  try{renderNearby();}catch(e){}
   var _marquerFaite=function(){
     zones[cell]=Date.now();
     try{localStorage.setItem("magoAutoZones",JSON.stringify(zones));}catch(e){}
   };
   var _marquerEchec=function(){
+    /* Un echec met fin a l'import : on le dit AVANT de redessiner, sinon
+       l'accueil se croyait encore en recherche et gardait l'onde. */
+    _autoImportBusy=false;
     echecs[cell]=Date.now();
     try{localStorage.setItem("magoAutoEchecs",JSON.stringify(echecs));}catch(e){}
     window._exploreDerniereRecherche={etat:"echec",quand:Date.now()};
     try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
+    /* La carte « Autour de toi » de l'accueil aussi : sans ce rendu, elle
+       gardait « On explore ta zone… » apres l'echec, pour toujours (T-032). */
+    try{renderNearby();}catch(e){}
   };
   /* Quand OpenStreetMap en connait moins de cinq, on demande au serveur
      d'interroger Overture Maps. Une fois par mois par zone, quel que soit le
@@ -27204,7 +27303,7 @@ function autoImportZone(cLat,cLng){
      repondu -> faite ; tout le reste -> echec note, nouvel essai dans dix
      minutes. */
   var _relaisMonde=function(nOsm,osmRate){
-    if(nOsm>=5){ _marquerFaite(); _autoImportBusy=false; return; }
+    if(nOsm>=5){ _marquerFaite(); _autoImportBusy=false; try{renderNearby();}catch(e){} return; }
     if(!window.fbChercherCommercesMonde){ _marquerEchec(); _autoImportBusy=false; return; }
     window._exploreDerniereRecherche={etat:"monde",quand:Date.now()};
     try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
@@ -27241,6 +27340,7 @@ function autoImportZone(cLat,cLng){
         _marquerEchec();
       }
       try{if(typeof exploreStatutHonnete==="function")exploreStatutHonnete();}catch(e){}
+      try{renderNearby();}catch(e){}   // l'accueil quitte l'attente (T-032)
     }).catch(function(){
       _autoImportBusy=false;
       _marquerEchec();
@@ -28911,7 +29011,7 @@ function renderInStockArrows(){
     var tx=Math.cos(ang),ty=Math.sin(ang);
     var scale=Math.min(Math.abs(tx)<1e-6?1e9:hw/Math.abs(tx),Math.abs(ty)<1e-6?1e9:hh/Math.abs(ty));
     var ex=cx+tx*scale,ey=cy+ty*scale;
-    var sure=storeVerifiedFor(s,did)||((s.confirmations||{})[did]||0)>0;
+    var sure=statutStockPour(s,did)==="sure";
     var col=sure?"#16a34a":brandColor(s.brand);
     var a=document.createElement("div");
     a.setAttribute("role","button");a.setAttribute("aria-label","Aller vers "+s.name);
@@ -29179,7 +29279,20 @@ function renderExploreSheet(list){
   var el=document.getElementById("explore-sheet-list");if(!el)return;
   var title=document.getElementById("explore-sheet-title");
   var arr=(list||[]).filter(function(s){return typeof s.lat==="number";}).slice();
-  arr.sort(function(a,b){return (a.dist==null?9e9:a.dist)-(b.dist==null?9e9:b.dist);});
+  /* SUR D'ABORD, COMME LA FICHE (T-017). Ouverte sur une boisson, cette liste
+     etait triee par distance seule : le magasin le plus proche venait en tete
+     meme quand des gens avaient dit qu'il ne l'avait pas, et un vert a 900 m
+     se retrouvait cinquieme. Elle suit desormais l'ordre de « Magasins
+     proches » : ceux qui l'ont, puis les pistes, puis les absents — la
+     distance departage chaque groupe. */
+  var _didTri=exploreFilter?exploreFilter.drinkId:null;
+  arr.sort(function(a,b){
+    if(_didTri!=null){
+      var r=rangStatut(statutStockPour(b,_didTri))-rangStatut(statutStockPour(a,_didTri));
+      if(r)return r;
+    }
+    return (a.dist==null?9e9:a.dist)-(b.dist==null?9e9:b.dist);
+  });
   /* ON NE CACHE PAS CE QU'ON A ECARTE. Puce « Ouvert » allumee, les magasins
      aux horaires inconnus ne sont pas dans la liste : le dire est toute la
      difference entre un filtre et un mensonge par omission. Le titre reste
@@ -29239,6 +29352,8 @@ function renderExploreSheet(list){
       var pa=getStorePrice(a,_did),pb=getStorePrice(b,_did);
       var va=(typeof pa==="number"&&pa>0)?pa:1e9,vb=(typeof pb==="number"&&pb>0)?pb:1e9;
       if(va!==vb)return va-vb;
+      var r=rangStatut(statutStockPour(b,_did))-rangStatut(statutStockPour(a,_did));
+      if(r)return r;
       return (a.dist==null?9e9:a.dist)-(b.dist==null?9e9:b.dist);
     });
   }
@@ -29274,9 +29389,15 @@ function renderExploreSheet(list){
     var isCheap=(pr!=null&&!_prMort&&pr===_minP&&_prices.length>1);
     var prTxt=(pr!=null)?(pr.toFixed(2).replace(/\.?0+$/,"")+"€"):"";
     var cheapBadge=isCheap?'<span style="flex-shrink:0;font-size:9px;font-weight:800;color:#16a34a;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:999px;padding:1px 6px">MOINS CHER</span>':'';
+    /* LA MEME PASTILLE QUE LA FICHE, la ou le doigt choisit son magasin. Sans
+       elle, la liste sous la carte ne disait pas lequel a la boisson : il
+       fallait retrouver le pin vert sur la carte, puis le nom dans la liste.
+       Pleine, jamais en voile (« transparent, fade », Ilias, 12/12). */
+    var _pa=_did?pastilleStatut(s,_did):null;
+    var stBadge=_pa?'<span data-statut="'+_pa.st+'" style="flex-shrink:0;display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;background:'+_pa.bg+';color:'+_pa.txt+';font-size:10px;font-weight:800;letter-spacing:.2px;white-space:nowrap">'+_pa.ico+' '+sanitize(tr(_pa.lbl))+'</span>':'';
     return '<div class="exsheet-row" onclick="exploreSheetPick(\''+idEsc+'\')" role="button" tabindex="0">'+
       '<div style="width:38px;height:38px;border-radius:11px;background:var(--bg2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;overflow:hidden">'+storeIconHTML(s)+'</div>'+
-      '<div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:6px"><div style="font-size:13.5px;font-weight:800;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(s.name)+'</div>'+cheapBadge+'</div><div style="font-size:11px;color:var(--s2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sub+'</div></div>'+
+      '<div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:6px"><div style="font-size:13.5px;font-weight:800;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(s.name)+'</div>'+stBadge+cheapBadge+'</div><div style="font-size:11px;color:var(--s2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sub+'</div></div>'+
       '<div style="flex-shrink:0;text-align:right;min-width:46px">'+
         (_did?'<div onclick="event.stopPropagation();quickPrice(\''+idEsc+'\','+_did+')" role="button" tabindex="0" aria-label="Ajouter ou modifier le prix" style="cursor:pointer">'+
           (prTxt?'<div style="font-size:13.5px;font-weight:800;color:'+(isCheap?"#16a34a":(_prMort?"var(--s2)":"var(--s1)"))+'" title="'+attr(_prT?("Prix relev\u00e9 "+jourGrossier(_prT)):"Prix relev\u00e9 par la communaut\u00e9")+'">'+prTxt+'</div>':'<div style="font-size:10.5px;font-weight:800;color:#c69a57">+ prix</div>')+
@@ -30329,7 +30450,7 @@ function exploreLoadStores(useCache){
     }
     // En-tete (nom boisson + compteurs) et filtres chips (En stock / Ouvert / < 1 km)
     var _drinkTotal=list.length;
-    var _sureCount=exploreFilter?list.filter(function(s){var did=exploreFilter.drinkId;return storeVerifiedFor(s,did)||((s.confirmations||{})[did]||0)>0;}).length:undefined;
+    var _sureCount=exploreFilter?list.filter(function(s){return statutStockPour(s,exploreFilter.drinkId)==="sure";}).length:undefined;
     // Enseignes presentes (vendeurs si une boisson est ciblee, sinon toutes) pour le selecteur.
     window._exploreBrands=Array.from(new Set(list.filter(function(s){return !exploreFilter||s._hasDrink;}).map(function(s){return s.brand;}).filter(Boolean))).sort();
     try{list=exploreApplyChips(list);}catch(eChip){}
@@ -30353,7 +30474,7 @@ function exploreLoadStores(useCache){
         return _placable(s)&&(s._hasDrink||(s.drinks||[]).some(function(id){return Number(id)===Number(_did2);}));
       }).length;
       _sureCount=list.filter(function(s){
-        return _placable(s)&&(storeVerifiedFor(s,_did2)||((s.confirmations||{})[_did2]||0)>0);
+        return _placable(s)&&statutStockPour(s,_did2)==="sure";
       }).length;
     }
     /* ── Ce qu'on compte doit etre ce qu'on voit ──────────────────────────
@@ -30377,7 +30498,7 @@ function exploreLoadStores(useCache){
           return _placable(s)&&(s._hasDrink||(s.drinks||[]).some(function(id){return Number(id)===Number(_did2);}));
         }).length;
         _sureCount=list.filter(function(s){
-          return _placable(s)&&(storeVerifiedFor(s,_did2)||((s.confirmations||{})[_did2]||0)>0);
+          return _placable(s)&&statutStockPour(s,_did2)==="sure";
         }).length;
       }
       /* « N ouverts · M inconnus » : les ouverts etaient comptes sur l'ecran,
@@ -30483,9 +30604,12 @@ function exploreLoadStores(useCache){
       var pc=s.brand?brandColor(s.brand):"#c69a57";
       var ini=((s.brand||s.name||"?").trim().charAt(0)||"?").toUpperCase();
       var did=exploreFilter?exploreFilter.drinkId:null;
-      var hasDrink=exploreFilter?!!s._hasDrink:true;
-      var conf=did?((s.confirmations||{})[did]||0):0;
-      var sure=did?(hasDrink&&(storeVerifiedFor(s,did)||conf>0)):false;
+      /* Meme statut que la liste dessous et que la fiche (statutStockPour).
+         Un magasin que les gens disent vide se dessine comme un magasin qui
+         ne la porte pas — en retrait — et non plus comme une piste. */
+      var _stEx=did?statutStockPour(s,did):"maybe";
+      var hasDrink=exploreFilter?(!!s._hasDrink&&_stEx!=="no"):true;
+      var sure=did?(_stEx==="sure"):false;
       /* On n'attenue le point que si la fermeture est un FAIT. Une fermeture
          devinee d'apres l'enseigne faisait disparaitre a moitie un magasin
          peut-etre grand ouvert : la carte mentait a l'oeil. */
@@ -32698,8 +32822,8 @@ function magasinOuAller(did){
   // Le but de l'app : t'envoyer la ou elle EST. Priorite aux magasins SURS
   // (catalogue verifie / confirmations / scans), puis au plus proche.
   cands.sort(function(a,b){
-    var sa=(storeVerifiedFor(a,did)||((a.confirmations||{})[did]||0)>0)?1:0;
-    var sb=(storeVerifiedFor(b,did)||((b.confirmations||{})[did]||0)>0)?1:0;
+    var sa=statutStockPour(a,did)==="sure"?1:0;
+    var sb=statutStockPour(b,did)==="sure"?1:0;
     if(sa!==sb)return sb-sa;
     return (a.dist||9e9)-(b.dist||9e9);
   });
@@ -32712,7 +32836,7 @@ function openGmaps(){
   var cands=magasinOuAller(did);
   if(!cands.length){toast("Aucun magasin ouvert avec cette boisson par ici");playSound("err");return;}
   var s=cands[0];
-  var sure=storeVerifiedFor(s,did)||((s.confirmations||{})[did]||0)>0;
+  var sure=statutStockPour(s,did)==="sure";
   toast((sure?"✓ ":"")+s.name+(s.dist?" \u00b7 "+fmtDist(s.dist):""));
   showRouteToStore(s.lat,s.lng,s);
 }
@@ -33756,9 +33880,7 @@ function drinkReponseHTML(stores){
   var sur=null;
   for(var i=0;i<stores.length&&!sur;i++){
     var st=stores[i];
-    var fr=freshnessInfo(st,sid);
-    var perime=!!(fr&&fr.f<=0.4)&&!storeVerifiedFor(st,sid);
-    if((storeVerifiedFor(st,sid)||confBornee(st,sid)>0)&&!perime)sur=st;
+    if(statutStockPour(st,sid)==="sure")sur=st;
   }
   var s0=sur||stores[0];
   var dist=(typeof s0.dist==="number"&&s0.dist>0)
@@ -34769,21 +34891,74 @@ function storeVerifiedFor(s,did){
    confirmes, la puce de la liste gardait tout magasin ou la boisson etait
    rattachee. Meme mot, meme pastille verte, deux reponses — celle de la liste
    promettait un stock qui n'avait jamais ete vu par personne. */
+/* ══ « EN STOCK » NE DIT PAS UN SOUVENIR, NI CE QUE LES GENS DEMENTENT ══════
+   Deux cas, mesures le 22/12/2026 sur des magasins fabriques
+   (outils/essai-liste-carte-statuts.mjs), ou la liste de la fiche et les
+   cartes se contredisaient sur le MEME magasin :
+     - une confirmation vieille de trente jours ou plus : la liste disait
+       « A reconfirmer » en orange, les deux cartes posaient un pin vert
+       coche, et le tri la mettait en tete comme une certitude ;
+     - un magasin du catalogue de l'enseigne que des gens ont depuis signale
+       absent (compte net negatif) : la liste le peignait en vert « Au
+       catalogue », l'apercu de carte ne l'epinglait meme pas.
+   La liste avait raison les deux fois. La regle vit donc ICI, une fois, et
+   tout ce qui dit « vert » la suit. Le catalogue verifie echappe toujours a
+   la peremption : c'est un referencement, pas une observation de passage. */
 function magasinConfirmePour(s,did){
   if(!s||did==null)return false;
   if(!magasinALaBoisson(s,did))return false;
   var conf=Number((s.confirmations||{})[did]||0);
-  return storeVerifiedFor(s,did)||conf>0;
+  if(conf<0)return false;
+  if(storeVerifiedFor(s,did))return true;
+  if(!(conf>0))return false;
+  var fr=freshnessInfo(s,did);
+  return !(fr&&fr.f<=0.4);
 }
+/* ══ TROIS STATUTS, UNE SEULE REPONSE (T-017) ═══════════════════════════════
+   « sure » : quelqu'un l'y a vue recemment, ou le catalogue verifie de
+   l'enseigne la porte — pin vert coche, pastille « En stock ».
+   « no » : le magasin ne la porte pas, ou les gens disent qu'elle n'y est
+   pas — pin grise, pastille rouge « Absente ».
+   « maybe » : tout le reste, une piste — pin de marque, pastille orange.
+   La carte Explorer, la liste qui glisse dessous, l'apercu de la fiche et la
+   liste « Magasins proches » calculaient chacune la leur, recopiee en ligne :
+   quatre formules, et un meme magasin vert ici, orange la. Elles appellent
+   toutes celle-ci desormais. */
+function statutStockPour(s,did){
+  if(!s||did==null)return "maybe";
+  if(!magasinALaBoisson(s,did))return "no";
+  if(Number((s.confirmations||{})[did]||0)<0)return "no";
+  return magasinConfirmePour(s,did)?"sure":"maybe";
+}
+window.statutStockPour=statutStockPour;
+/* L'ordre « sur d'abord » : 2 sur, 1 possible, 0 absent. */
+function rangStatut(st){return st==="sure"?2:(st==="no"?0:1);}
+window.rangStatut=rangStatut;
+/* LA PASTILLE DU STATUT, PARTOUT LA MEME : meme mot, meme couleur, meme
+   signe dans la liste de la fiche et dans la liste sous la carte Explorer.
+   Le MOT porte la nuance (« Au catalogue », « A reconfirmer », « Annonce
+   par … ») ; la COULEUR ne porte que les trois statuts de la carte. */
+function pastilleStatut(s,did){
+  var st=statutStockPour(s,did);
+  var confN=confBornee(s,did);
+  var fr=freshnessInfo(s,did);
+  var perime=!!(fr&&fr.f<=0.4)&&!storeVerifiedFor(s,did);
+  var decl=(st==="maybe"&&!perime&&window.declarationPour)?window.declarationPour(s,did):null;
+  var lbl=st==="sure"?((confN>0&&!perime)?"En stock":"Au catalogue")
+    :(st==="no"?"Absente":(perime?"\u00c0 reconfirmer":(decl?trh("Annonc\u00e9 par {m}",{m:decl.marque}):"\u00c0 v\u00e9rifier")));
+  return {st:st,lbl:lbl,ico:st==="sure"?"\u2713":(st==="no"?"\u2715":"?"),
+    col:st==="sure"?"#16a34a":(st==="no"?"#dc2626":"#f59e0b"),
+    bg:st==="sure"?"#f0fdf4":(st==="no"?"#fef2f2":"#fffbeb"),
+    txt:st==="sure"?"#15803d":(st==="no"?"#b91c1c":"#b45309")};
+}
+window.pastilleStatut=pastilleStatut;
 function sortedStores(stores){var arr=stores.slice();if(curSort==="distance")arr.sort(function(a,b){return(a.dist||999)-(b.dist||999);});else if(curSort==="open")arr.sort(function(a,b){return openScore(b)-openScore(a);});else if(curSort==="trust")arr.sort(function(a,b){var id=curSel?curSel.id:0;return confBornee(b,id)-confBornee(a,id);});
-  // Ordre : SURS (catalogue verifie / confirmations positives) > probables > signalees absentes
+  // Ordre : SURS > probables > signalees absentes (en dernier, mais VISIBLES :
+  // un seul "non" ne doit pas effacer une vraie dispo). Le statut est celui
+  // des pins de la carte (statutStockPour) : une confirmation perimee, orange
+  // dans la liste, ne passe plus devant un vert parce qu'elle est plus proche.
   if(curSel){var did=curSel.id;arr.sort(function(a,b){
-    function rank(s){
-      var c=(s.confirmations||{})[did]||0;
-      if(c<0)return -1; // signalee absente : en dernier, mais VISIBLE (un seul "non" ne doit pas effacer une vraie dispo)
-      return (storeVerifiedFor(s,did)||c>0)?1:0;
-    }
-    return rank(b)-rank(a);});}
+    return rangStatut(statutStockPour(b,did))-rangStatut(statutStockPour(a,did));});}
   return arr;}
 
 /* ================================

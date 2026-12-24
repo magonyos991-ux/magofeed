@@ -231,25 +231,31 @@ contenant / C silhouette fine, marque a la verticale) : la A. B coupe les noms l
 C se lit la tete penchee et reste un baton dans la liste. A garde la forme du produit, le nom en grand dans la carte, zero logo imite.
 
 ## T-017 · Liste et recherche de magasins
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - depend: T-013
 - source: Ilias 11/12 — « la recherche des magasins avec les pins » ; prolonge T-012/T-013
-- branche:
-- preuve:
+- branche: auto/t-017
+- preuve: outils/essai-liste-carte-statuts.mjs rouge avant (6/18), vert ×3 après (19/19, épreuve 6b ajoutée : pastilles de la fiche en français dans les autres langues) ; branché dans pages.yml ; porte et contrôle indépendant : voir pilotage/etat/
 Cohérence entre la liste et la carte (mêmes 3 statuts, même ordre « sûr d'abord »). Méthode commune.
+Choix (3 pistes pesées par écrit) : 1. la même pastille que la fiche dans chaque ligne de la liste sous la carte, et
+le tri « sûr d'abord » partout ; 2. la liste coupée en trois sections titrées (en rayon / possibles / ne l'ont pas) ;
+3. une simple barre de couleur à gauche de chaque ligne. La 1 : l'info utile d'abord, le même mot et la même couleur
+que la fiche (rien à réapprendre), aucune hauteur ajoutée (rien d'empilé), couleurs pleines (règle anti-fade).
+Fond : une seule fonction (statutStockPour) remplace quatre formules recopiées ; une confirmation de 30 jours et plus
+n'est plus verte nulle part, un magasin du catalogue que les gens disent vide est « Absente » partout.
 
 ## T-018 · Tour du propriétaire : écrans vides, chargements, erreurs
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - depend: T-003
 - source: demande initiale d'Ilias §9 (écrans vides, de chargement, messages d'erreur)
-- branche:
-- preuve:
+- branche: auto/t-018
+- preuve: outils/tour-etats.mjs (17 états × 3 variantes, 51/51 joués le 23/12) ; liste dans pilotage/ETATS.md : 6 défauts → T-038 à T-043 (créées sous T-032 à T-037, numéros réservés à Ilias, renumérotées le 24/12) ; contrôle indépendant REFUSE d'abord (E3 incomplet, magasin « vide » qui ne l'était pas), corrigé ; outils/essai-etats.mjs rouge avant (ni liste ni outil), vert après
 Capturer chaque état vide / chargement / erreur de l'app, en faire la liste, et créer une tâche par défaut trouvé.
 Ne rien corriger dans cette tâche-ci : elle produit des tâches (avec leur source), pas du code.
 
@@ -514,4 +520,81 @@ Lecture `d.domaine||"boisson"`, point d'entrée unique, aucune migration. Essai 
 firestore-reseau, carte-fond, recherche-rendu sont verts ici depuis T-010 ; carte-demontee y sort en 2 (chargeur non éprouvé sans cdnjs) : vérifier sur un runner qu'une adresse Leaflet cassée le rend rouge, mais dehors dans pages.yml.
 Les passer trois fois, puis les brancher un par un et regarder le premier run GitHub (réseau ouvert, cdnjs et gstatic joignables).
 carte-boisson sort en 2 ici (Leaflet de cdnjs introuvable) : sa section 7 ne se mesure que sur un runner.
+
+## T-038 · Accueil : « On explore ta zone… » reste affiché pour toujours
+- statut: fait
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E1 (mesuré le 23/12 : toujours là après 30 s, réseau coupé, zone vide ou muette)
+- branche: auto/t-032
+- preuve: outils/essai-accueil-zone-vide.mjs — 4/10 avant (6 rouges), 10/10 ×3 après ; branché dans pages.yml. Quatre cas (nearbyPhaseZone) : on cherche vraiment (onde, plafond 45 s si la requête est en vol, 10 s si rien n'est parti) / pas de réseau / recherche échouée / aucun magasin connu ; l'import OSM redessine l'accueil à son échec et à sa fin
+Carte « Autour de toi » (renderNearby, état B) : quand la zone a répondu vide et que l'import OpenStreetMap a échoué ou
+fini sans rien, dire la vérité (aucun magasin connu ici pour l'instant ; ou pas de réseau) avec une action (« Ajouter un
+magasin », « Explorer la carte »). Garder l'onde tant qu'une réponse est vraiment attendue. 10 langues. Essai : zone vide
+réseau coupé → plus de « On explore » après la fin de l'import ; zone qui se remplit → les magasins apparaissent.
+
+## T-039 · Carte : le bandeau du bas déborde de l'écran
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E2 (captures fiche-boisson-sans-magasin, carte-zone-vide, 23/12)
+- branche:
+- preuve:
+#explore-status est en white-space:nowrap : les messages longs sortent des deux côtés, coupés. Les laisser passer à la
+ligne dans une largeur bornée (écran − marges), centrés ; et ne pas l'empiler avec le message « La carte de fond ne
+répond pas » (un seul message à la fois, ou l'un au-dessus de l'autre sans chevauchement). Essai : bord gauche ≥ 8 px et
+bord droit ≤ 382 px en 390 px, en français et en allemand (phrases plus longues), aucun chevauchement avec un toast.
+
+## T-040 · États vides : textes restés en français dans les autres langues
+- statut: a-faire
+- autonomie: auto
+- priorite: 2
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E3 (mesuré en anglais le 23/12)
+- branche:
+- preuve:
+Liste complète dans pilotage/ETATS.md E3 : recherche (« Aucun résultat », « Proposer en photo » — vérifier TOUS les
+appels d'emptyStateHTML), carte et fiche boisson (« Enseigne ▾ », « N magasins ici », « N autour de toi », « 0 magasin · 0 vue
+en rayon · voir la fiche »), fiche magasin (« C'est mon magasin », « Ouvert · », « 1 min à pied », « N référencées »).
+Commencer par inventorier les phrases recollées (morceau traduit + nombre ou symbole) sur ces écrans. Règle du 13/12 :
+partout, dans les dix langues ; l'essai joue chaque état en anglais ET dans une autre langue.
+
+## T-041 · Fiche boisson sans fond de carte : message en double et liste « Chargement… »
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E4 (capture fiche-boisson sans Leaflet, 23/12)
+- branche:
+- preuve:
+Leaflet injoignable (première ouverture sans réseau) : « La carte n'a pas pu se charger » au centre ET « Carte
+indisponible — vérifie ta connexion » en bas ; la feuille « Magasins autour de toi » dit « Chargement… ». Mesurer d'abord
+combien de temps « Chargement… » reste ; attendu : un seul message, et la liste des magasins réellement montrée,
+comme l'en-tête le promet (« la liste reste accessible »).
+
+## T-042 · Pluriels « (s) » et « autour de toi » sans position
+- statut: a-faire
+- autonomie: auto
+- priorite: 4
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E5 (captures carte et récompenses, 23/12)
+- branche:
+- preuve:
+« 12 magasin(s) autour de toi », « 0 découverte(s) acceptée(s) · 0 confirmation(s) » : accorder selon le nombre (modèles
+singulier/pluriel traduits). Position refusée : l'en-tête de la carte ne dit pas « autour de toi ». Inventorier d'abord
+les « (s) » affichés à l'utilisateur (hors administration) et les traiter tous.
+
+## T-043 · Fiche d'un magasin inconnu : « 497 référencées »
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: T-018, pilotage/ETATS.md E6 (capture fiche-magasin-vide, 23/12)
+- branche:
+- preuve:
+Un magasin dont personne n'a signalé aucune boisson affiche « Boissons 497 · 497 référencées » et une liste « À confirmer ».
+D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). Si c'est voulu, le dire honnêtement
+(« personne n'a encore rien signalé ici · aide à vérifier ») au lieu de « référencées ». Méthode commune si le visuel change.
 
