@@ -117,6 +117,7 @@ await essai("G5b. un dessin garde ses couleurs quand le même est caché sur un 
   const v = document.createElement("div"); v.innerHTML = drinkIconHTML(d) + drinkCanSVG(d, 15) + drinkCanSVG(d, 15); document.body.appendChild(v);
   const refs = [...new Set((v.innerHTML.match(/url\((?:&quot;)?#[^)&"]+/g) || []).map(x => x.replace(/.*#/, "")))]; const bons = refs.filter(i => v.contains(document.getElementById(i))).length; const ids = [...v.querySelectorAll("[id]")].map(e => e.id);
   c.remove(); v.remove(); return { refs: refs.length, bons, doubles: ids.length - new Set(ids).size }; }, 0, r => r.refs >= 3 && r.bons === r.refs && r.doubles === 0);
+await essai("G5c. tout dessin porte ses dimensions (sans elles, Safari lui donne 0 pixel)", () => { const vus = {}, sans = []; DRINKS.forEach(d => { if (vus[d.brand]) return; vus[d.brand] = 1; const a = artPourBoisson(d); if (a && !/^\s*<svg[^>]* width=/.test(a)) sans.push(d.brand); }); return { marques: Object.keys(vus).length, sans: sans.length }; }, 0, r => r.marques > 500 && r.sans === 0);
 await essai("G6. la même boisson a la même image à l'accueil et dans la recherche", () => { const d = DRINKS.find(x => x.img && /fanta/i.test(x.brand)); return { photo: /<img/.test(vtArt(d)), saveur: /<img/.test(vtArt(d, true)) }; }, 0, r => r.photo && !r.saveur);
 
 ok("H. aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

@@ -1183,7 +1183,7 @@ Direction artistique validée, aucun redesign. Ce qui était un vrai défaut et 
   vues remplacés par la face du même produit, 28 sans meilleure photo passent au dessin (sansPhoto). Le détecteur lit des
   vignettes de 400 px : il peut en avoir manqué.
 - Dessin de secours : il sortait en carré BLANC dès que la même boisson était dessinée sur un écran caché (même « id » de
-  dégradé deux fois dans la page). Vu dans le moteur de Safari sur le site de test. Chaque dessin a désormais les siens.
+  dégradé deux fois dans la page), et dans Safari parce que le dessin n'avait pas de dimensions (0 pixel de large). Vu dans le moteur de Safari sur le site de test. Chaque dessin a désormais les siens.
 - Recommandation : rien n'est écrit avant « Confirmer ma recommandation » ; modifier et retirer ensuite.
 - Barre basse, halo du scanner, catégories dans l'en-tête fixe. Partage et « Y aller » pour un magasin connu de la carte seule.
 Preuve : outils/essai-finitions-prod.mjs (25 échecs sur main, tout vert ici).

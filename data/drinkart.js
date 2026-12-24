@@ -37,13 +37,20 @@ function artPourBoisson(d){
   if(b==="hata kosen"||b==="sangaria")b="ramune";
   var fn=ART[b]||ART["generique"];
   if(!fn)return null;
-  try{return svgIdsUniques(fn(d));}catch(e){return null;}
+  try{return svgTaille(svgIdsUniques(fn(d)));}catch(e){return null;}
 }
 /* UN DESSIN, SES PROPRES DEGRADES (24/12/2026). Les identifiants viennent de la
    boisson : la meme canette dessinee sur deux ecrans portait deux fois le meme
    « id ». Le navigateur prend le PREMIER de la page ; si cet ecran-la est cache
    (display:none), le degrade n'existe pas et la canette visible sort vide.
    Mesure sur le site de test : B'lue Litchi en carre blanc dans Tendances. */
+/* SAFARI donnait 0 pixel de large a un <svg> sans dimensions pose dans une boite
+   flex : le dessin existait, mais le carre restait blanc. Chrome, lui, devinait.
+   Des attributs, pas du style : toute regle CSS (height:100%;width:auto) gagne. */
+function svgTaille(svg){
+  if(!svg)return svg;
+  return svg.replace(/^\s*<svg\b([^>]*)>/,function(m,a){return /\swidth=/.test(a)?m:'<svg width="100%" height="100%"'+a+">";});
+}
 var _svgN=0;
 function svgIdsUniques(svg){
   if(!svg||svg.indexOf(" id=")<0)return svg;
