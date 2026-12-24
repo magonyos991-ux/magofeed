@@ -569,10 +569,12 @@ try{
         </div>
         <div onclick="openExploreMap()" role="button" tabindex="0" aria-label="Explorer la carte des magasins" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openExploreMap();}" style="flex-shrink:0;width:52px;border-radius:16px;background:var(--bg2);border:1.5px solid var(--border);box-shadow:0 2px 10px rgba(12,10,8,.06);display:flex;align-items:center;justify-content:center;color:var(--s1);cursor:pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg></div>
       </div>
+      <!-- Les categories sont dans l'en-tete depuis le 24/12/2026 : dans la page,
+           elles passaient sous lui au defilement, coupees en deux. -->
+      <div class="chips" id="cats-home"></div>
       <div style="height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);margin:0 -20px"></div>
     </div>
     <div class="scroll" style="padding-top:14px">
-      <div class="chips" id="cats-home"></div>
       <!-- ACCUEIL ÉPURÉ : l'essentiel d'abord — autour de toi, ce que tu attends
            (alertes + chasses), puis à découvrir. Le reste est plus bas. -->
       <div id="nearby-card" style="margin-bottom:16px"></div>
@@ -607,7 +609,7 @@ try{
       <div id="chasse-card"></div>
       <div id="deals-wrap"></div>
       <div id="top-rail-wrap" style="display:none">
-        <div class="sec-hd"><div class="t-section"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.14em"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3 2.5.5 5 2.5 5 5.5a4.5 4.5 0 1 1-9 0c0-1.15.43-2.2 1-3 .28.6.5 1.5 1.5 3z"/><path d="M12 2c1 3 4 4.5 4 8.5"/><path d="M12 2C8 5 6 8 6 11.5"/></svg> <span id="t-toprail">Les plus scannées</span></div></div>
+        <div class="sec-hd"><div class="t-section"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.14em"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3 2.5.5 5 2.5 5 5.5a4.5 4.5 0 1 1-9 0c0-1.15.43-2.2 1-3 .28.6.5 1.5 1.5 3z"/><path d="M12 2c1 3 4 4.5 4 8.5"/><path d="M12 2C8 5 6 8 6 11.5"/></svg> <span id="t-toprail">Les plus consultées · depuis le lancement</span></div></div>
         <div id="top-rail" style="display:flex;gap:10px;overflow-x:auto;padding:2px 2px 12px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch"></div>
       </div>
       </div><!-- /home-extras -->
@@ -830,6 +832,8 @@ try{
       </div>
       <div id="chasse-tendances" role="tabpanel" aria-labelledby="chasse-tab-tendances" style="display:none">
         <div id="chasse-recent" style="padding:0 20px 18px"></div>
+        <div style="padding:0 20px 8px"><span class="t-section" id="t-semaine" style="padding:0;font-size:15px">Les plus consultées · 7 derniers jours</span></div>
+        <div id="top-semaine" style="padding:0 20px 14px"></div>
         <div style="padding:0 20px 8px;display:flex;align-items:center;gap:7px"><span class="t-section" data-i18n="mostViewedSince" style="padding:0;font-size:15px">Les plus consultées · depuis le lancement</span></div>
         <div id="top-scanned" style="padding:0 20px 20px"></div>
       </div>
@@ -3038,7 +3042,8 @@ async function queryNearbyStores(lat, lng, radiusKm) {
 
 /* Anti-crash memoire : Safari tue la page quand la RAM explose ("l'app se
    relance toute seule"). Deux mesures : (1) on ne garde en memoire que les
-   ~1400 magasins les plus proches — largement assez pour l'usage, le reste se
+   ~4000 magasins les plus proches (1400 ecrit d'abord, mais jamais applique : la
+   liste brute repassait derriere) — largement assez pour l'usage, le reste se
    recharge a la demande ; (2) on retire des objets les champs jamais utilises
    par l'interface. */
 function slimStores(stores) {
@@ -3046,9 +3051,9 @@ function slimStores(stores) {
     delete s.reports; delete s.createdAt; delete s.updatedAt;
     delete s.osmImport; delete s.source;
   });
-  if (stores.length > 1400) {
+  if (stores.length > 4000) {
     stores.sort(function(a, b) { return (a.dist == null ? 9e9 : a.dist) - (b.dist == null ? 9e9 : b.dist); });
-    stores.length = 1400;
+    stores.length = 4000;
   }
   return stores;
 }
@@ -3084,7 +3089,13 @@ function applyStores(stores, banner, fromCache) {
      laissait passer les paires manuel/import (deux « Sweet Shop » a 14 m
      dans « Ou l'as-tu trouve ? »), alors que la carte explore, elle,
      dedoublonnait deja. */
-  window.STORES = fusionnerRayonEnseigne(slimStores(fusionnerDoublons(stores)));
+  /* LE RADAR COMPTAIT LES DOUBLONS (24/12/2026). La liste fusionnee etait bien
+     posee ici, puis l'evenement ci-dessous portait la liste BRUTE, que
+     l'accueil reprenait aussitot (STORES = e.detail). Mesure a Bockstael, meme
+     cercle de 5 km : 1 164 au Radar, 854 sur la carte. L'evenement, le temoin et
+     le cache portent maintenant la meme liste fusionnee. */
+  stores = fusionnerRayonEnseigne(slimStores(fusionnerDoublons(stores)));
+  window.STORES = stores;
   try{if(typeof checkWatches==="function")checkWatches();}catch(e){}
   window._fbStoresLoaded = stores;
   window._fbReady = true;
@@ -3158,7 +3169,7 @@ window.fbLoadNearbyStores = async function(lat, lng, radiusKm, opts) {
     }
     window._fbLastQuery = { lat: lat, lng: lng, radiusKm: radiusKm };
     applyStores(stores, banner, false);
-    saveStoresCache(lat, lng, radiusKm, now, stores);
+    saveStoresCache(lat, lng, radiusKm, now, window.STORES);
     // Zone quasi vide (ex: Liege jamais exploree) : on previent l'app, qui va
     // chercher les magasins d'OpenStreetMap toute seule — l'app s'amorce dans
     // n'importe quelle ville du monde sans intervention de personne.
@@ -4603,7 +4614,7 @@ window.fbDeleteStore = async function(storeId) {
    meme facon : on ne contourne rien, on demande moins. Au moindre pepin, on
    retombe sur le chemin d'origine plutot que de rendre une carte vide.
    ============================================================================ */
-var MAGO_CHAMPS_PIN = ["name", "lat", "lng", "brand", "geohash", "hours", "certified", "type", "emoji", "owner", "osmId"];
+var MAGO_CHAMPS_PIN = ["name", "lat", "lng", "brand", "geohash", "hours", "certified", "type", "emoji", "owner", "osmId", "address"];
 /* confirmations pese 106 Ko sur les 4 745 magasins de la bande parisienne —
    et c'est LUI qui dit ce qui est vraiment en stock. On le prend toujours.
    drinksVerified, lui, pese 5,4 Mo : voir _marquerBoisson plus bas. */
@@ -4846,6 +4857,11 @@ function _absorber(garde, autre) {
   }
   return garde;
 }
+function _adressesDifferentes(a, b) {
+  var n = function (x) { return String(x.address || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, ""); };
+  var x = n(a), y = n(b);
+  return !!(x && y && x.indexOf(y) < 0 && y.indexOf(x) < 0);
+}
 function fusionnerDoublons(list) {
   var groupes = {}, ordre = [], hors = [];
   for (var i = 0; i < (list || []).length; i++) {
@@ -4867,6 +4883,9 @@ function fusionnerDoublons(list) {
         for (var b = 0; b < amas[a].length; b++) {
           var t = amas[a][b];
           var dLa = (s2.lat - t.lat) * 111000, dLo = (s2.lng - t.lng) * 111000 * Math.cos(t.lat * Math.PI / 180);
+          /* Deux adresses differentes ecrites noir sur blanc : deux
+             etablissements, meme cote a cote (galerie, aeroport, gare). */
+          if (_adressesDifferentes(s2, t)) continue;
           if (Math.sqrt(dLa * dLa + dLo * dLo) < 45) { place = amas[a]; break; }
         }
       }
@@ -4875,7 +4894,9 @@ function fusionnerDoublons(list) {
     for (var q = 0; q < amas.length; q++) {
       var gr = amas[q], garde = gr[0];
       for (var m2 = 1; m2 < gr.length; m2++) if (_richesseFiche(gr[m2]) > _richesseFiche(garde)) garde = gr[m2];
-      garde._idsFusionnes = [String(garde.fbId || garde.id)];
+      /* Une liste deja fusionnee (cache local) garde ses identifiants. */
+      var dejaIds = garde._idsFusionnes && garde._idsFusionnes.length;
+      garde._idsFusionnes = dejaIds ? garde._idsFusionnes.slice() : [String(garde.fbId || garde.id)];
       for (var n2 = 0; n2 < gr.length; n2++) if (gr[n2] !== garde) _absorber(garde, gr[n2]);
       out.push(garde);
     }
@@ -8036,12 +8057,34 @@ window.fbChargerScans = async function() {
     return ajouts;
   } catch (e) { console.warn("scan load:", e); return 0; }
 };
+/* UNE TENDANCE A UNE DATE (24/12/2026). stats/scanCounts est un total depuis le
+   lancement : il ne peut pas dire ce qui monte cette semaine. On tient donc, a
+   cote, un compteur PAR JOUR (stats/vuesJ-2026-12-24), meme forme, meme regle
+   Firestore existante, toujours sans aucun identifiant de personne. L'onglet
+   Tendances lit les sept derniers. */
+function _cleVuesJour(recul) {
+  return "vuesJ-" + new Date(Date.now() - (recul || 0) * 86400000).toISOString().slice(0, 10);
+}
 window.fbIncrementScanCount = async function(drinkId) {
-  try {
-    var patch = {};
-    patch[String(drinkId)] = increment(1);
-    await setDoc(doc(db, "stats", "scanCounts"), patch, { merge: true });
-  } catch (e) { console.warn("Firestore scan count error:", e); }
+  var patch = {};
+  patch[String(drinkId)] = increment(1);
+  try { await setDoc(doc(db, "stats", "scanCounts"), patch, { merge: true }); }
+  catch (e) { console.warn("Firestore scan count error:", e); }
+  try { await setDoc(doc(db, "stats", _cleVuesJour(0)), patch, { merge: true }); }
+  catch (e) { console.warn("Vues du jour :", e); }
+};
+window.fbVuesSemaine = async function() {
+  var c = window._vuesSemaine;
+  if (c && Date.now() - c.at < 600000) return c.v;
+  var jours = [0, 1, 2, 3, 4, 5, 6].map(function(i) { return getDoc(doc(db, "stats", _cleVuesJour(i))); });
+  var out = {};
+  (await Promise.all(jours)).forEach(function(s) {
+    if (!s.exists()) return;
+    var d = s.data() || {};
+    Object.keys(d).forEach(function(k) { var n = Number(d[k]); if (n > 0) out[k] = (out[k] || 0) + n; });
+  });
+  window._vuesSemaine = { at: Date.now(), v: out };
+  return out;
 };
 
 // Notes et recommandations communautaires, agrégées dans deux docs (clé = id boisson)
@@ -11768,7 +11811,7 @@ function renderWhereFound(ctx){
     row.style.cssText="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg2);border:1.5px solid var(--border);border-radius:14px;margin-bottom:8px;cursor:pointer";
     var dist=s.dist<1000?Math.round(s.dist)+" m":(s.dist/1000).toFixed(1)+" km";
     row.innerHTML='<span style="font-size:16px">'+(s.emoji||"")+'</span>'+
-      '<span style="flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(s.name)+'</span>'+
+      '<span style="flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(_nomPourEnvoi(s))+'</span>'+
       '<span style="font-size:11.5px;font-weight:600;color:var(--s2);flex-shrink:0">'+dist+'</span>'+
       '<span style="font-size:11px;font-weight:800;color:var(--s1);flex-shrink:0">C\'est ici \u2192</span>';
     row.onclick=function(){tagScanToStore(s);};
@@ -12647,7 +12690,7 @@ function confirmerRattachement(ctx,s){
 
     /* Une seule ligne d'identite, la plus courte qui distingue deux magasins
        proches : la distance, et l'enseigne si elle ajoute quelque chose. */
-    var bits=[];
+    var bits=[],_pr=precisionMagasin(s);if(_pr)bits.push(sanitize(_pr));
     if(typeof s.dist==="number")bits.push(sanitize(fmtDist(s.dist)));
     if(s.brand&&String(s.brand)!==String(s.name))bits.push(sanitize(String(s.brand).slice(0,24)));
     else if(s.type)bits.push(sanitize(String(s.type).slice(0,24)));
@@ -13609,7 +13652,7 @@ function openBarcodeDispute(drink,code){
     /* La barre d'onglets flotte au-dessus du contenu : sans cette reserve,
        elle recouvre le dernier choix — celui qui permet de faire marche
        arriere. On reserve sa hauteur, encoche du telephone comprise. */
-    '<div style="height:calc(78px + env(safe-area-inset-bottom))" aria-hidden="true"></div>';
+    '<div style="height:calc(var(--nav-h) + 12px)" aria-hidden="true"></div>';
   try{ res.scrollIntoView({block:"nearest"}); }catch(e){}
   var input=document.getElementById("dispute-name");
   var hint=document.getElementById("dispute-hint");
@@ -14183,7 +14226,7 @@ function openDiscoveryFix(disc,code){
     '<div id="dfix-link" role="button" tabindex="0" style="text-align:center;font-size:12.5px;font-weight:800;color:#fff;background:#166534;border-radius:12px;padding:12px;cursor:pointer;-webkit-tap-highlight-color:transparent">C\'est une boisson d\u00E9j\u00E0 au catalogue</div>'+
     '<div id="dfix-report" role="button" tabindex="0" style="margin-top:7px;text-align:center;font-size:12px;font-weight:700;color:var(--s1);background:var(--bg2);border:1.5px solid var(--border);border-radius:12px;padding:11px;cursor:pointer;-webkit-tap-highlight-color:transparent">Signaler ce nom \u00E0 l\'\u00E9quipe</div>'+
     '<div id="dfix-cancel" role="button" tabindex="0" style="margin-top:7px;text-align:center;font-size:11.5px;font-weight:700;color:var(--s2);padding:8px;cursor:pointer;-webkit-tap-highlight-color:transparent">Annuler \u2014 c\'\u00E9tait bien \u00E7a</div>'+
-    '<div style="height:calc(78px + env(safe-area-inset-bottom))" aria-hidden="true"></div>';
+    '<div style="height:calc(var(--nav-h) + 12px)" aria-hidden="true"></div>';
   try{ res.scrollIntoView({block:"nearest"}); }catch(e){}
   var bl=document.getElementById("dfix-link");
   bl.onclick=function(){ openCatalogLinkPicker(code); };
@@ -16686,7 +16729,7 @@ function renderNearby(){
        pas la deduction : les deux sont vrais, et ils ne disent pas la meme
        chose. */
     var _i=openInfo(s),_fait=((_i.src==="saisi"||_i.src==="osm")&&_i.open!==null);
-    var _etatTxt=openLabel(s)||tr("horaire inconnu");
+    var _etatTxt=openLabel(s)||tr("horaire inconnu"),_precP=precisionMagasin(s);
     var pill=document.createElement("div");
     pill.setAttribute("role","button");pill.setAttribute("tabindex","0");
     pill.setAttribute("aria-label",s.name+(typeof s.dist==="number"?", \u00e0 "+nearbyDistLabel(s.dist):"")+", "+_etatTxt+" \u2014 voir sur la carte");
@@ -16694,6 +16737,7 @@ function renderNearby(){
     var badge='<span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:'+brandColor(s.brand)+';color:#fff;font-size:12.5px;font-weight:800;flex-shrink:0">'+sanitize(init)+'</span>';
     pill.innerHTML='<div style="margin-bottom:7px">'+badge+'</div>'+
       '<div style="font-size:12px;font-weight:700;color:var(--s1);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sanitize(s.name)+'</div>'+
+      (_precP?'<div style="font-size:11px;font-weight:700;color:var(--s1);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sanitize(_precP)+'</div>':'')+
       (typeof s.dist==="number"?'<div style="font-size:11px;font-weight:600;color:var(--s2);margin-top:2px">'+nearbyDistLabel(s.dist)+'</div>':'')+
       '<div style="font-size:10.5px;font-weight:'+(_fait?"800":"700")+';color:'+(_fait?(_i.open?"var(--ok-txt)":"var(--danger-txt)"):"var(--s2)")+';margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sanitize(_etatTxt)+'</div>';
     // Tap sur un magasin proche = on CIBLE le magasin et on trace l'itinéraire
@@ -17374,7 +17418,7 @@ function renderWantedDrink(){
   var img=getCachedDrinkImage(d);
   host.innerHTML='<div id="wanted-inner" role="button" tabindex="0" style="background:var(--bg2);border:1.5px solid #f0b840;border-radius:18px;padding:14px 16px;cursor:pointer;position:relative;overflow:hidden">'+
     '<div style="display:flex;align-items:center;gap:12px">'+
-      '<div style="width:46px;height:46px;border-radius:12px;overflow:hidden;background:'+d.light+';display:flex;align-items:center;justify-content:center;flex-shrink:0">'+(img?'<img src="'+offTaille(img,200)+'" alt=""'+imgOFF(img)+' style="width:100%;height:100%;object-fit:cover">':drinkIconHTML(d))+'</div>'+
+      '<div style="width:46px;height:46px;border-radius:12px;overflow:hidden;background:'+d.light+';display:flex;align-items:center;justify-content:center;flex-shrink:0">'+drinkIconHTML(d)+'</div>'+
       '<div style="flex:1;min-width:0">'+
         '<div style="font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#e67e22">Boisson recherchée</div>'+
         '<div style="font-size:15px;font-weight:800;color:var(--s1);line-height:1.15">'+sanitize(d.name)+'</div>'+
@@ -17411,7 +17455,7 @@ function renderTopRail(){
     tile.setAttribute("aria-label",d.name);
     tile.style.cssText="flex:none;width:104px;border-radius:16px;overflow:hidden;background:var(--bg2);border:1px solid var(--border);cursor:pointer;box-shadow:0 3px 10px rgba(12,10,8,.06)";
     tile.innerHTML='<div style="height:64px;background:'+d.light+';display:flex;align-items:center;justify-content:center;overflow:hidden">'+
-        (img?'<img src="'+offTaille(img,200)+'" alt=""'+imgOFF(img)+' style="width:100%;height:100%;object-fit:cover">':drinkCanSVG(d))+
+        drinkIconHTML(d)+
       '</div>'+
       '<div style="padding:7px 9px 9px">'+
         '<div style="font-size:11px;font-weight:700;color:var(--s1);line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+d.name+'</div>'+
@@ -18084,7 +18128,7 @@ function renderSearchDefault(el){
       t.setAttribute("role","button");t.setAttribute("tabindex","0");t.setAttribute("aria-label",d.name);
       t.style.cssText="flex:none;width:86px;cursor:pointer;-webkit-tap-highlight-color:transparent";
       t.innerHTML='<div style="width:86px;height:86px;border-radius:18px;overflow:hidden;background:'+d.light+';display:flex;align-items:center;justify-content:center">'+
-          (img?'<img src="'+offTaille(img,200)+'" alt=""'+imgOFF(img)+' style="width:100%;height:100%;object-fit:cover">':drinkIconHTML(d))+
+          drinkIconHTML(d)+
         '</div>'+
         '<div style="margin-top:6px;font-size:11px;font-weight:700;color:var(--s1);line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center">'+sanitize(d.name)+'</div>';
       t.onclick=function(){pick(d);};
@@ -18873,6 +18917,10 @@ window.ecrire=ecrire;window.sauverImgCache=sauverImgCache;
 function getCachedDrinkImage(d){
   if(d.img)return d.img;
   var e=imgCache[String(d.id)];
+  /* sansPhoto (data/drinks.js) : la seule photo connue montre le DOS de
+     l'emballage. Mieux vaut le dessin de secours ; une photo de la communaute,
+     validee, passe quand meme. */
+  if(d.sansPhoto&&!(e&&(e.community||e.manual)))return null;
   return(e&&e.url)?e.url:null;
 }
 /* TOUTE IMAGE DE BOISSON S'AGRANDIT AU TOUCHER (Ilias, 23/12/2026 : « partout
@@ -19017,7 +19065,7 @@ function fetchVerifiedOFFImage(d,prioritaire){
   //    (l'effet "Ice Tea Peche"). La verification v2 s'applique quand meme :
   //    un vieux code-barre errone du catalogue donnerait un nom qui ne
   //    correspond pas -> rejet, et on retombe sur la recherche par nom.
-  var byBarcode=(d.barcodes&&d.barcodes.length)
+  var byBarcode=(d.barcodes&&d.barcodes.length&&!d.sansPhoto)
     ? fetchOFFProduct(d.barcodes[0]).then(function(data){
         if(data&&data.status===1&&data.product&&offImageMatches(d,data.product)&&(data.product.image_front_url||data.product.image_front_small_url)){
           return data.product;
@@ -19032,6 +19080,7 @@ function fetchVerifiedOFFImage(d,prioritaire){
   byBarcode
     .then(function(fromBarcode){
       if(fromBarcode)return{products:[fromBarcode]};
+      if(d.sansPhoto)return{products:[]};   /* rien de bon chez OFF : seule la communaute */
       return fetchWithTimeout(url,7000).then(function(r){return r.json();});
     })
     .then(function(data){
@@ -19076,7 +19125,7 @@ var imgQueueTimer=null;
 var imgFetchedThisSession=0;
 var IMG_SESSION_LIMIT=40;
 function queueImageFetch(d){
-  if(!d||d.img)return;
+  if(!d||d.img||d.sansPhoto)return;
   if(!navigator.onLine)return;
   if(imgFetchedThisSession>=IMG_SESSION_LIMIT)return;
   var key=String(d.id);
@@ -19623,7 +19672,7 @@ function partagerMagasin(s){
 /* Depuis un bouton HTML, ou l'on n'a que l'identifiant sous la main. */
 function partagerMagasinId(id){
   var sid=String(id);
-  var s=(window.STORES||[]).find(function(x){return String(x.id)===sid||String(x.fbId)===sid;});
+  var s=(window.STORES||[]).find(function(x){return String(x.id)===sid||String(x.fbId)===sid;})||magasinConnu(sid);
   if(!s&&curStoreDetail&&(String(curStoreDetail.id)===sid||String(curStoreDetail.fbId)===sid))s=curStoreDetail;
   if(!s&&window._navDest&&(String(window._navDest.id)===sid||String(window._navDest.fbId)===sid))s=window._navDest;
   partagerMagasin(s);
@@ -21699,6 +21748,8 @@ function renderZoneChasse(){
       try{localStorage.setItem("magoSecours",window.magoSecours?"1":"0");}catch(e){}
       try{ if(window.fbUpdatePushSecours)window.fbUpdatePushSecours(window.magoSecours); }catch(e){}
       _czPeindreSecours();
+      window._chasseLoinOuvert=null;
+      try{if(window._chasseDerniere)_peindreChasse(window._chasseDerniere);}catch(e){}
       try{playSound("pop");}catch(e){}
       toast(window.magoSecours
         ? tr("On te préviendra quand tu es la personne la plus proche")
@@ -28512,6 +28563,53 @@ function magasinConnu(id){
   return s||null;
 }
 window.magasinConnu=magasinConnu;
+/* ══ LEQUEL DES TROIS WHSMITH ? (24/12/2026) ═══════════════════════════════
+   Dans un aeroport, une gare ou un quartier, la meme enseigne a plusieurs
+   etablissements au nom identique : la liste montrait trois « WHSmith » sans
+   rien pour les distinguer. Quand un magasin a un homonyme a moins de 3 km, on
+   ajoute CE QU'ON SAIT, dans cet ordre : son adresse ; sinon le commerce connu
+   juste a cote (60 m) ; sinon sa place parmi ses homonymes (« le plus au nord »).
+   Rien n'est invente : pas de numero de terminal ni de porte, on ne les a pas. */
+var _homoIdx=null;
+function _cleNom(n){return String(n||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"");}
+function _homonymes(){
+  var a=STORES||[],b=window._exploreRawList||[],sig=a.length+"/"+b.length;
+  if(_homoIdx&&_homoIdx.sig===sig&&_homoIdx.a===a&&_homoIdx.b===b)return _homoIdx;
+  var vus={},nom={},grille={};
+  a.concat(b).forEach(function(s){
+    if(!s||typeof s.lat!=="number"||!s.name)return;
+    var id=String(s.fbId||s.id);if(vus[id])return;vus[id]=1;
+    var k=_cleNom(s.name);if(!k)return;
+    (nom[k]=nom[k]||[]).push(s);
+    var g=Math.floor(s.lat*1000)+"_"+Math.floor(s.lng*1000);(grille[g]=grille[g]||[]).push(s);
+  });
+  return (_homoIdx={sig:sig,a:a,b:b,nom:nom,grille:grille});
+}
+function precisionMagasin(s){
+  try{
+    if(!s||typeof s.lat!=="number")return"";
+    var idx=_homonymes(),k=_cleNom(s.name),moi=String(s.fbId||s.id);
+    var m=function(o){return _distM(s.lat,s.lng,o.lat,o.lng);};
+    var freres=(idx.nom[k]||[]).filter(function(o){var d=String(o.fbId||o.id)===moi?0:m(o);return d>0&&d<3000&&(d>=45||_adresseCourte(o)!==_adresseCourte(s));});
+    if(!freres.length)return"";
+    var ad=_adresseCourte(s);if(ad)return ad;
+    var best=null,bd=60,gx=Math.floor(s.lat*1000),gy=Math.floor(s.lng*1000);
+    for(var i=-1;i<=1;i++)for(var j=-1;j<=1;j++)(idx.grille[(gx+i)+"_"+(gy+j)]||[]).forEach(function(o){
+      if(_cleNom(o.name)===k)return;var d=m(o);if(d<bd){bd=d;best=o;}
+    });
+    if(best)return trh("à côté de {m}",{m:String(best.name).slice(0,28)});
+    if(freres.length>3)return"";
+    var t=freres.concat([s]),ecart=function(f){var v=t.map(f);return Math.max.apply(null,v)-Math.min.apply(null,v);};
+    var ns=ecart(function(o){return o.lat*111;}),eo=ecart(function(o){return o.lng*111*Math.cos(s.lat*Math.PI/180);});
+    var val=ns>=eo?function(o){return o.lat;}:function(o){return o.lng;};
+    var haut=t.every(function(o){return o===s||val(o)<val(s);}),bas=t.every(function(o){return o===s||val(o)>val(s);});
+    if(haut)return ns>=eo?tr("le plus au nord"):tr("le plus à l'est");
+    if(bas)return ns>=eo?tr("le plus au sud"):tr("le plus à l'ouest");
+    return t.length===3?tr("celui du milieu"):"";
+  }catch(e){return"";}
+}
+function _adresseCourte(s){return String(s&&s.address||"").split(",")[0].trim().slice(0,40);}
+window.precisionMagasin=precisionMagasin;
 function exploreSheetPick(id){
   var s=magasinConnu(id);
   if(!s||typeof s.lat!=="number")return;
@@ -29205,7 +29303,7 @@ function exploreSetHeader(shown,sure){
     if(sub)sub.textContent=_place
       ?(shown?(trh("{n} magasin(s)",{n:shown})+" · "+_place):_place)
       :(_zone?(shown?trh("{n} magasin(s) dans cette zone",{n:shown}):tr("dans cette zone"))
-             :(shown?trh("{n} magasin(s) autour de toi",{n:shown}):tr("autour de toi")));
+             :(shown?trh("{n} magasin(s) à l'écran",{n:shown}):tr("autour de toi")));
     if(thumb){thumb.style.display="none";thumb.innerHTML="";}
     if(chev)chev.style.display="none";
     if(btn){btn.style.background="transparent";btn.style.borderColor="transparent";}
@@ -29274,7 +29372,7 @@ function _titreFeuilleExplore(n){
   if(exploreFilter)return base+" · "+String(exploreFilter.name||"");
   if(window._explorePlace)return base+" · "+String(window._explorePlace);
   if(window._exploreFreeMove)return trh("{n} magasin(s) dans cette zone",{n:n});
-  return trh("{n} magasin(s) autour de toi",{n:n});
+  return trh("{n} magasin(s) à l'écran",{n:n});
 }
 function exploreListePlus(){
   window._exploreListeMax=(window._exploreListeMax||80)+200;
@@ -29388,7 +29486,10 @@ function renderExploreSheet(list){
     var _openCol=open===false?(_openSur?"#dc6b6b":"#b45309"):(_openSur?"#16a34a":"#b45309");
     var openTxt=(open===null)?(s._horaireInconnu&&window._exploreChips&&window._exploreChips.open?'<span style="color:#b45309;font-weight:700">'+sanitize(tr("horaires inconnus"))+'</span>':""):'<span style="color:'+_openCol+';font-weight:700">'+(_openSur?(open?"ouvert":"fermé"):(open?"sans doute ouvert":"sans doute fermé"))+'</span>';
     var nb=(s.drinks||[]).length;
-    var sub=[s.brand||"",openTxt,nb?nb+" boissons":""].filter(Boolean).join(" · ");
+    /* La precision passe en premier : c'est elle qui dit lequel. La marque ne se
+       repete pas quand elle est deja le nom. */
+    var prec=precisionMagasin(s);
+    var sub=[prec?'<b style="font-weight:800;color:var(--s1)">'+sanitize(prec)+'</b>':"",_cleNom(s.brand)===_cleNom(s.name)?"":(s.brand||""),openTxt,nb?nb+" boissons":""].filter(Boolean).join(" · ");
     var idEsc=String(s.id).replace(/'/g,"\\'");
     var pr=_did?getStorePrice(s,_did):null;
     var _prT=_did?prixVuLe(s,_did):null;
@@ -32155,9 +32256,20 @@ function chasseOuvrir(did){
 /* Distance d'une chasse : les positions des chercheurs sont arrondies (~10 km)
    par construction (_coarse). On ne fabrique donc pas un chiffre precis. */
 function _chasseDistLabel(distKm){
-  if(distKm==null||!isFinite(distKm))return _tr("huntNear");
-  if(distKm<=12)return _tr("huntNear");
+  if(distKm==null||!isFinite(distKm))return tr("distance inconnue");
+  /* « pres de toi » suit TA zone, pas un seuil fixe de 12 km : avec une zone de
+     5 km, une chasse a 11 km n'est pas « pres de toi ». */
+  if(_chasseDansZone(distKm))return _tr("huntNear");
   return _tr("huntAbout").replace("{km}",Math.round(distKm));
+}
+/* DANS MA ZONE ? (Ilias, 24/12/2026 : des chasses a 13 km s'affichaient alors que
+   sa zone est a 10 km et l'aide elargie coupee.) La position d'un chercheur est
+   arrondie a une case d'environ 11 km sur 7, pour sa vie privee : un voisin de
+   palier peut donc sembler a 6 km. Sous 7 km, on ne peut pas trancher plus fin ;
+   au-dessus, le rayon choisi fait loi. */
+var CHASSE_FLOU_KM=7;
+function _chasseDansZone(distKm){
+  return distKm!=null&&isFinite(distKm)&&distKm<=Math.max(CHASSE_FLOU_KM,_hrClamp(window.magoHuntRadius));
 }
 /* Aider en discret. On ecrit d'abord en local pour que l'interrupteur reponde
    tout de suite, puis on envoie au serveur — et on remet l'interrupteur dans
@@ -32437,15 +32549,22 @@ function _peindreChasse(demande){
        qu'elle porte toutes les chasses, huit couperait les plus lointaines
        sans rien dire. Trente : la base entiere en compte vingt aujourd'hui. */
     .slice(0,30);
-  var autres=lignes.filter(function(x){return !x.moi;}).length;
-  if(cnt)cnt.textContent=lignes.length?_tr("huntCount").replace("{n}",lignes.length):"";
-  /* LE BADGE DE L'ONGLET vient du MEME calcul que la liste, et pas du compteur
-     brut que portait la boule. La difference n'est pas cosmetique : ce chiffre
-     a deja ecarte les boissons qu'on trouve dans un magasin d'a cote, donc il
-     ne promet que des chasses reellement actionnables. Deux compteurs
-     differents pour le meme sujet, c'est exactement le bug qui existait entre
-     la boule et #disc-count. */
-  try{ majBadgeChasse(lignes.length); }catch(e){}
+  /* TROIS GROUPES : les tiennes, celles de TA ZONE, et le reste, replie. Tout
+     etait dans une seule liste intitulee « Cherchees pres de toi », y compris a
+     13 km ou a 300. Les lointaines ne disparaissent pas (passer devant le bon
+     magasin suffit parfois a aider) : elles attendent derriere un bouton, ouvert
+     d'office si « Aider plus loin » est allume. */
+  var sansPos=!(typeof userLat==="number"&&userLat);
+  var miennes=lignes.filter(function(x){return x.moi;});
+  var locales=lignes.filter(function(x){return !x.moi&&(sansPos||_chasseDansZone(x.distKm));});
+  var loin=lignes.filter(function(x){return !x.moi&&locales.indexOf(x)<0;})
+    .sort(function(a,b){return (a.distKm==null?1e9:a.distKm)-(b.distKm==null?1e9:b.distKm);});
+  var loinOuvert=(window._chasseLoinOuvert!=null)?window._chasseLoinOuvert:!!window.magoSecours;
+  if(cnt)cnt.textContent=locales.length?_tr("huntCount").replace("{n}",locales.length):"";
+  /* LE BADGE DE L'ONGLET vient du MEME calcul que la liste : les tiennes et
+     celles de ta zone. Une chasse hors zone n'appelle pas : c'est ce que dit le
+     reglage. */
+  try{ majBadgeChasse(miennes.length+locales.length); }catch(e){}
   if(!lignes.length){
     /* ══ UN ECRAN VIDE DOIT OFFRIR UN CHEMIN, PAS UNE CONSIGNE ════════════
        Le sous-titre dit « Lance une chasse depuis une fiche boisson (la
@@ -32461,12 +32580,14 @@ function _peindreChasse(demande){
     return;
   }
   var besoinPhoto=false;
-  var corps=lignes.map(function(x,i){
+  var carte=function(x,i){
     var d=x.d;
     if(!getCachedDrinkImage(d)){besoinPhoto=true;try{fetchVerifiedOFFImage(d);}catch(e){}}
     var n=x.chercheurs;
     var qui=(n>1)?_tr("huntSeekersN").replace("{n}",n):(x.moi?_tr("huntYou"):_tr("huntSeekers1"));
-    var ou=x.moi&&n<=1?"":(" · "+_chasseDistLabel(x.distKm));
+    /* Dans « Ta zone », le titre du groupe dit deja ou : on ne repete pas « pres de
+       toi », qui poussait le nombre de chercheurs hors de la ligne. */
+    var ou=(x.moi||_chasseDansZone(x.distKm)||(sansPos&&x.distKm==null))?"":(" · "+_chasseDistLabel(x.distKm));
     var quand=x.lastAt?(_tr("huntAsked")+" "+jourGrossier(x.lastAt)):"";
     var actions=x.moi?'<div class="ch-mine">'+_tr("huntMineNote")+'</div>':
       (i===0
@@ -32492,9 +32613,23 @@ function _peindreChasse(demande){
         (i===0&&!x.moi?'<span class="ch-reward">+5 pts</span>':pill)+
       '</div>'+actions+suivre+
     '</div>';
-  }).join("");
-  host.innerHTML='<div class="ch-head">'+_tr("huntHead")+'</div>'+
-    '<div class="ch-lead">'+_tr("huntLead")+'</div>'+corps;
+  };
+  var km=_hrClamp(window.magoHuntRadius),h="";
+  if(miennes.length)h+='<div class="ch-groupe" data-groupe="miennes">'+sanitize(tr("Tes chasses"))+'</div>'+miennes.map(function(x){return carte(x,1);}).join("");
+  h+='<div class="ch-groupe" data-groupe="zone">'+sanitize(sansPos?tr("Chasses en cours"):trh("Dans ta zone \u00b7 {n} km",{n:km}))+'</div>'+
+    (locales.length
+      ? '<div class="ch-lead">'+_tr("huntLead")+'</div>'+locales.map(carte).join("")
+      : '<div class="ch-lead">'+sanitize(tr("Personne d'autre ne cherche une boisson dans ta zone pour l'instant."))+'</div>');
+  if(loin.length){
+    h+='<button type="button" class="ch-loin" id="ch-loin" aria-expanded="'+(loinOuvert?"true":"false")+'"><span>'+
+        sanitize(loin.length>1?trh("{n} chasses plus loin",{n:loin.length}):tr("1 chasse plus loin"))+
+        '<small>'+sanitize(tr("Hors de ta zone : tu n'es pas prévenu, mais tu peux aider. Les distances sont approximatives."))+'</small></span>'+
+        '<span aria-hidden="true">'+(loinOuvert?"\u25B4":"\u25BE")+'</span></button>'+
+      (loinOuvert?'<div data-groupe="loin" style="margin-top:8px">'+loin.map(function(x){return carte(x,1);}).join("")+'</div>':'');
+  }
+  host.innerHTML=h;
+  var bl=document.getElementById("ch-loin");
+  if(bl)bl.onclick=function(){window._chasseLoinOuvert=!loinOuvert;try{playSound("pop");}catch(e){}_peindreChasse(window._chasseDerniere||demande);};
   /* CE REPEINT DIFFERE REVENAIT EN ARRIERE.
      Les photos des boissons arrivent apres coup : on repeint donc la liste
      1,8 s plus tard pour les montrer. Mais il repeignait avec le `demande`
@@ -32625,12 +32760,98 @@ function _peindreImage(box,src,cover){
   box.insertAdjacentHTML("afterbegin",'<img src="'+attr(src)+'" alt="" onload="_cadrerPhotoHaute(this)" style="width:100%;height:100%;object-fit:'+(cover?"cover":"contain")+';display:block;border-radius:inherit;background:#fff">');
 }
 function _cadrerPhotoHaute(img){
+  if(img&&img.style&&img.style.objectFit!=="cover")cadrerPhoto(img);
+}
+/* ══ UN SEUL CADRAGE POUR TOUTES LES PHOTOS DE BOISSONS (24/12/2026) ═══════
+   Chaque ecran cadrait a sa facon : « cover » (zoom dans une etiquette),
+   « contain » (canette minuscule entre deux bandes blanches), marge de 7 %, de
+   10 px, ou rien. Ici, une photo est REGARDEE une fois chargee, puis cadree
+   selon ce qu'elle est :
+     - produit detoure (fond uni) : on trouve ses bords et on lui donne la meme
+       taille partout, 84 % du cadre, centre, sur la couleur de son propre fond ;
+     - photo prise en magasin ou chez quelqu'un : elle remplit le cadre, sans
+       jamais en couper plus de 38 % ; ce qui depasse alors du cadre est rempli
+       avec la couleur du bord de la photo, pas avec du blanc.
+   Le dessin de secours pose dessous est masque : il transparaissait autour. */
+var _analysesPhoto={};
+function _analyserPhoto(img){
+  var k=img.currentSrc||img.src;if(_analysesPhoto[k])return _analysesPhoto[k];
+  var N=72,w=img.naturalWidth,h=img.naturalHeight,res={type:"scene",r:w/h,bg:"#e8e5df",b:null};
   try{
-    if(img.naturalWidth&&img.naturalHeight&&img.naturalWidth/img.naturalHeight<0.5){
-      img.style.objectFit="cover";img.style.objectPosition="50% 30%";
+    var c=document.createElement("canvas");c.width=N;c.height=N;
+    var x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#fff";x.fillRect(0,0,N,N);x.drawImage(img,0,0,N,N);
+    var p=x.getImageData(0,0,N,N).data,coins=[],bord=[],i,j;
+    var px=function(X,Y){var o=(Y*N+X)*4;return[p[o],p[o+1],p[o+2]];};
+    /* ON REGARDE LES COINS, pas tout le bord : sur les photos du catalogue le
+       produit touche presque toujours les cotes (100 photos sur 4 007 seulement
+       ont un bord uni). Trois coins sur quatre de la meme couleur = un fond. */
+    [[1,1],[N-5,1],[1,N-5],[N-5,N-5]].forEach(function(c){
+      var m=[0,0,0];for(i=0;i<4;i++)for(j=0;j<4;j++){var z=px(c[0]+i,c[1]+j);m[0]+=z[0];m[1]+=z[1];m[2]+=z[2];}
+      coins.push(m.map(function(v){return Math.round(v/16);}));
+    });
+    for(i=1;i<N-1;i++)bord.push(px(i,1),px(i,N-2),px(1,i),px(N-2,i));
+    var dif=function(u,v){return Math.max(Math.abs(u[0]-v[0]),Math.abs(u[1]-v[1]),Math.abs(u[2]-v[2]));};
+    var med=coins[0],nb=0;
+    coins.forEach(function(c){var n=coins.filter(function(o){return dif(c,o)<22;}).length;if(n>nb){nb=n;med=c;}});
+    var ecart=function(z){return dif(z,med);};
+    var unis=bord.filter(function(z){return ecart(z)<26;}).length/bord.length;
+    if(nb<3){var mo=[0,1,2].map(function(q){var v=bord.map(function(z){return z[q];}).sort(function(m,n){return m-n;});return v[v.length>>1];});res.bg="rgb("+mo.join(",")+")";}
+    else res.bg="rgb("+med.join(",")+")";
+    if(nb>=3&&unis>0.22){
+      var x0=N,x1=-1,y0=N,y1=-1,lig,col;
+      /* Une ligne compte si au moins trois points different du fond : une
+         poussiere ou une ombre legere n'agrandit pas le produit. */
+      for(j=0;j<N;j++){lig=0;col=0;for(i=0;i<N;i++){if(ecart(px(i,j))>30)lig++;if(ecart(px(j,i))>30)col++;}
+        if(lig>2){if(j<y0)y0=j;y1=j;}if(col>2){if(j<x0)x0=j;x1=j;}}
+      if(x1>x0&&y1>y0){res.type="uni";res.clair=Math.min(med[0],med[1],med[2])>222;
+        if(res.clair)res.bg="#fff";
+        res.b=[x0/N,y0/N,(x1-x0+1)/N,(y1-y0+1)/N];}
     }
+  }catch(e){/* image illisible (autre origine) : traitee comme une scene */}
+  return (_analysesPhoto[k]=res);
+}
+function cadrerPhoto(img){
+  try{
+    if(!img||!img.naturalWidth||!img.parentNode)return;
+    var boite=img.parentNode,A=_analyserPhoto(img);
+    var W=boite.clientWidth||1,H=boite.clientHeight||1,R=W/H;
+    var coul=!!(img.closest&&img.closest(".vt-pt-art,.vt-jour-art,.vt-act-art,.vt-radar-can,.vt-saveur-art"));
+    var st=img.style;
+    st.padding="0";st.width="100%";st.height="100%";st.objectPosition="50% 50%";st.transformOrigin="50% 50%";
+    /* taille affichee en « contain », en fractions du cadre */
+    var fw=A.r>=R?1:A.r/R,fh=A.r>=R?R/A.r:1;
+    img.classList.remove("ph-scene");
+    if(A.type==="uni"&&(A.clair||!coul)){
+      var bw=A.b[2]*fw,bh=A.b[3]*fh,k=Math.max(0.6,Math.min(3,0.84/Math.max(bw,bh)));
+      var dx=(0.5-(A.b[0]+A.b[2]/2))*fw*k*100,dy=(0.5-(A.b[1]+A.b[3]/2))*fh*k*100;
+      st.objectFit="contain";st.background=A.bg;
+      st.transform="translate("+dx.toFixed(2)+"%,"+dy.toFixed(2)+"%) scale("+k.toFixed(3)+")";
+      if(!coul){boite.style.background=A.bg;boite.style.overflow="hidden";}
+    }else if(coul){
+      /* Sur une carte coloree, une photo de rayon reste une PHOTO : un cadre
+         arrondi, sans se meler a la couleur (regle .ph-scene). */
+      img.classList.add("ph-scene");st.objectFit="cover";st.transform="none";st.background="none";
+    }else{
+      var visible=Math.min(R/A.r,A.r/R);
+      st.background=A.bg;boite.style.background=A.bg;boite.style.overflow="hidden";
+      if(visible>=0.62){st.objectFit="cover";st.transform="none";}
+      else{st.objectFit="contain";st.transform="scale("+(0.62/visible).toFixed(3)+")";}
+    }
+    img.setAttribute("data-cadre",A.type);
+    var av=img.previousElementSibling;
+    if(av&&/^(SPAN|DIV)$/.test(av.tagName)&&av.style.position==="absolute"&&av.querySelector("svg"))av.style.visibility="hidden";
   }catch(e){}
 }
+window.cadrerPhoto=cadrerPhoto;
+/* Un seul ecouteur, comme pour les images cassees (vtFiletImage) : « load » ne
+   remonte pas, mais il se capture. La visionneuse garde la photo entiere. */
+document.addEventListener("load",function(ev){
+  var im=ev.target;if(!im||im.tagName!=="IMG"||im.id==="img-zoom-pic"||!im.closest)return;
+  if(!im.closest("[data-zoom-did]")&&!estUrlOFF(im.getAttribute("src")||""))return;
+  if(im.closest(".th-card.img,.cl-preuve,#s-admin"))return;
+  /* Apres le onload ecrit dans la balise, qui pose un fond blanc. */
+  setTimeout(function(){cadrerPhoto(im);},0);
+},true);
 /* Photo OpenFoodFacts par code-barres. Succes memorise pour de bon, echec
    memorise 24 h (l'image peut apparaitre sur OFF plus tard). */
 function _offImageParCode(code){
@@ -33252,20 +33473,41 @@ function scansAcquis(){
   if(base===null){base=String(Object.keys(scanCounts||{}).length);try{localStorage.setItem("magoScanBase",base);}catch(e){}}
   return (Number(base)||0)+Object.keys(lireJSON("magoScansReels",{})).length;
 }
+/* Une ligne du classement. « x » ne disait pas quoi : on ecrit « vues ». */
+function _ligneTendance(d,i,n){
+  var div=document.createElement("div");div.style.cssText="display:flex;align-items:center;gap:12px;margin-bottom:12px;cursor:pointer";
+  div.setAttribute("role","button");div.tabIndex=0;
+  div.innerHTML='<div style="width:24px;text-align:center;font-size:12px;font-weight:800;color:var(--s'+(i===0?"1":"2")+')">'+(i+1)+'</div>'+
+    '<span class="ch-thumb small">'+drinkIconHTML(d)+'</span>'+
+    '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(desechapper(d.name))+'</div></div>'+
+    '<div style="font-size:11px;font-weight:700;color:var(--s2);flex-shrink:0">'+sanitize(trh("{n} vue(s)",{n:n}))+'</div>';
+  div.onclick=function(){pick(d);};
+  div.onkeydown=function(ev){if(ev.key==="Enter")pick(d);};
+  return div;
+}
+function _classement(comptes,max){
+  return (DRINKS||[]).filter(function(d){return comptes[d.id]>0;})
+    .sort(function(a,b){return comptes[b.id]-comptes[a.id];}).slice(0,max);
+}
+/* CETTE SEMAINE d'abord : les consultations datees des sept derniers jours. En
+   dessous de trois boissons, on le dit au lieu de presenter deux vues comme une
+   tendance. Le total depuis le lancement reste dessous, sous son vrai nom. */
+function renderTendancesSemaine(){
+  var el=document.getElementById("top-semaine");if(!el)return;
+  var vide=function(t){el.innerHTML='<div class="mt-empty-s" style="padding:0 0 12px;margin:0">'+sanitize(t)+'</div>';};
+  if(!window.fbVuesSemaine){vide(tr("Hors ligne : les tendances de la semaine arriveront avec le réseau."));return;}
+  window.fbVuesSemaine().then(function(c){
+    var L=_classement(c||{},5);
+    if(L.length<3){vide(tr("Pas encore assez de consultations cette semaine pour parler de tendance."));return;}
+    el.innerHTML="";L.forEach(function(d,i){el.appendChild(_ligneTendance(d,i,c[d.id]));});
+  }).catch(function(){vide(tr("Hors ligne : les tendances de la semaine arriveront avec le réseau."));});
+}
 function renderTopScanned(){
+  renderTendancesSemaine();
   var el=document.getElementById("top-scanned");if(!el)return;
-  var sorted=DRINKS.slice().sort(function(a,b){return(scanCountsGlobal[b.id]||0)-(scanCountsGlobal[a.id]||0);}).slice(0,5);
-  if(!sorted.some(function(d){return scanCountsGlobal[d.id];})){el.innerHTML=emptyStateHTML("spark","Aucune tendance encore","Explore des boissons : les plus recherchées de ta zone apparaîtront ici.");return;}
-  el.innerHTML="";var max=scanCountsGlobal[sorted[0].id]||1;
-  sorted.forEach(function(d,i){
-    var count=scanCountsGlobal[d.id]||0;if(!count)return;var pct=Math.round(count/max*100);
-    var div=document.createElement("div");div.style.cssText="display:flex;align-items:center;gap:12px;margin-bottom:12px;cursor:pointer";
-    div.innerHTML='<div style="width:24px;text-align:center;font-size:12px;font-weight:800;color:var(--s'+(i===0?"1":"2")+')">'+(i+1)+'</div>'+
-      '<div style="width:34px;height:34px;border-radius:10px;background:var(--bg2);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">'+drinkIconHTML(d)+'</div>'+
-      '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(d.name)+'</div></div>'+
-      '<div style="font-size:11px;font-weight:700;color:var(--s2);flex-shrink:0">'+count+'x</div>';
-    div.onclick=function(){pick(d);};el.appendChild(div);
-  });
+  var L=_classement(scanCountsGlobal||{},5);
+  if(!L.length){el.innerHTML=emptyStateHTML("spark",tr("Rien à classer pour l'instant"),tr("Le total apparaîtra dès que des fiches auront été consultées."));return;}
+  el.innerHTML="";L.forEach(function(d,i){el.appendChild(_ligneTendance(d,i,scanCountsGlobal[d.id]));});
 }
 
 /* Provenance de la note, affichee franchement : « 12 avis » quand la
@@ -33344,7 +33586,7 @@ function renderStarPanel(){
   var activeCol=isDarkPanel?"#1a1714":"#fff";
   if(yesBtn){yesBtn.style.background=myRec==="yes"?activeBg:"var(--bg3)";yesBtn.style.color=myRec==="yes"?activeCol:"var(--s1)";yesBtn.style.borderColor=myRec==="yes"?activeBg:"var(--border)";}
   if(noBtn){noBtn.style.background=myRec==="no"?activeBg:"var(--bg3)";noBtn.style.color=myRec==="no"?activeCol:"var(--s1)";noBtn.style.borderColor=myRec==="no"?activeBg:"var(--border)";}
-  var recRes=document.getElementById("rec-result");if(recRes&&myRec){recRes.style.display="block";recRes.textContent=myRec==="yes"?"Tu la recommandes ✓":"Tu ne la recommandes pas";}
+  var recRes=document.getElementById("rec-result");if(recRes&&myRec){recRes.style.display="block";recRes.textContent=myRec==="yes"?tr("Tu la recommandes ✓ · touche Oui pour modifier"):tr("Tu ne la recommandes pas");}
 }
 /* Feuille de notation : le meme moteur que le panneau de fiche, mais a un
    tap de l'en-tete — 5 grosses etoiles au pouce, recommandation, ferme. */
@@ -33499,8 +33741,7 @@ function renderRecommandees(){
       tr("Tu les as scann\u00E9es. On ne recommande que ce qu\u2019on a eu en main.")));
     dispo.slice(0,8).forEach(function(d){
       el.appendChild(_recoLigne(d,tr("Recommander"),function(){
-        if(!mesRecos[d.id])mesRecos[d.id]={ts:Date.now(),motifs:[]};
-        _sauverRecos();playSound("pop");ouvrirMotifs(d);renderRecommandees();
+        ouvrirMotifs(d);
       }));
     });
   }
@@ -33561,64 +33802,100 @@ function _recoLigne(d,action,go,sous){
   a11yCard(r,d.name+", "+(d.brand||""));
   return r;
 }
+/* CONFIRMER, C'EST UN GESTE (Ilias, 24/12/2026). La recommandation partait des
+   qu'on touchait « Oui » ou « Recommander », avant meme les raisons, et rien ne
+   disait si c'etait enregistre. Desormais rien n'est ecrit avant « Confirmer ma
+   recommandation » ; la feuille dit ensuite que c'est fait, et permet de
+   modifier ou de retirer. Les raisons restent facultatives. */
+function recoEnregistrer(d,motifs){
+  mesRecos[d.id]={ts:(mesRecos[d.id]&&mesRecos[d.id].ts)||Date.now(),motifs:motifs.slice()};
+  _sauverRecos();
+  userRecs[d.id]="yes";ecrire("mago_recs",userRecs);
+  _recoRepeindre();
+}
+function recoRetirer(d){
+  delete mesRecos[d.id];_sauverRecos();
+  delete userRecs[d.id];ecrire("mago_recs",userRecs);
+  _recoRepeindre();
+}
+function _recoRepeindre(){
+  try{updateProfileStats();}catch(e){}
+  try{renderStarPanel();}catch(e){}
+  try{var rs=document.getElementById("rate-sheet");if(rs&&rs.style.display!=="none")renderRateSheet();}catch(e){}
+  try{renderRecommandees();}catch(e){}
+}
 function ouvrirMotifs(d){
   if(!d)return;
-  var choisis=(mesRecos[d.id]&&mesRecos[d.id].motifs)||[];
-  var corps='<div class="reco-mots">';
-  RECO_MOTIFS.forEach(function(m,i){
-    var on=choisis.indexOf(m)!==-1;
-    corps+='<button type="button" class="reco-mot'+(on?" on":"")+'" data-m="'+i+'" aria-pressed="'+(on?"true":"false")+'">'+sanitize(tr(m))+'</button>';
-  });
-  corps+='</div>'+
-    '<div class="reco-pied">'+sanitize(tr("Magofeed ne dit pas si une boisson est bonne pour la sant\u00E9. Ce sont des go\u00FBts, pas des conseils."))+'</div>';
-  var ov=msgFeuille("reco-sheet",
-    '<div class="claim-title" style="font-size:16px">'+sanitize(trh("Pourquoi {t} ?",{t:d.name}))+'</div>'+
-    '<div class="claim-lead">'+sanitize(tr("Choisis ce qui te fait la recommander. Tu peux n\u2019en choisir aucun."))+'</div>'+
-    corps);
+  var ov=msgFeuille("reco-sheet",'<div id="reco-feuille" aria-live="polite"></div>');
   if(!ov)return;
-  ov.querySelectorAll(".reco-mot").forEach(function(b){
-    b.onclick=function(){
-      var m=RECO_MOTIFS[Number(b.getAttribute("data-m"))];
-      var l=(mesRecos[d.id]&&mesRecos[d.id].motifs)||[];
-      var i=l.indexOf(m);
-      if(i===-1)l.push(m);else l.splice(i,1);
-      if(!mesRecos[d.id])mesRecos[d.id]={ts:Date.now(),motifs:[]};
-      mesRecos[d.id].motifs=l;
-      _sauverRecos();
-      b.classList.toggle("on",i===-1);
-      b.setAttribute("aria-pressed",i===-1?"true":"false");
-      playSound("pop");
-      try{renderRecommandees();}catch(e){}
-    };
-  });
+  var corps=ov.querySelector("#reco-feuille"),fermer=ov.querySelector(".claim-cancel");
+  var choisis=((mesRecos[d.id]&&mesRecos[d.id].motifs)||[]).slice();
+  function saisie(){
+    var deja=!!mesRecos[d.id];
+    if(fermer)fermer.style.display="";
+    corps.innerHTML='<div class="claim-title" style="font-size:16px">'+sanitize(trh("Pourquoi {t} ?",{t:desechapper(d.name)}).replace(/ \?$/,"\u00a0?"))+'</div>'+
+      '<div class="claim-lead">'+sanitize(tr("Choisis ce qui te fait la recommander. Tu peux n\u2019en choisir aucun."))+'</div>'+
+      '<div class="reco-mots">'+RECO_MOTIFS.map(function(m,i){
+        var on=choisis.indexOf(m)!==-1;
+        return '<button type="button" class="reco-mot'+(on?" on":"")+'" data-m="'+i+'" aria-pressed="'+(on?"true":"false")+'">'+sanitize(tr(m))+'</button>';
+      }).join("")+'</div>'+
+      '<div class="reco-pied">'+sanitize(tr("Magofeed ne dit pas si une boisson est bonne pour la sant\u00E9. Ce sont des go\u00FBts, pas des conseils."))+'</div>'+
+      '<button type="button" class="reco-btn" data-r="ok">'+sanitize(deja?tr("Enregistrer les changements"):tr("Confirmer ma recommandation"))+'</button>'+
+      (deja?'<button type="button" class="reco-btn retirer" data-r="non">'+sanitize(tr("Retirer ma recommandation"))+'</button>':'');
+    corps.querySelectorAll(".reco-mot").forEach(function(b){
+      b.onclick=function(){
+        var m=RECO_MOTIFS[Number(b.getAttribute("data-m"))],i=choisis.indexOf(m);
+        if(i===-1)choisis.push(m);else choisis.splice(i,1);
+        b.classList.toggle("on",i===-1);b.setAttribute("aria-pressed",i===-1?"true":"false");
+        playSound("pop");
+      };
+    });
+    corps.querySelector('[data-r="ok"]').onclick=function(){recoEnregistrer(d,choisis);playSound("pop");faite();};
+    var n=corps.querySelector('[data-r="non"]');if(n)n.onclick=retirer;
+  }
+  function faite(){
+    if(fermer)fermer.style.display="none";
+    corps.innerHTML='<div class="reco-ok" role="status"><span class="reco-ok-rond"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>'+
+      '<b>'+sanitize(tr("Recommandation enregistr\u00E9e"))+'</b>'+
+      '<span>'+sanitize(desechapper(d.name))+(choisis.length?'<br>'+sanitize(choisis.map(function(m){return tr(m);}).join(" \u00B7 ")):'')+'</span></div>'+
+      '<button type="button" class="reco-btn" data-r="fin">'+sanitize(tr("Termin\u00E9"))+'</button>'+
+      '<button type="button" class="reco-btn sec" data-r="mod">'+sanitize(tr("Modifier"))+'</button>'+
+      '<button type="button" class="reco-btn retirer" data-r="non">'+sanitize(tr("Retirer ma recommandation"))+'</button>';
+    corps.querySelector('[data-r="fin"]').onclick=function(){ov.fermer();};
+    corps.querySelector('[data-r="mod"]').onclick=saisie;
+    corps.querySelector('[data-r="non"]').onclick=retirer;
+  }
+  function retirer(){
+    recoRetirer(d);playSound("pop");ov.fermer();
+    toast(tr("Recommandation retir\u00E9e"));
+  }
+  saisie();
 }
 window.ouvrirMotifs=ouvrirMotifs;
 function setRec(val){
   if(!curSel)return;
-  var prev=userRecs[curSel.id];
-  if(prev===val){toast(val==="yes"?"D\u00e9j\u00e0 recommand\u00e9e par toi":"Avis d\u00e9j\u00e0 enregistr\u00e9");playSound("pop");return;}
+  /* « Oui » n'enregistre rien : il ouvre la feuille, ou l'on confirme (ou bien
+     ou l'on modifie et retire, si c'est deja fait). */
+  if(val==="yes"){try{ouvrirMotifs(curSel);}catch(e){}return;}
+  /* « Non » se defait en le touchant encore. */
+  if(userRecs[curSel.id]==="no"){
+    delete userRecs[curSel.id];ecrire("mago_recs",userRecs);
+    toast(tr("Avis retir\u00E9"));playSound("pop");_recoRepeindre();return;
+  }
   userRecs[curSel.id]=val;ecrire("mago_recs",userRecs);
   /* PLUS DE POINTS POUR UN AVIS. Payer une opinion, c'est financer la
      fabrication d'un faux classement : avec le plafond de 60 points par jour
      et 3 points par signalement, un rayon entier scanne puis recommande
      suffisait a porter une marque. Le scan qui sert d'ancrage rapporte deja
      ses points ailleurs, pour ce qu'il est : une contribution verifiable. */
-  toast(val==="yes"?tr("Tu la recommandes"):tr("Avis enregistr\u00E9 \u2014 il reste priv\u00E9"));
-  updateProfileStats();playSound("pop");
-  renderStarPanel();
-  try{var _rs2=document.getElementById("rate-sheet");if(_rs2&&_rs2.style.display!=="none")renderRateSheet();}catch(e){}
+  delete mesRecos[curSel.id];_sauverRecos();
+  toast(tr("Avis enregistr\u00E9 \u2014 il reste priv\u00E9"));playSound("pop");
+  _recoRepeindre();
   /* On n'ecrit plus dans stats/drinkRecs : la regle « allow create, update:
-     if isSignedIn() » (firestore.rules:1057) laisse n'importe quel compte,
-     anonyme compris, y ajouter dix mille d'un appel console. Un compteur
-     qu'on ne peut pas defendre ne doit pas etre montre, donc ne pas etre
-     tenu. Le compte public viendra d'une Cloud Function, ou ne viendra pas. */
-  if(val==="yes"){
-    if(!mesRecos[curSel.id])mesRecos[curSel.id]={ts:Date.now(),motifs:[]};
-    _sauverRecos();
-    try{ouvrirMotifs(curSel);}catch(e){}
-  }else{
-    delete mesRecos[curSel.id];_sauverRecos();
-  }
+     if isSignedIn() » (firestore.rules) laisse n'importe quel compte, anonyme
+     compris, y ajouter dix mille d'un appel console. Un compteur qu'on ne peut
+     pas defendre ne doit pas etre montre, donc ne pas etre tenu. Le compte
+     public viendra d'une Cloud Function, ou ne viendra pas. */
 }
 
 /* ================================
@@ -40113,7 +40390,7 @@ function msgMenuMessage(mid){
     if(act==="map"){try{montrerPositionPartagee(Number(el.getAttribute("data-lat")),Number(el.getAttribute("data-lng")),el.getAttribute("data-qui")||"");}catch(e){}return;}
     if(act==="go"){
       var sid=el.getAttribute("data-store");
-      var s=(typeof STORES!=="undefined"?STORES:[]).find(function(x){return String(x.fbId)===sid||String(x.id)===sid;});
+      var s=magasinConnu(sid);
       if(s){try{openStoreDetail(s.fbId||s.id);}catch(e){}return;}
       /* Hors de la zone chargee : on va chercher la fiche, puis on l'ouvre. */
       if(window.fbGetStore){
@@ -40405,6 +40682,12 @@ function partagerMagasinLien(s){
 /* La feuille de choix : d'abord les gens de Magofeed, puis le lien. L'ordre
    n'est pas neutre — envoyer dans l'app donne une carte cliquable avec
    « Y aller », la ou un lien colle dans iMessage n'est qu'un lien. */
+/* Celui qui recoit doit savoir LEQUEL des trois « WHSmith » : le nom part avec sa
+   precision quand il a des homonymes. 60 caracteres : la limite des regles. */
+function _nomPourEnvoi(s){
+  var n=String(s.name||""),p=typeof precisionMagasin==="function"?precisionMagasin(s):"";
+  return (p?n+" \u00b7 "+p:n).slice(0,60);
+}
 function partagerMagasinAmis(s){
   var amis=msgAmisPourPartage();
   var me=msgMe();
@@ -40415,7 +40698,7 @@ function partagerMagasinAmis(s){
   }).join("");
   var ov=msgFeuille("share-store",
     '<div class="claim-title">'+_tr("msgSendStoreT")+'</div>'+
-    '<div class="msg-intro" style="margin-bottom:10px">'+sanitize(String(s.name||""))+'</div>'+
+    '<div class="msg-intro" style="margin-bottom:10px">'+sanitize(_nomPourEnvoi(s))+'</div>'+
     lignes+
     '<button class="msg-opt" data-k="lien"><span class="msg-opt-i"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>'+
       '<span style="flex:1;min-width:0"><span class="msg-opt-t">'+_tr("msgShareLink")+'</span><span class="msg-opt-s" style="display:block">'+_tr("msgShareLinkSub")+'</span></span></button>');
@@ -40427,7 +40710,7 @@ function partagerMagasinAmis(s){
       var u=msgUser(uid)||{};
       ov.fermer();
       try{bumpStoreStat(s,"partages");}catch(e){}
-      var carte={type:"spot",storeId:String(s.fbId||s.id),storeName:String(s.name||"").slice(0,60)};
+      var carte={type:"spot",storeId:String(s.fbId||s.id),storeName:_nomPourEnvoi(s)};
       if(typeof s.lat==="number"&&typeof s.lng==="number"){carte.lat=s.lat;carte.lng=s.lng;}
       msgEnvoyerA(uid,carte).then(function(ok){
         if(ok)toast(_tr("msgStoreSent").replace("{p}",String(u.pseudo||_tr("msgSomeone"))));

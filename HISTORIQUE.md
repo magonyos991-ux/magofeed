@@ -1169,3 +1169,19 @@ L'import redessine l'accueil à son échec et à sa fin. Preuve : outils/essai-a
 
 23/12/2026 — Retours d'Ilias sur le site de test (branche sortie/vitrine, pas en production).
 Toute image de boisson s'agrandit au toucher, avec pincement à deux doigts et glissement vers le bas pour fermer ; la vignette de la carte n'est plus un carré blanc après un scan. Le bandeau ne dit plus « Personne ne vend » (on compte des signalements, pas des ventes). Quand personne n'a signalé une boisson, la liste montre les magasins autour et chaque magasin demande « Tu la vois en rayon ? », même sans position. Base de test : 3 110 fiches de lieux copiées (Bruxelles + Liège, champs publics seulement, aucun avis ni prix). Parcours réel vérifié sur le site de test dans WebKit et Chromium (diag/parcours-scan), chaque signalement refusé à la relecture : rien n'a été écrit.
+
+### 24/12/2026 — finitions demandées par Ilias après essai de la Vitrine dans la PWA (branche exp/finitions-2, PAS en production)
+Direction artistique validée, aucun redesign. Ce qui était un vrai défaut et ce qui ne l'était pas :
+- Radar : il comptait les DOUBLONS (sonde Bockstael, 5 km : 1 164 annoncés, 854 réels). applyStores envoyait la liste brute
+  à l'accueil. La carte, elle, compte ce qui est à l'écran : l'écart restant est normal, et désormais écrit.
+- Chasses : la liste demandait toutes les chasses et les titrait « près de toi ». Trois groupes : les miennes, celles de ma
+  zone, les lointaines repliées. Les positions restent arrondies (vie privée) : une chasse à moins de 7 km est dite locale.
+- Tendances : « les plus consultées » était un total depuis le lancement, sans date. Compteurs journaliers ajoutés
+  (stats/vuesJ-AAAA-MM-JJ, sans identifiant, règle existante) ; le classement de la semaine part donc de zéro.
+- Magasins homonymes : adresse si on l'a, sinon voisin ou position. On n'invente pas de porte d'aéroport.
+- Photos : cadrerPhoto donne la même taille de produit partout. 4 007 photos passées au détecteur : 124 dos ou mauvaises
+  vues remplacés par la face du même produit, 28 sans meilleure photo passent au dessin (sansPhoto). Le détecteur lit des
+  vignettes de 400 px : il peut en avoir manqué.
+- Recommandation : rien n'est écrit avant « Confirmer ma recommandation » ; modifier et retirer ensuite.
+- Barre basse, halo du scanner, catégories dans l'en-tête fixe. Partage et « Y aller » pour un magasin connu de la carte seule.
+Preuve : outils/essai-finitions-prod.mjs (25 échecs sur main, tout vert ici).

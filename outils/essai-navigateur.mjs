@@ -427,7 +427,7 @@ const r = await page.evaluate(async () => {
     const host = document.getElementById("chasse-list");
     dit("l'ecran de la chasse existe", !!host);
     if (host) {
-      _peindreChasse({ [String(boisson.id)]: { id: boisson.id, chercheurs: 2, moi: false, distKm: 40, lastAt: Date.now() } });
+      _peindreChasse({ [String(boisson.id)]: { id: boisson.id, chercheurs: 2, moi: false, distKm: 4, lastAt: Date.now() } });
       const txtAutre = host.innerText || "";
       dit("la chasse d'un autre reste affichee meme si j'ai la boisson a cote",
           txtAutre.indexOf(boisson.name) !== -1);

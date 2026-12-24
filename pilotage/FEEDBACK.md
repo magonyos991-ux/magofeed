@@ -84,3 +84,11 @@ Animations (sobres ou expressives ?), densité d'information, ton des textes, pl
 
 ## 17/12/2026 [demandé] — direction D et critique des maquettes
 Direction D validée comme orientation. Maquettes jugées trop fonctionnelles, statiques, « tableaux de bord » : veut immersion, personnalité, photo produit, cartes soignées, typo, animations fluides. Pas de pourcentage inventé. Prototype interactif testable sur iPhone, étape par étape, sans toucher à la production.
+
+## 24/12 [demandé] — finitions après essai de la Vitrine dans la PWA
+« Je valide la direction artistique générale. On ne refait pas le design, on passe aux finitions. […] Je veux une finition
+professionnelle, pas une nouvelle refonte ni de nouvelles fonctionnalités pour le moment. »
+→ Vide sous la barre et safe areas, halo du scanner, catégories coupées par l'en-tête, vrai bouton « Confirmer ma
+recommandation », photos harmonisées (pas de zoom excessif, pas de bordure blanche, pas de dos d'emballage, ne rien
+inventer), dessin de secours, compte du Radar contre celui de la carte, chasses hors zone, magasins homonymes, tendances
+datées, partage de magasin et carte. Rien en production sans sa validation.

@@ -27,11 +27,13 @@ const r = await pg.evaluate(async () => {
   const png = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = "#3a3"; x.fillRect(0, 0, w, h); return c.toDataURL("image/png"); };
   const essai = async (w, h, cover) => { const b = document.createElement("div"); b.className = "disc-img"; document.body.appendChild(b);
     _peindreImage(b, png(w, h), cover); const img = b.querySelector("img"); await new Promise(res => { if (img.complete) res(); else img.onloadend = res; setTimeout(res, 1500); });
-    await new Promise(res => setTimeout(res, 50)); return { fit: getComputedStyle(img).objectFit, pos: getComputedStyle(img).objectPosition }; };
+    await new Promise(res => setTimeout(res, 50)); return { fit: getComputedStyle(img).objectFit, pos: getComputedStyle(img).objectPosition, tr: img.style.transform, fond: getComputedStyle(b).backgroundColor }; };
   return { haute: await essai(100, 400, false), ordinaire: await essai(300, 400, false), perso: await essai(300, 400, true) };
 });
-ok("1. photo très haute (1:4) : elle remplit la vignette, cadrée sur le haut", r.haute.fit === "cover" && /30%/.test(r.haute.pos), JSON.stringify(r.haute));
-ok("2. photo ordinaire (3:4) : elle reste entière", r.ordinaire.fit === "contain", JSON.stringify(r.ordinaire));
+/* 24/12/2026 : même but (plus de fente dans un carré blanc), nouvelle règle
+   (cadrerPhoto) : jamais plus de 38 % coupés, et la couleur du bord au lieu du blanc. */
+ok("1. photo très haute (1:4) : agrandie, sans fond blanc", /scale\(/.test(r.haute.tr) && r.haute.fond !== "rgb(255, 255, 255)", JSON.stringify(r.haute));
+ok("2. photo ordinaire (3:4) : elle remplit la vignette", r.ordinaire.fit === "cover", JSON.stringify(r.ordinaire));
 ok("3. photo de l'utilisateur (cover) : inchangée", r.perso.fit === "cover", JSON.stringify(r.perso));
 ok("4. aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await ctx.close(); await nav.close(); srv.close();

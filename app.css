@@ -145,10 +145,28 @@ html.natif #nav{
   left:0;right:0;bottom:0;
   border-radius:0;
   border:none;border-top:1px solid var(--nav-border);
-  padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));
+  padding:8px 8px var(--nav-bas);
   box-shadow:0 -6px 24px rgba(12,10,8,.10);
 }
 html.natif body.dark #nav{box-shadow:0 -8px 28px rgba(0,0,0,.45)}
+/* ── LE VIDE SOUS LA BARRE (Ilias, 24/12/2026, PWA iPhone) ─────────────────
+   Deux causes. 1) La barre ajoutait 10 px SOUS les 34 px que l'iPhone reserve
+   au trait d'accueil : 44 px vides sous les mots. Le trait n'occupe que les 13
+   derniers points de cette zone ; on descend donc les mots de 10 px dedans
+   (24 px restent sous eux). 2) Les ecrans ajoutaient 92 px + 34 px en fin de
+   liste pour une barre de 80. Tout vient maintenant de deux variables :
+   --nav-bas (sous les mots) et --nav-h (la barre entiere). */
+html{--nav-bas:max(8px,calc(env(safe-area-inset-bottom,0px) - 10px));--nav-h:calc(58px + var(--nav-bas))}
+html.natif .scroll,
+html.natif .screen>div[style*="overflow-y:auto"],html.natif .screen>div[style*="overflow-y: auto"]{padding-bottom:calc(var(--nav-h) + 28px)}
+/* 3) App posee sur l'ecran d'accueil : certaines versions d'iOS rendent 100dvh
+   trop court de la hauteur de la barre d'etat, et une bande vide s'ouvre sous
+   la barre. 100lvh y vaut toujours l'ecran entier ; dans Safari, ou la barre
+   d'adresse existe, la regle ne s'applique pas. */
+@media (display-mode:standalone){
+  html.natif body{min-height:100vh;min-height:100lvh}
+  html.natif #app{height:100vh!important;height:100lvh!important}
+}
 html.natif #app{
   max-width:none;
   height:100vh;height:100dvh;
@@ -2672,11 +2690,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 @media (prefers-reduced-motion:reduce){.vt-entree,.vt-devoile,.vt-jour-art,.vt-mystere-sil,.vt-feuille{animation:none!important}}
 /* Vitrine : le scanner central devient le geste principal — un disque orange
    qui dépasse de la barre. Même cible, même onclick ; seule la mise en scène change. */
-.vitrine #nav .ntab[data-screen="scan"]{flex:0 0 auto;width:62px;height:62px;margin:-30px 6px 0;border-radius:50%;background:#e67e22;color:#1a1714;justify-content:center;gap:0;box-shadow:0 10px 22px rgba(230,126,34,.42),0 0 0 5px var(--app-bg);z-index:2}
-.vitrine #nav .ntab[data-screen="scan"] svg{width:28px;height:28px}
-.vitrine #nav .ntab[data-screen="scan"].on{color:#1a1714;background:#f08c2e}
-body.dark.vitrine #nav .ntab[data-screen="scan"],.vitrine body.dark #nav .ntab[data-screen="scan"]{color:#1a1714;box-shadow:0 10px 24px rgba(230,126,34,.35),0 0 0 5px #151210}
-.vitrine #nav .ntab[data-screen="scan"]:active{transform:scale(.94)}
+.vitrine #nav .ntab[data-screen="scan"]{flex:0 0 auto;justify-content:center;z-index:2}
 /* Les vraies photos (fond blanc d'Open Food Facts) se fondent dans la couleur de la carte. */
 .vt-pt-art img,.vt-jour-art img,.vt-saveur-art img,.vt-radar-can img,.vt-act-art img{mix-blend-mode:multiply;padding:0!important}
 .vt-pt-art>span,.vt-jour-art>span,.vt-saveur-art>span,.vt-act-art>span,.vt-radar-can>span{background:none!important}
@@ -2697,15 +2711,23 @@ body.dark.vitrine #nav .ntab[data-screen="scan"],.vitrine body.dark #nav .ntab[d
 @media (prefers-reduced-motion:reduce){.vitrine #s-home>div:first-child,.vitrine #s-home #t-greeting{transition:none}}
 /* Navigation Vitrine (18/12) : un mot sous chaque icône. Un nouvel arrivant
    ne devine pas qu'une cible mène à la chasse ; « Chasse » écrit, si. */
-.vitrine #nav{padding:9px 8px 8px}
+html:not(.natif).vitrine #nav{padding:9px 8px 8px}
 .vitrine .ntab-lbl{display:block;font-size:10.5px;font-weight:700;letter-spacing:.01em;line-height:1;white-space:nowrap}
 .vitrine .ntab{gap:4px;min-height:48px;justify-content:center}
 .vitrine .ntab.on svg{transform:none}
-.vitrine #nav .ntab[data-screen="scan"]{height:auto;width:auto;background:none;box-shadow:none;margin:-34px 4px 0;gap:5px;color:var(--s3)}
-.vitrine #nav .ntab[data-screen="scan"] svg{width:62px;height:62px;padding:16px;box-sizing:border-box;border-radius:50%;background:#e67e22;color:#1a1714;box-shadow:0 10px 22px rgba(230,126,34,.42),0 0 0 5px var(--app-bg)}
-.vitrine #nav .ntab[data-screen="scan"].on{background:none;color:#c69a57}
+/* Le halo du scanner (24/12/2026) : l'ombre orange de 22 px tombait SUR le mot
+   « Scanner » et le salissait. Ombre courte et neutre, anneau plus fin, et le
+   mot dans la couleur du texte principal. Le mot de l'onglet actif prend l'or
+   LISIBLE (--gold-txt) : l'or de marque ne fait que 2,3:1 sur la barre claire. */
+.vitrine .ntab-lbl{color:var(--txt2)}
+.vitrine .ntab.on .ntab-lbl{color:var(--gold-txt)}
+.vitrine #nav .ntab[data-screen="scan"]{height:auto;width:auto;background:none;box-shadow:none;margin:-30px 4px 0;gap:6px}
+.vitrine #nav .ntab[data-screen="scan"] .ntab-lbl{color:var(--s1);font-size:11px;font-weight:800;position:relative;z-index:1}
+.vitrine #nav .ntab[data-screen="scan"].on .ntab-lbl{color:var(--gold-txt)}
+.vitrine #nav .ntab[data-screen="scan"] svg{width:58px;height:58px;padding:15px;box-sizing:border-box;border-radius:50%;background:#e67e22;color:#1a1714;box-shadow:0 0 0 4px var(--app-bg),0 2px 5px 4px rgba(26,23,20,.10)}
+.vitrine #nav .ntab[data-screen="scan"].on{background:none}
 .vitrine #nav .ntab[data-screen="scan"].on svg{background:#f08c2e}
-body.dark.vitrine #nav .ntab[data-screen="scan"] svg,.vitrine body.dark #nav .ntab[data-screen="scan"] svg{box-shadow:0 10px 24px rgba(230,126,34,.35),0 0 0 5px #151210}
+body.dark.vitrine #nav .ntab[data-screen="scan"] svg,.vitrine body.dark #nav .ntab[data-screen="scan"] svg{box-shadow:0 0 0 4px #151210}
 .vitrine #nav .ntab[data-screen="scan"]:active svg{transform:scale(.94)}
 /* un seul scanner orange sur l'accueil : celui du centre (décision d'Ilias, 18/12) */
 .vitrine .vt-scan-pill{display:none}
@@ -2738,3 +2760,38 @@ body.dark.vitrine #nav .ntab[data-screen="scan"] svg,.vitrine body.dark #nav .nt
 [data-zoom-did],[data-zoom-src]{cursor:zoom-in}
 .vt-pt-art[data-zoom-did]>*,.vt-jour-art[data-zoom-did]>*{pointer-events:auto}
 .vt-saveur-art [data-zoom-did],.msg-opt-i [data-zoom-did],.pp-geste-i [data-zoom-did]{cursor:inherit}
+
+/* ══ FINITIONS DU 24/12/2026 (retours d'Ilias sur la PWA) ═══════════════════ */
+/* Les categories vivent DANS l'en-tete de l'accueil : elles defilaient avec la
+   page et se faisaient couper en deux sous lui. Elles restent sous le doigt. */
+#s-home #cats-home{margin:0 -20px;padding:8px 20px 9px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+#s-home #cats-home::-webkit-scrollbar{display:none}
+#s-home>div:first-child{position:relative;z-index:3}
+/* Recommandation : confirmer, modifier, retirer */
+.reco-ok{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:6px 0 4px}
+.reco-ok-rond{width:58px;height:58px;border-radius:50%;background:var(--ok-bg);color:var(--ok-txt);display:flex;align-items:center;justify-content:center;animation:recoPop .3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes recoPop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.reco-ok b{font-size:18px;color:var(--s1)}
+.reco-ok span{font-size:13px;font-weight:600;color:var(--s2);line-height:1.4}
+.reco-btn{width:100%;min-height:50px;border-radius:999px;border:none;font:inherit;font-size:14.5px;font-weight:800;cursor:pointer;margin-top:10px;background:var(--cta-bg);color:var(--cta-on)}
+.reco-btn.sec{background:var(--bg3);color:var(--s1)}
+.reco-btn.retirer{background:none;color:var(--danger-txt);min-height:44px;margin-top:4px}
+.reco-btn:active{transform:scale(.98)}
+.reco-ligne .reco-etat{color:var(--ok-txt)}
+/* Chasse : trois groupes, la suite repliee */
+.ch-groupe{font-size:15px;font-weight:800;color:var(--s1);margin:16px 0 2px}
+.ch-groupe:first-child{margin-top:0}
+.ch-loin{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin-top:14px;padding:10px 14px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font:inherit;font-size:13px;font-weight:800;text-align:left;cursor:pointer}
+.ch-loin small{display:block;font-size:11.5px;font-weight:600;color:var(--s2);margin-top:2px;line-height:1.35}
+.ch-loin span:first-child{flex:1;min-width:0}
+@media (prefers-reduced-motion:reduce){.reco-ok-rond{animation:none}}
+/* Une photo de rayon posee sur une carte coloree : un cadre arrondi, sans melange */
+.vt-pt-art img.ph-scene,.vt-jour-art img.ph-scene,.vt-act-art img.ph-scene,.vt-radar-can img.ph-scene{mix-blend-mode:normal}
+.vt-jour-art img.ph-scene{inset:7% 6% 9% 10%!important;width:84%!important;height:84%!important;border-radius:18px!important}
+.vt-pt-art img.ph-scene{inset:4% 17%!important;width:66%!important;height:92%!important;border-radius:16px!important}
+.vt-act-art img.ph-scene,.vt-radar-can img.ph-scene{border-radius:inherit!important}
+.reco-vign,.ch-thumb,.rphoto{overflow:hidden}
+/* Les rangees qui defilent vont jusqu'au bord de l'ecran : elles etaient coupees
+   net a 20 px du bord. */
+.vitrine .vt-saveurs{margin:0 -20px;padding:2px 20px 10px}
+.vitrine #pour-toi-card [role="list"]{margin:0 -20px 2px!important;padding:2px 20px 8px!important}

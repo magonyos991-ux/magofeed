@@ -72,7 +72,7 @@ function fonctionsApp() {
   const variable = (nom) => prendre(new RegExp("^var " + nom + "\\s*=[^;]*;", "m"), nom);
   const corps = [variable("_DAYMAP"), variable("_OSM_REPARE"), variable("_NORM_SAISI"),
     ...["_formeOSM", "_reparerSeparateur", "normaliserHoraires", "parseOSMHours", "_horaireSaisi", "osmIdDe", "storeCertifie",
-      "_cleLieu", "_richesseFiche", "_absorber", "fusionnerDoublons"].map(fonction)].join("\n");
+      "_cleLieu", "_richesseFiche", "_adressesDifferentes", "_absorber", "fusionnerDoublons"].map(fonction)].join("\n");
   return new Function(corps + `
     return { osmIdDe: osmIdDe, storeCertifie: storeCertifie, fusionnerDoublons: fusionnerDoublons,
       saisiLisible: function (s) { return !!(parseOSMHours(_horaireSaisi(s)) || parseOSMHours(s.hours)); },

@@ -84,15 +84,14 @@ function vtFeuille(html,cls){
 }
 function vtFermerFeuille(){document.querySelectorAll(".vt-voile,.vt-feuille").forEach(function(e){e.remove();});}
 
-/* ── l'illustration maison d'abord : elle fait partie de l'identité ── */
-/* L'ordre : 1) un gabarit DE MARQUE (Ramune, Arizona, Fanta…) — c'est
-   l'identité Magofeed ; 2) sinon la vraie photo si elle est connue ;
-   3) sinon le dessin générique. La photo est demandée au passage
-   (queueImageFetch), elle remplacera le générique à l'affichage suivant. */
-function vtArt(d){
-  var marque=String(d.brand||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-  var gabarit=!!(window.ART&&(ART[marque]||marque==="hata kosen"||marque==="sangaria"));
-  if(!gabarit){try{queueImageFetch(d);}catch(e){}if(getCachedDrinkImage(d))return drinkIconHTML(d);}
+/* ── LA MEME BOISSON, LA MEME IMAGE PARTOUT (24/12/2026) ──
+   La Vitrine montrait un DESSIN de marque (Fanta, Ramune, Arizona…) la ou la
+   recherche et la chasse montraient la photo du meme produit. La vraie photo
+   passe maintenant devant, partout ; le dessin ne sert plus que de remplacant,
+   quand il n'y a pas de photo. Seules les tuiles de saveur restent dessinees :
+   elles representent un gout, pas un produit. */
+function vtArt(d,dessin){
+  if(!dessin){try{queueImageFetch(d);}catch(e){}if(getCachedDrinkImage(d))return drinkIconHTML(d);}
   var s=null;try{s=window.artPourBoisson?artPourBoisson(d):null;}catch(e){s=null;}return s||drinkIconHTML(d);
 }
 function vtLum(c){c=String(c||"#888").replace("#","");if(c.length===3)c=c.replace(/(.)/g,"$1$1");var r=parseInt(c.substr(0,2),16),g=parseInt(c.substr(2,2),16),b=parseInt(c.substr(4,2),16);return isNaN(r)?0.5:(0.299*r+0.587*g+0.114*b)/255;}
@@ -177,7 +176,7 @@ function vtSaveurs(){
       var nomFr=POUR_TOI_NOM[x.k]||x.k,lib=tr(nomFr);lib=lib.charAt(0).toUpperCase()+lib.slice(1);
       var c=VT_TEINTE[x.k]||"#c69a57";if(dark)c=vtMix("#151210",c,0.88);var t=vtTexte(c);
       return '<button role="listitem" class="vt-saveur" data-vt-saveur="'+attr(nomFr)+'" style="background:'+c+';color:'+t+'" aria-label="'+attr(lib+", "+trh("{n} boissons",{n:x.n}))+'">'+
-        '<b>'+sanitize(lib)+'</b><small>'+sanitize(trh("{n} boissons",{n:x.n}))+'</small><span class="vt-saveur-art" aria-hidden="true">'+vtArt(x.d)+'</span></button>';
+        '<b>'+sanitize(lib)+'</b><small>'+sanitize(trh("{n} boissons",{n:x.n}))+'</small><span class="vt-saveur-art" aria-hidden="true">'+vtArt(x.d,true)+'</span></button>';
     }).join("")+'</div>';
 }
 function vtChercherSaveur(mot){
@@ -211,7 +210,9 @@ function vitrinePoserRadar(host,card,etat,info){
     ligne.setAttribute("aria-label",tr("Explorer la carte"));
   }else{
     var n=info.n,ouv=info.ouverts;
-    titre=n>1?trh("{n} magasins près de toi",{n:n}):tr("1 magasin près de toi");
+    /* Le perimetre est ECRIT : la carte, elle, compte ce qui est a l'ecran, et
+       les deux nombres semblaient se contredire (24/12/2026). */
+    titre=n>1?trh("{n} magasins à moins de 5 km",{n:n}):tr("1 magasin à moins de 5 km");
     sous=(ouv!=null?trh("{o} ouverts",{o:ouv})+" · ":"")+trh("le plus proche à {d}",{d:info.proche});
     droite=(info.pres||[]).slice(0,3).map(function(e,i){return '<span class="vt-radar-can" data-zoom-did="'+attr(String(e.d.id))+'" style="background:'+(e.d.light||"var(--bg3)")+';margin-left:'+(i?"-10px":"0")+'">'+vtArt(e.d)+'</span>';}).join("");
     ligne.onclick=function(){try{playSound("pop");}catch(e){}vtOuvrirRadar();};
@@ -229,7 +230,9 @@ function vitrinePoserRadar(host,card,etat,info){
 function vtOuvrirRadar(){
   if(!_vtCarteRadar)return;
   var w=document.createElement("div");
-  w.innerHTML='<div class="vt-radar-corps"></div><button class="vt-carte-btn">'+sanitize(tr("Ouvrir la carte"))+'</button>';
+  w.innerHTML='<div class="vt-radar-corps"></div>'+
+    '<div style="font-size:12px;font-weight:600;color:var(--s2);line-height:1.4;margin:12px 2px 0">'+sanitize(tr("Ici, on compte à 5 km autour de toi. La carte compte ce que tu vois à l'écran : son nombre change quand tu zoomes ou te déplaces."))+'</div>'+
+    '<button class="vt-carte-btn">'+sanitize(tr("Ouvrir la carte"))+'</button>';
   w.firstChild.appendChild(_vtCarteRadar);
   w.lastChild.onclick=function(){vtFermerFeuille();try{openExploreMap();}catch(e){}};
   vtFeuille(w,"vt-feuille-radar");
