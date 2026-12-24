@@ -154,8 +154,9 @@ try {
       window.fbChercherCommercesMonde = undefined;
       autoImportZone(50.8793, 4.3511);
     });
-    const plein = await attendre(pg, () => /magasins à moins de 5 km/.test(((document.getElementById("nearby-card") || {}).innerText || "")), 5000);
+    const plein = await attendre(pg, () => /magasins à moins de 5 km|magasins? près de toi/.test(((document.getElementById("nearby-card") || {}).innerText || "")), 5000);
     const t9 = await pg.evaluate(carte);
+    /* « N magasins près de toi » : la ligne Radar de la Vitrine (24/12/2026). */
     v("9. la zone se remplit : les magasins apparaissent a la place de l'attente", plein && !RE_EXPLORE.test(t9), t9.slice(0, 110));
 
     /* ─── 10. Les dix autres langues ──────────────────────────────────── */

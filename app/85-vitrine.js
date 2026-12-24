@@ -203,7 +203,10 @@ function vitrinePoserRadar(host,card,etat,info){
     ligne.onclick=function(){try{if(info&&info.activer)info.activer();}catch(e){}};
     ligne.setAttribute("aria-label",tr("Activer ma position"));
   }else if(etat==="zone-vide"){
-    titre=tr("On explore ta zone…");sous=tr("Les magasins arrivent dans un instant");
+    titre=(info&&info.titre)||tr("On explore ta zone…");sous=(info&&info.sous)||tr("Les magasins arrivent dans un instant");
+    /* L'onde dit qu'on cherche VRAIMENT (cette ligne n'est plus posée que
+       pendant une recherche, voir renderNearby). */
+    try{droite=magoLoader(true);}catch(e){}
     ligne.onclick=function(){try{playSound("pop");openExploreMap();}catch(e){}};
     ligne.setAttribute("aria-label",tr("Explorer la carte"));
   }else{
