@@ -1172,5 +1172,5 @@ Toute image de boisson s'agrandit au toucher, avec pincement à deux doigts et g
 
 ### 24/12/2026 — le message court ne se pose plus sur le bandeau de la carte (T-039)
 Le toast (96 px du bas) et le bandeau #explore-status (92 px) se chevauchaient : « La carte de fond ne répond pas »
-couvrait le bandeau. placerToast (data/ui.js) le monte juste au-dessus quand le bandeau est à l'écran, sinon rien ne
-change. Le débordement latéral, lui, était déjà corrigé (sortie Vitrine). Preuve : outils/essai-bandeau-carte.mjs, fr + de (19/27 avant, 27/27 ×3).
+couvrait le bandeau. placerToast (data/ui.js) le monte au-dessus du bandeau quand celui-ci est à l'écran, et au-dessus
+du bouton « + Magasin » s'il le rencontre ; sans bandeau, rien ne change. Le débordement latéral, lui, était déjà corrigé (sortie Vitrine). Preuve : outils/essai-bandeau-carte.mjs, fr + de (19/27 avant, 27/27 ×3).

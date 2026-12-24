@@ -34,13 +34,19 @@ async function mesurer(pg) {
       g: r && Math.round(r.left), d: r && Math.round(r.right), h: r && Math.round(r.top), b: r && Math.round(r.bottom), texte: st ? st.textContent : "",
       lignes: r ? (() => { const c = getComputedStyle(st); return Math.round((st.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)) / (parseFloat(c.lineHeight) || 16)); })() : 0,
       toast: { g: Math.round(q.left), d: Math.round(q.right), h: Math.round(q.top), b: Math.round(q.bottom), montre: t.classList.contains("show"), texte: t.textContent },
+      boutons: ["explore-add-fab", "explore-recenter-fab"].map(id => document.getElementById(id)).filter(e => e && e.offsetParent !== null && parseFloat(getComputedStyle(e).opacity) > 0.1)
+        .map(e => { const b = e.getBoundingClientRect(); return { id: e.id, g: Math.round(b.left), d: Math.round(b.right), h: Math.round(b.top), b: Math.round(b.bottom) }; }),
       W: innerWidth, H: innerHeight };
   });
 }
 const tient = m => m.vu && m.g >= 8 && m.d <= m.W - 8;
-const seCroisent = (m) => !(m.toast.b <= m.h || m.toast.h >= m.b || m.toast.d <= m.g || m.toast.g >= m.d);
+const croise = (q, r) => !(q.b <= r.h || q.h >= r.b || q.d <= r.g || q.g >= r.d);
+/* Ni le bandeau, ni un bouton (« + Magasin », recentrer) : monter le toast
+   au-dessus du bandeau ne doit pas le poser sur le bouton d'à côté (vu sur la
+   première capture du correctif, 24/12). */
+const seCroisent = (m) => croise(m.toast, m) || m.boutons.some(b => croise(m.toast, b));
 const dans = m => m.toast.h >= 0 && m.toast.b <= m.H && m.toast.g >= 0 && m.toast.d <= m.W;
-const dire = m => `bandeau ${m.g}→${m.d} px, ${m.h}→${m.b} (${m.lignes} ligne(s)) « ${m.texte.slice(0, 70)} » · toast ${m.toast.h}→${m.toast.b}`;
+const dire = m => `bandeau ${m.g}→${m.d} px, ${m.h}→${m.b} (${m.lignes} ligne(s)) « ${m.texte.slice(0, 70)} » · toast ${m.toast.g}→${m.toast.d}, ${m.toast.h}→${m.toast.b}` + m.boutons.map(b => ` · ${b.id} ${b.g}→${b.d}, ${b.h}→${b.b}`).join("");
 
 for (const langue of ["fr", "de"]) {
   for (const cas of ["carte-zone-vide", "boisson-signalee"]) {
@@ -63,7 +69,7 @@ for (const langue of ["fr", "de"]) {
     await pg.evaluate(() => toast("La carte de fond ne répond pas"));
     await pg.waitForTimeout(450);
     m = await mesurer(pg);
-    ok(`${p} : le toast ne se pose pas sur le bandeau`, m.vu && m.toast.montre && !seCroisent(m), dire(m));
+    ok(`${p} : le toast ne se pose ni sur le bandeau ni sur un bouton`, m.vu && m.toast.montre && !seCroisent(m), dire(m));
     ok(`${p} : le toast reste dans l'écran`, dans(m), dire(m));
     /* La phrase la plus longue que le bandeau sache dire, dans la langue jouée. */
     await pg.evaluate(t => { const st = document.getElementById("explore-status"); st.textContent = tr(t); }, LONGUE);
