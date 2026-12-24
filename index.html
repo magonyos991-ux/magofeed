@@ -32797,7 +32797,18 @@ function _analyserPhoto(img){
     var unis=bord.filter(function(z){return ecart(z)<26;}).length/bord.length;
     if(nb<3){var mo=[0,1,2].map(function(q){var v=bord.map(function(z){return z[q];}).sort(function(m,n){return m-n;});return v[v.length>>1];});res.bg="rgb("+mo.join(",")+")";}
     else res.bg="rgb("+med.join(",")+")";
-    if(nb>=3&&unis>0.22){
+    /* Le voile qui remplit les cotes PROLONGE les deux bords de la photo : une
+       colonne pour le gauche, une pour le droit, quatre teintes de haut en bas,
+       que le navigateur etire en degrade. Une seule couleur jurait des que les
+       deux bords differaient (rose a cote d'une canette jaune et blanche). */
+    try{var f=document.createElement("canvas");f.width=2;f.height=4;var fx=f.getContext("2d");
+      for(i=0;i<2;i++)for(j=0;j<4;j++){var s0=[0,0,0],nn=0,X0=i?N-5:1;for(var X=X0;X<X0+4;X++)for(var Y=j*18;Y<j*18+18;Y++){var zz=px(X,Y);s0[0]+=zz[0];s0[1]+=zz[1];s0[2]+=zz[2];nn++;}
+        fx.fillStyle="rgb("+s0.map(function(v){return Math.round(v/nn);}).join(",")+")";fx.fillRect(i,j,1,1);}
+      res.bords=f.toDataURL();}catch(e){}
+    /* Un fond COLORE doit occuper l'essentiel du bord : sinon c'est un decor, et
+       le reduire montrait un petit rectangle de photo pose sur du gris. */
+    var fondClair=Math.min(med[0],med[1],med[2])>222;
+    if(nb>=3&&unis>(fondClair?0.22:0.8)){
       var x0=N,x1=-1,y0=N,y1=-1,lig,col;
       /* Une ligne compte si au moins trois points different du fond : une
          poussiere ou une ombre legere n'agrandit pas le produit. */
@@ -32831,11 +32842,23 @@ function cadrerPhoto(img){
       /* Sur une carte coloree, une photo de rayon reste une PHOTO : un cadre
          arrondi, sans se meler a la couleur (regle .ph-scene). */
       img.classList.add("ph-scene");st.objectFit="cover";st.transform="none";st.background="none";
+      /* Le cadre prend les proportions de la photo : on la voit ENTIERE, au lieu
+         d'une etiquette en gros plan dans un carre. */
+      var grand=!!img.closest(".vt-jour-art,.vt-pt-art");
+      if(grand){
+        var rp=Math.max(0.56,Math.min(1.5,A.r)),lh=H*0.88,lw=lh*rp;if(lw>W*0.86){lw=W*0.86;lh=lw/rp;}
+        [["inset","auto"],["left",((W-lw)/2).toFixed(1)+"px"],["top",((H-lh)/2).toFixed(1)+"px"],["width",lw.toFixed(1)+"px"],["height",lh.toFixed(1)+"px"]]
+          .forEach(function(q){st.setProperty(q[0],q[1],"important");});
+      }
     }else{
       var visible=Math.min(R/A.r,A.r/R);
-      st.background=A.bg;boite.style.background=A.bg;boite.style.overflow="hidden";
-      if(visible>=0.62){st.objectFit="cover";st.transform="none";}
-      else{st.objectFit="contain";st.transform="scale("+(0.62/visible).toFixed(3)+")";}
+      /* Grande carte : on a la place, on coupe a peine. Vignette : on accepte
+         d'agrandir un peu plus, sinon la bouteille devient un trait. */
+      var large=H>=100,mini=large?0.76:0.62;
+      st.background="none";boite.style.background=A.bg;boite.style.overflow="hidden";
+      if(A.bords){boite.style.backgroundImage="url("+A.bords+")";boite.style.backgroundSize="100% 100%";}
+      if(visible>=mini){st.objectFit="cover";st.transform="none";}
+      else{st.objectFit="contain";st.transform="scale("+Math.min(large?1.12:1.7,mini/visible).toFixed(3)+")";}
     }
     img.setAttribute("data-cadre",A.type);
     var av=img.previousElementSibling;
