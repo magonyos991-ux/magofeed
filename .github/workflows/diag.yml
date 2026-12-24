@@ -1,0 +1,23 @@
+# Vérification des finitions sur le VRAI site de test, moteur de Safari (WebKit
+# sur un vrai macOS) et Chromium. Lecture seule. Production intacte.
+name: Finitions sur le site de test (lecture seule)
+on:
+  push:
+    branches: [diag/finitions]
+permissions:
+  contents: write
+jobs:
+  voir:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.56.0 && npx playwright install webkit chromium
+      - run: node outils/voir-finitions.mjs
+      - if: always()
+        run: |
+          mkdir -p /tmp/b && cd /tmp/b && git init -q && cp /tmp/vues/* . && git add -A
+          git -c user.name=diag -c user.email=diag@users.noreply.github.com commit -qm "Captures du site de test"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/diag/finitions-vues
