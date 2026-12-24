@@ -459,6 +459,27 @@ function texteEchec(e){
 /* ================================
    TOAST
 ================================ */
+/* Le toast et le bandeau du bas de la carte (#explore-status) vivaient a la
+   meme hauteur : 96 px du bas pour l'un, 92 px pour l'autre. « La carte de
+   fond ne répond pas » se posait donc PAR-DESSUS le bandeau, deux messages
+   l'un dans l'autre (T-039, captures du 23/12). Quand le bandeau est a
+   l'ecran, le toast monte juste au-dessus de lui ; sinon il reprend la place
+   de la feuille de style. On mesure a chaque affichage, parce que la hauteur
+   du bandeau change avec son texte : une ligne en francais, trois en
+   allemand pour la meme phrase. */
+function placerToast(t){
+  if(!t)return;
+  t.style.bottom="";
+  try{
+    var st=document.getElementById("explore-status");
+    if(!st||st.offsetParent===null||st.style.display==="none")return;
+    var r=st.getBoundingClientRect(),H=window.innerHeight;
+    if(!r.height||r.bottom<=0||r.top>=H)return;   // carte fermee ou hors champ
+    var bas=parseFloat(getComputedStyle(t).bottom)||0;
+    if(H-bas<=r.top-8)return;                      // deja au-dessus : rien a faire
+    t.style.bottom=Math.round(H-r.top+8)+"px";
+  }catch(e){ t.style.bottom=""; }
+}
 function toast(msg){
   var t=document.getElementById("toast");
   /* La traduction se fait ICI, et pas aux 165 endroits qui appellent toast().
@@ -474,6 +495,7 @@ function toast(msg){
     texte+=" \u00b7 "+tr("pas de réseau, envoyé plus tard");duree=4000;
   }
   t.textContent=texte;
+  placerToast(t);
   t.classList.add("show");
   /* Deux toasts rapproches : le minuteur du premier coupait le second au
      bout d'une demi-seconde (audit personas). Un seul minuteur a la fois. */

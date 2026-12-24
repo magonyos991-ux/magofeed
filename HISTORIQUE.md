@@ -1169,3 +1169,8 @@ L'import redessine l'accueil à son échec et à sa fin. Preuve : outils/essai-a
 
 23/12/2026 — Retours d'Ilias sur le site de test (branche sortie/vitrine, pas en production).
 Toute image de boisson s'agrandit au toucher, avec pincement à deux doigts et glissement vers le bas pour fermer ; la vignette de la carte n'est plus un carré blanc après un scan. Le bandeau ne dit plus « Personne ne vend » (on compte des signalements, pas des ventes). Quand personne n'a signalé une boisson, la liste montre les magasins autour et chaque magasin demande « Tu la vois en rayon ? », même sans position. Base de test : 3 110 fiches de lieux copiées (Bruxelles + Liège, champs publics seulement, aucun avis ni prix). Parcours réel vérifié sur le site de test dans WebKit et Chromium (diag/parcours-scan), chaque signalement refusé à la relecture : rien n'a été écrit.
+
+### 24/12/2026 — le message court ne se pose plus sur le bandeau de la carte (T-039)
+Le toast (96 px du bas) et le bandeau #explore-status (92 px) se chevauchaient : « La carte de fond ne répond pas »
+couvrait le bandeau. placerToast (data/ui.js) le monte juste au-dessus quand le bandeau est à l'écran, sinon rien ne
+change. Le débordement latéral, lui, était déjà corrigé (sortie Vitrine). Preuve : outils/essai-bandeau-carte.mjs, fr + de (19/27 avant, 27/27 ×3).

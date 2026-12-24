@@ -2,6 +2,13 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 24/12/2026 (soir) — le message court ne cache plus le bandeau du bas de la carte (T-039)
+- **Changé dans l'app** : sur la carte, quand un petit message apparaît (par exemple « La carte de fond ne répond pas »),
+  il se pose juste au-dessus du bandeau du bas au lieu de le recouvrir. Quand le bandeau n'est pas là, rien ne change.
+- Le bandeau qui sortait de l'écran des deux côtés était déjà corrigé (arrivé sur main avec la sortie Vitrine) : mesuré
+  ici à 12 → 378 px sur 390, en français et en allemand, phrase la plus longue comprise.
+- Avant : essai-bandeau-carte 19/27 (8 chevauchements). Après : 27/27, trois fois sur trois.
+
 ## 23/12/2026 (soir) — l'accueil ne promet plus « On explore ta zone » pour rien (T-038)
 - **Changé dans l'app** : quand aucun magasin n'est connu autour de toi, la carte « Autour de toi » de l'accueil ne dit
   plus « On explore ta zone… Reviens dans un instant » pour toujours. Elle garde l'onde tant que l'app cherche vraiment,
