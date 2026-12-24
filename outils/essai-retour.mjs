@@ -146,6 +146,12 @@ async function depuis(racine){
      genereux, et on laisse l'assertion suivante dire la verite si ce n'est
      jamais arrive. */
   await attendreCarte();
+  /* ET ON ATTEND QUE L'ECRAN DU DESSOUS SOIT EN PLACE (24/12/2026). La carte
+     s'ouvre a +60 ms, mais l'ecran quitte garde « on » pendant 140 ms : l'essai
+     appuyait sur « retour » EN PLEINE transition, ce qu'aucun doigt ne fait, et
+     rougissait une fois sur trois — sur la production comme sur les branches.
+     Mesure : au moment du clic, ecran = search dans chaque passage rouge. */
+  await pg.waitForFunction(()=>{const e=document.querySelector(".screen.on");return !!(e&&e.id==="s-results");},{timeout:3000}).catch(()=>{});
 }
 /* true des que #explore-map-host est affiche, false au bout du plafond. On ne
    leve pas : c'est l'assertion appelante qui doit parler, avec son detail. */

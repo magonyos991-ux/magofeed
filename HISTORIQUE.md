@@ -1187,3 +1187,5 @@ Direction artistique validée, aucun redesign. Ce qui était un vrai défaut et 
 - Recommandation : rien n'est écrit avant « Confirmer ma recommandation » ; modifier et retirer ensuite.
 - Barre basse, halo du scanner, catégories dans l'en-tête fixe. Partage et « Y aller » pour un magasin connu de la carte seule.
 Preuve : outils/essai-finitions-prod.mjs (25 échecs sur main, tout vert ici).
+Au passage, essai-retour (rouge une fois sur trois, production comprise) : il appuyait sur « retour » pendant la transition de
+140 ms. Défaut de l'essai, pas de l'app ; il attend maintenant la fin de la transition.
