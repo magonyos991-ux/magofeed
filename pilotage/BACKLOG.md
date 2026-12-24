@@ -255,7 +255,7 @@ n'est plus verte nulle part, un magasin du catalogue que les gens disent vide es
 - depend: T-003
 - source: demande initiale d'Ilias §9 (écrans vides, de chargement, messages d'erreur)
 - branche: auto/t-018
-- preuve: outils/tour-etats.mjs (17 états × 3 variantes, 51/51 joués le 23/12) ; liste dans pilotage/ETATS.md : 6 défauts → T-032 à T-037 ; contrôle indépendant REFUSE d'abord (E3 incomplet, magasin « vide » qui ne l'était pas), corrigé ; outils/essai-etats.mjs rouge avant (ni liste ni outil), vert après
+- preuve: outils/tour-etats.mjs (17 états × 3 variantes, 51/51 joués le 23/12) ; liste dans pilotage/ETATS.md : 6 défauts → T-038 à T-043 (créées sous T-032 à T-037, numéros réservés à Ilias, renumérotées le 24/12) ; contrôle indépendant REFUSE d'abord (E3 incomplet, magasin « vide » qui ne l'était pas), corrigé ; outils/essai-etats.mjs rouge avant (ni liste ni outil), vert après
 Capturer chaque état vide / chargement / erreur de l'app, en faire la liste, et créer une tâche par défaut trouvé.
 Ne rien corriger dans cette tâche-ci : elle produit des tâches (avec leur source), pas du code.
 
@@ -299,13 +299,13 @@ Piste : lire le cache tout de suite et l'afficher, puis laisser Firestore le rem
 écraser des données fraîches par le cache. Quand c'est corrigé : transformer l'accroc T-021 de l'essai en contrôle (« < 2 s »).
 
 ## T-022 · Fiche boisson : la distance vient du cache, pas de ma position
-- statut: en-cours
+- statut: fait
 - autonomie: ilias
 - priorite: 2
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — « Magasin 2 — 380 m » sur la fiche, 349 m sur la carte pour le même magasin
 - branche: exp/vitrine
-- preuve:
+- preuve: outils/essai-fiche-vitrine.mjs, contrôle 6 (rouge « 5.0 km » avant, vert « 334 m » après, 20/12) — à livrer avec exp/vitrine
 Les magasins relus du cache hors ligne gardent `dist` du dernier passage. La fiche (« Le plus proche qui l'a » et la
 liste) l'affiche tel quel ; la carte, elle, recalcule. Deux distances pour un même magasin, et la plus fausse sur la
 fiche. Recalculer depuis userLat/userLng à la relecture du cache (et donc aussi le tri « le plus proche »).
@@ -440,7 +440,75 @@ qui contredit l'officiel (l'officiel gagne) et le désaccord de deux fiables. Me
 Mesurer l'accord (définition ci-dessus) des horaires Overture avec les sources fiables. ≥ 95 % → on l'ajoute juste
 avant la devinette ; sinon on écrit le chiffre et on s'arrête là. Mesurer AUSSI l'accord d'OpenStreetMap, pour l'écrire.
 
-## T-031 · Faire entrer au déploiement les essais remis au vert par T-010
+## Vision sociale (T-031 à T-036) — ajoutées le 15/12, **réservées à Ilias** tant que D1 n'est pas tranchée
+Le moteur ne les prend pas (`autonomie: ilias`). Détail et raisons : `VISION-SOCIALE.md`. Tout se fait sur des branches `exp/*`, jamais via livrer.mjs.
+
+## T-031 · Mesure de retour anonyme (J1 / J7 / J30)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 2
+- tentatives: 0
+- source: Ilias 15/12 §12 — « mesurer réellement l'attractivité, respectueux de la vie privée »
+- branche:
+- preuve:
+D7 accepté par Ilias le 15/12 sous réserve RGPD/consentement/minimisation. Compteurs agrégés par jour d'installation, sans identifiant (VISION-SOCIALE §9 et §14.4) ; vérifier d'abord privacy.html vs `presence`. Touche privacy.html et firestore.rules (fichier interdit au moteur) : décision D7.
+
+## T-032 · Maquettes des trois directions (Carnet / Radar / Cercle)
+- statut: fait
+- autonomie: ilias
+- priorite: 2
+- tentatives: 0
+- source: Ilias 15/12 §14 — « trois directions réellement différentes, avec prototypes visuels »
+- branche:
+- preuve:
+Fait le 15/12 : artefact « Magofeed — trois directions et leur fusion » (A, B, C et fusion D), en attente du choix d'Ilias. Trois pistes en vraies maquettes dans l'identité actuelle (crème, Space Grotesk, orange, zéro émoji, sans vibration, sans voile d'opacité). Méthode commune des tâches de design.
+
+## T-033 · Catalogue : pays d'origine, saveur, édition limitée — sans rien inventer
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 3
+- tentatives: 0
+- depend: T-032
+- source: Ilias 15/12 §4 — collections par pays, saveur, éditions
+- branche:
+- preuve:
+Mesurer d'abord combien des 4 450 fiches ont un pays dans Open Food Facts. « Inconnu » reste « inconnu ». Touche les données réelles : l'exécution reste décision d'Ilias.
+17/12 (accord d'Ilias) : SAVEURS faites — lues dans le nom, 2 562 fiches sur 4 450 (58 %), le reste « inconnu » (outils/extraire-saveurs.mjs → data/saveurs.js). PAYS : récolte Open Food Facts (origins + lieu de fabrication seulement ; ni pays de vente ni préfixe EAN) lancée par .github/workflows/origines.yml sur exp/donnees-origines, résultat dans data/origines-brut.json. Rien sur main.
+
+## T-034 · Moment de découverte au scan (rangement immédiat, un seul geste facultatif)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 2
+- tentatives: 0
+- depend: T-032
+- source: Ilias 15/12 §8 — « repenser intégralement ce parcours »
+- branche:
+- preuve:
+Le scan range la boisson dans le carnet tout de suite ; prix facultatif, prérempli par le magasin proche (avec autorisation) ; jamais de prix ni de disponibilité confirmés sans information fiable.
+
+## T-035 · Carnet de trouvailles (collections curatées, objectifs, rareté par zone)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 3
+- tentatives: 0
+- depend: T-033, T-034
+- source: Ilias 15/12 §4
+- branche:
+- preuve:
+Rareté seulement sur données vérifiées et récentes, par zone ; « pas assez de données » plutôt qu'une rareté inventée. Aucun objectif sur Energy (D6).
+
+## T-036 · Façade « produits » invisible pour l'architecture universelle (P1)
+- statut: attente-ilias
+- autonomie: ilias
+- priorite: 4
+- tentatives: 0
+- source: Ilias 15/12 (texte 2) — « architecture évolutive, sans casser l'existant »
+- branche:
+- preuve:
+Lecture `d.domaine||"boisson"`, point d'entrée unique, aucune migration. Essai qui prouve que l'app ne change pas d'un pixel. Les autres catégories restent éteintes.
+
+## T-037 · Faire entrer au déploiement les essais remis au vert par T-010
+<!-- Créée par le moteur sous le numéro T-031, déjà pris par une tâche réservée à Ilias (vision sociale) : renumérotée T-037 le 22/12/2026 à la fusion de la Vitrine. -->
 - statut: a-faire
 - autonomie: auto
 - priorite: 3
@@ -453,7 +521,7 @@ firestore-reseau, carte-fond, recherche-rendu sont verts ici depuis T-010 ; cart
 Les passer trois fois, puis les brancher un par un et regarder le premier run GitHub (réseau ouvert, cdnjs et gstatic joignables).
 carte-boisson sort en 2 ici (Leaflet de cdnjs introuvable) : sa section 7 ne se mesure que sur un runner.
 
-## T-032 · Accueil : « On explore ta zone… » reste affiché pour toujours
+## T-038 · Accueil : « On explore ta zone… » reste affiché pour toujours
 - statut: fait
 - autonomie: auto
 - priorite: 2
@@ -466,7 +534,7 @@ fini sans rien, dire la vérité (aucun magasin connu ici pour l'instant ; ou pa
 magasin », « Explorer la carte »). Garder l'onde tant qu'une réponse est vraiment attendue. 10 langues. Essai : zone vide
 réseau coupé → plus de « On explore » après la fin de l'import ; zone qui se remplit → les magasins apparaissent.
 
-## T-033 · Carte : le bandeau du bas déborde de l'écran
+## T-039 · Carte : le bandeau du bas déborde de l'écran
 - statut: a-faire
 - autonomie: auto
 - priorite: 2
@@ -479,7 +547,7 @@ ligne dans une largeur bornée (écran − marges), centrés ; et ne pas l'empil
 répond pas » (un seul message à la fois, ou l'un au-dessus de l'autre sans chevauchement). Essai : bord gauche ≥ 8 px et
 bord droit ≤ 382 px en 390 px, en français et en allemand (phrases plus longues), aucun chevauchement avec un toast.
 
-## T-034 · États vides : textes restés en français dans les autres langues
+## T-040 · États vides : textes restés en français dans les autres langues
 - statut: a-faire
 - autonomie: auto
 - priorite: 2
@@ -493,7 +561,7 @@ en rayon · voir la fiche »), fiche magasin (« C'est mon magasin », « Ouvert
 Commencer par inventorier les phrases recollées (morceau traduit + nombre ou symbole) sur ces écrans. Règle du 13/12 :
 partout, dans les dix langues ; l'essai joue chaque état en anglais ET dans une autre langue.
 
-## T-035 · Fiche boisson sans fond de carte : message en double et liste « Chargement… »
+## T-041 · Fiche boisson sans fond de carte : message en double et liste « Chargement… »
 - statut: a-faire
 - autonomie: auto
 - priorite: 3
@@ -506,7 +574,7 @@ indisponible — vérifie ta connexion » en bas ; la feuille « Magasins autour
 combien de temps « Chargement… » reste ; attendu : un seul message, et la liste des magasins réellement montrée,
 comme l'en-tête le promet (« la liste reste accessible »).
 
-## T-036 · Pluriels « (s) » et « autour de toi » sans position
+## T-042 · Pluriels « (s) » et « autour de toi » sans position
 - statut: a-faire
 - autonomie: auto
 - priorite: 4
@@ -518,7 +586,7 @@ comme l'en-tête le promet (« la liste reste accessible »).
 singulier/pluriel traduits). Position refusée : l'en-tête de la carte ne dit pas « autour de toi ». Inventorier d'abord
 les « (s) » affichés à l'utilisateur (hors administration) et les traiter tous.
 
-## T-037 · Fiche d'un magasin inconnu : « 497 référencées »
+## T-043 · Fiche d'un magasin inconnu : « 497 référencées »
 - statut: a-faire
 - autonomie: auto
 - priorite: 3

@@ -46,7 +46,10 @@ catch (e) { console.error("ARRET : aucun navigateur (" + String(e && e.message).
 
 const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: "fr-BE",
   serviceWorkers: "block", geolocation: { latitude: 50.8478, longitude: 4.3486 }, permissions: ["geolocation"] });
-await ctx.addInitScript(() => { try { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); } catch (e) { /* stockage refuse */ } });
+/* magoVitrine = "0" : cet essai eprouve la CARTE « Autour de toi » elle-meme.
+   Avec la Vitrine (app/85-vitrine.js), cette meme carte part dans une feuille
+   et l'accueil n'en montre qu'une ligne ; essai-vitrine.mjs verifie la feuille. */
+await ctx.addInitScript(() => { try { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); localStorage.setItem("magoVitrine", "0"); } catch (e) { /* stockage refuse */ } });
 const pg = await ctx.newPage();
 const erreurs = [];
 pg.on("pageerror", e => erreurs.push(String(e.message).slice(0, 160)));

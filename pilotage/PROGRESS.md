@@ -2,7 +2,7 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
-## 23/12/2026 (soir) — l'accueil ne promet plus « On explore ta zone » pour rien (T-032)
+## 23/12/2026 (soir) — l'accueil ne promet plus « On explore ta zone » pour rien (T-038)
 - **Changé dans l'app** : quand aucun magasin n'est connu autour de toi, la carte « Autour de toi » de l'accueil ne dit
   plus « On explore ta zone… Reviens dans un instant » pour toujours. Elle garde l'onde tant que l'app cherche vraiment,
   puis dit ce qui se passe : « Pas de réseau pour l'instant », « La recherche des magasins n'a pas abouti » ou « Aucun
@@ -14,7 +14,7 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - **Changé dans l'app** : rien, rien à voir sur l'iPhone. Ce cycle a regardé les écrans que personne ne regarde.
 - `outils/tour-etats.mjs` joue 17 états (première ouverture sans réseau, zone sans magasin, position refusée, recherche
   sans résultat, profil sans compte…) en français clair, sombre et en anglais : 51/51 captures.
-- 6 défauts trouvés, une tâche chacun (T-032 à T-037, liste dans pilotage/ETATS.md) : l'accueil dit « On explore ta
+- 6 défauts trouvés, une tâche chacun (T-038 à T-043, liste dans pilotage/ETATS.md) : l'accueil dit « On explore ta
   zone… » pour toujours ; le bandeau du bas de la carte déborde de l'écran ; des textes restent en français en anglais ;
   la fiche boisson sans carte dit deux fois la même chose ; des « (s) » à la place des pluriels ; un magasin inconnu annonce « 497 référencées ».
 - Contrôle indépendant : REFUSE d'abord (liste du français restant incomplète, « magasin vide » qui n'en était pas un) ; corrigé.
@@ -36,7 +36,7 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
   un chemin temporaire d'une vieille session. SDK Firebase construit en local pour les essais (outils/sdk-local.mjs).
 - Avant : 1 vert sur 7 (5 rouges, 1 coupé au délai). Après : 4 verts (recherche-rendu 3 fois sur 3), 3 « non mesuré » honnêtes (dont carte-demontee : la carte est éprouvée, le chargeur de l'app ne l'est pas sans cdnjs).
 - Contrôle indépendant : REFUSE d'abord (le repli Leaflet de carte-demontee rendait vert une adresse de Leaflet cassée dans l'app) ; corrigé.
-- Pas fait : les faire entrer au déploiement (T-031).
+- Pas fait : les faire entrer au déploiement (T-037, créée sous le numéro T-031 déjà pris).
 
 ## 21/12/2026 (matin) — les essais ne sortent plus sur Internet en cachette (T-008)
 - **Changé dans l'app** : rien à voir sur l'iPhone. Les contrôles d'avant mise en ligne ne dépendent plus d'Internet là où

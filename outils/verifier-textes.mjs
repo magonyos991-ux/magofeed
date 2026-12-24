@@ -194,7 +194,10 @@ console.log("entrées vérifiées : " + Object.keys(TEXTES).length);
    ZERO N'EST PAS UN CRAN, C'EST UNE EXIGENCE : les compteurs a zero le restent,
    et le premier defaut de cette classe echoue. */
 const CRANS = {
-  "CLÉS ABSENTES DU CODE SOURCE (avertissement)": 429,
+  /* 430 le 20/12/2026 : « supermarché » n'était écrit que dans le faux magasin
+     de démarrage, retiré. La clé reste utile : c'est le type de milliers de
+     magasins en base, traduit par la passe DOM quand il s'affiche. */
+  "CLÉS ABSENTES DU CODE SOURCE (avertissement)": 430,
   "CLÉS ENCORE ÉCHAPPÉES": 0,
   "TRADUCTIONS MANQUANTES": 82,
   "TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT": 0,

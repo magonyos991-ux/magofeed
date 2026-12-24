@@ -31,7 +31,10 @@ const MAX_IMG = 300;
    de Magofeed a l'autre. Elles tombaient dans le cache estampille, efface a
    chaque activation : ~260 Ko compresses a retelecharger a chaque deploiement
    (jusqu'a 21 par jour), pour des octets identiques. */
-const LIB_CACHE = "magofeed-lib-v1";
+/* v2 le 20/12/2026 : l'activation efface tout cache dont le nom n'est plus
+   connu, donc les copies du SDK Firebase gardées sous v1. Le SDK ne passe
+   plus par ce cache (voir « LE SDK FIREBASE NE PASSE PLUS ICI »). */
+const LIB_CACHE = "magofeed-lib-v2";
 /* Chemins RELATIFS au scope du service worker : fonctionne aussi bien a la racine
    d'un domaine (Netlify) que dans un sous-dossier (GitHub Pages /magofeed/).
    Les chemins absolus "/index.html" pointaient hors du sous-dossier sur GitHub
@@ -54,6 +57,7 @@ const APP_SHELL = [
      de bouteilles (mesure : « langueTable 0, nutrition absente » apres un
      cache renouvele sans reseau). */
   "./data/nutrition.js",
+  "./data/saveurs.js",
   "./data/drinkart.js",
   /* LA PREMIERE TRANCHE DE index.html. Elle DOIT etre ici : sw.js installe
      sa coquille avec cache.addAll, qui rejette EN BLOC des qu une seule
@@ -63,6 +67,8 @@ const APP_SHELL = [
      d indentation exactement : le sed qui pose l empreinte ?v= dans
      pages.yml exige « ^(  "\./… » et ne touche pas une ligne indentee
      autrement. Un grep de pages.yml le verifie depuis le 05/12. */
+  "./app/80-pour-toi.js",
+  "./app/85-vitrine.js",
   "./app/90-demarrage.js",
   "./manifest.json",
   "./icons/icon-192.png",
@@ -312,6 +318,15 @@ self.addEventListener("fetch", function(event) {
      surtout les reponses Overpass — jusqu'a 800 magasins par zone visitee) :
      cache sans limite ni expiration, qui grossissait a chaque balade sur la
      carte. Tout hote non liste part desormais en reseau direct. */
+  /* LE SDK FIREBASE NE PASSE PLUS ICI (20/12/2026). Un module n'admet aucune
+     approximation (réponse CORS exigée, aucune réponse vide) et ces fichiers
+     sont versionnés dans leur adresse : le cache HTTP du navigateur suffit.
+     Ce n'était PAS la cause de « aucun magasin » sur l'iPhone d'Ilias, que
+     j'avais d'abord soupçonnée ici : la vraie cause, mesurée le 22/12, était
+     firebase-messaging.js bloqué par Safari (voir chargerMessaging dans
+     index.html). Le passage direct reste, parce qu'il retire un intermédiaire
+     sans rien coûter. */
+  if (url.hostname === "www.gstatic.com" && url.pathname.indexOf("/firebasejs/") === 0) return;
   var CDN_OK = ["cdnjs.cloudflare.com", "www.gstatic.com", "fonts.gstatic.com", "unpkg.com", "cdn.jsdelivr.net"];
   if (CDN_OK.indexOf(url.hostname) !== -1) {
     event.respondWith(

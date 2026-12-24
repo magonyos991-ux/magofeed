@@ -15,6 +15,7 @@ Le reste se lit selon le chantier.
 | Fichier | Contient | Remplace / s'appuie sur |
 |---|---|---|
 | VISION.md | pourquoi Magofeed existe, l'ambition | — |
+| VISION-SOCIALE.md | fusion du 15/12 : collection, social, rétention, architecture universelle (EN ATTENTE de validation) | VISION.md, PRODUCT.md |
 | PRODUCT.md | public, boucle d'usage, modèle économique, concurrence | MONETISATION-decision.md, COMMERCANT.md |
 | DESIGN.md | identité visuelle mesurée dans app.css | — |
 | FEATURES.md | inventaire des fonctions, avec l'essai qui les couvre (ou « aucun ») | README.md |

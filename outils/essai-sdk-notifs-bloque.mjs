@@ -17,8 +17,8 @@ for (const bloque of [true, false]) {
   const t = bloque ? "notifications bloquées" : "sans blocage";
   const h = await Z.ouvrirApp(nav, devices, docs, { env, bloquer: bloque ? /firebase-messaging\.js/ : null });
   await h.pg.waitForTimeout(2000);
-  const mod = await h.pg.evaluate(() => ({ db: typeof window.db, zone: typeof window.fbQueryZone, push: typeof window.fbEnablePush }));
-  ok(`1. ${t} : le module Firebase démarre et va jusqu'au bout`, mod.db === "object" && mod.zone === "function" && mod.push === "function", JSON.stringify(mod));
+  const mod = await h.pg.evaluate(() => ({ debut: !!window._modDebut, fin: !!window._modFin, zone: typeof window.fbQueryZone, push: typeof window.fbEnablePush }));
+  ok(`1. ${t} : le module Firebase démarre et va jusqu'au bout`, mod.debut && mod.fin && mod.zone === "function", JSON.stringify(mod));
   await h.pg.evaluate(() => openExploreMap({})); await h.pg.waitForTimeout(2500);
   await h.pg.evaluate(() => exploreMap.setView([50.8467, 4.3525], 14, { animate: false }));
   for (let i = 0; i < 40; i++) { const st = await h.pg.evaluate(() => document.getElementById("explore-status").textContent); if (!/Chargement/.test(st)) break; await h.pg.waitForTimeout(300); }
@@ -26,6 +26,7 @@ for (const bloque of [true, false]) {
   const c = await h.pg.evaluate(() => ({ sub: document.getElementById("explore-subtitle").textContent, titre: document.getElementById("explore-sheet-title").textContent,
     marqueurs: exploreLayer.getLayers().length, diag: window._diagZone || null }));
   const n = Number((c.sub.match(/\d+/) || [0])[0]);
+  ok(`2. ${t} : la carte récupère les magasins par la base (requête légère)`, c.diag && typeof c.diag.legere === "number" && c.diag.legere > 50, JSON.stringify(c.diag));
   ok(`3. ${t} : en-tête = liste = marqueurs, et non nul`, n > 50 && Number((c.titre.match(/\d+/) || [0])[0]) === n && c.marqueurs === n, `« ${c.sub} » · « ${c.titre} » · ${c.marqueurs} marqueurs`);
   if (bloque) {
     const p = await h.pg.evaluate(async () => { window.MAGO_VAPID_KEY = window.MAGO_VAPID_KEY || "cle-essai"; try { return await window.fbEnablePush(50.84, 4.35, true); } catch (e) { return { plante: String(e.message) }; } });

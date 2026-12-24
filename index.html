@@ -135,6 +135,24 @@ window.__MAGOFEED_COPYRIGHT__ = "© 2026 Magofeed — Tous droits réservés";
   var armT=setTimeout(bloque,90000);
   document.addEventListener("DOMContentLoaded",function(){clearTimeout(armT);armT=setTimeout(bloque,20000);});
   window.__magoBootOK=function(){
+    /* UNE TRANCHE ABSENTE NE PASSE PLUS EN SILENCE (22/12/2026). Les tranches
+       app/80-pour-toi.js et app/85-vitrine.js ne bloquent pas le démarrage :
+       sans elles, l'accueil s'affichait, amputé de la Vitrine, sans un mot
+       (essai-tranche-absente : 4 échecs). Chaque tranche se signale à sa
+       dernière ligne dans window.__magoTranches ; ici on exige que TOUTES les
+       balises de tranche (les scripts du dossier app) aient répondu. Sinon : pas de
+       « démarrage réussi », et le panneau de panne dit laquelle manque. */
+    var manque=[];
+    /* Sélecteur volontairement large (script[src]) puis filtre : écrire ici le
+       motif d'une balise de tranche la ferait prendre pour une vraie par
+       outils/source-app.mjs, qui refuse alors de recoller l'app. */
+    try{[].forEach.call(document.querySelectorAll("script[src]"),function(sc){
+      var src=String(sc.getAttribute("src")||"");
+      if(!/^app\//.test(src))return;
+      var n=src.replace(/^app\//,"").replace(/\.js.*$/,"");
+      if(!(window.__magoTranches&&window.__magoTranches[n]))manque.push(n);
+    });}catch(e){}
+    if(manque.length){panel("Une partie de l'app n'a pas chargé ("+manque.join(", ")+"). Recharge la page.");return;}
     window.__MAGO_BOOTED__=true;
     clearTimeout(armT);
     try{var c=document.getElementById("mago-crash");if(c)c.remove();}catch(e){}
@@ -416,6 +434,12 @@ try{
         <div class="ob-tag">Magofeed · 1 sur 5</div>
         <div class="ob-title">Bienvenue sur Magofeed</div>
         <div class="ob-desc">L'app communautaire qui localise les boissons rares et exotiques — 100% sans alcool — dans les magasins autour de toi.</div>
+        <!-- Vitrine : les trois écrans d'explication tiennent ici en trois lignes -->
+        <div class="vt-ob-promesses" aria-hidden="false">
+          <div><b>Cherche</b><span>Tu vois quels magasins l'ont près de toi.</span></div>
+          <div><b>Scanne</b><span>Un code-barre ou une photo suffit.</span></div>
+          <div><b>Chasse</b><span>La communauté t'aide à trouver l'introuvable.</span></div>
+        </div>
       </div>
       <div class="ob-slide" id="ob-1">
         <div class="ob-visual">
@@ -539,6 +563,7 @@ try{
         <div class="searchbox" onclick="show('search')" style="flex:1;margin-bottom:0">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="var(--s3)" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="var(--s3)" stroke-width="2" stroke-linecap="round"/></svg>
           <input placeholder="Rechercher…" readonly id="t-placeholder">
+          <span class="vt-scan-pill" data-vt-scan="1" role="button" tabindex="0" aria-label="Scanner"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M4 12h16"/></svg></span>
         </div>
         <div onclick="openExploreMap()" role="button" tabindex="0" aria-label="Explorer la carte des magasins" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openExploreMap();}" style="flex-shrink:0;width:52px;border-radius:16px;background:var(--bg2);border:1.5px solid var(--border);box-shadow:0 2px 10px rgba(12,10,8,.06);display:flex;align-items:center;justify-content:center;color:var(--s1);cursor:pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg></div>
       </div>
@@ -549,14 +574,19 @@ try{
       <!-- ACCUEIL ÉPURÉ : l'essentiel d'abord — autour de toi, ce que tu attends
            (alertes + chasses), puis à découvrir. Le reste est plus bas. -->
       <div id="nearby-card" style="margin-bottom:16px"></div>
+      <div id="vitrine-jour" style="margin-bottom:18px;display:none"></div>
+      <div id="pour-toi-card" style="margin-bottom:16px"></div>
+      <div id="vitrine-saveurs" style="margin-bottom:10px;display:none"></div>
       <!-- Alertes et chasses ne sont plus ici : elles vivent dans l'onglet
            Chasse, qui porte leur compteur sur son badge de navigation.
            L'accueil s'ouvre sur l'accueil. -->
+      <div id="vt-trends-wrap"><!-- enveloppe sans style : la Vitrine range ce bloc selon les habitudes -->
       <div class="sec-hd">
         <div class="t-section" id="t-trends">À découvrir</div>
         <div class="sec-count" id="trends-count"></div>
       </div>
       <div class="grid" id="trends"></div>
+      </div>
       <!-- LES MISSIONS SONT HORS DE #home-extras, et volontairement.
            Ce bloc est masque des qu'une categorie est filtree ; la feuille de
            la boule flottante etait alors le SEUL acces aux missions, et elle
@@ -1554,9 +1584,9 @@ try{
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 12h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
       <span class="ntab-lbl" id="nt-scan">Scanner</span>
     </div>
-    <div class="ntab" data-screen="discover" onclick="navTo('discover')" role="button" tabindex="0" aria-label="Découvrir" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();navTo('discover');}">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 20s-7-4.5-7-9.5A3.5 3.5 0 0112 7a3.5 3.5 0 017 3.5C19 15.5 12 20 12 20z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-      <span class="ntab-lbl" id="nt-disc">Découvrir</span>
+    <div class="ntab" data-screen="discover" onclick="navTo('discover')" role="button" tabindex="0" aria-label="Chasse" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();navTo('discover');}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></svg>
+      <span class="ntab-lbl" id="nt-disc">Chasse</span>
       <span class="ntab-badge" id="nt-disc-badge" hidden aria-hidden="true"></span>
     </div>
     <div class="ntab" data-screen="profile" onclick="navTo('profile')" role="button" tabindex="0" aria-label="Profil" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();navTo('profile');}">
@@ -1669,19 +1699,39 @@ try{
 </div>
 
 <!-- Firebase SDK -->
+<script>
+/* DIAGNOSTIC (#diag, 20/12/2026). Sur l'iPhone d'Ilias, window.fbQueryZone
+   n'existe pas : le module Firebase ci-dessous ne va pas jusqu'au bout, et
+   rien ne le dit. On garde les erreurs de chargement (un import qui échoue
+   déclenche « error » sur la balise, visible seulement en capture) et les
+   erreurs non rattrapées. Rien ne les affiche en production : le panneau #diag
+   n'a servi qu'au site de test, où il a trouvé la cause (le SDK des
+   notifications, bloqué par Safari, voir chargerMessaging). Des messages
+   techniques seulement : aucune donnée personnelle. */
+window._diagErreurs=[];
+function _diagNoter(t){try{if(window._diagErreurs.length<8)window._diagErreurs.push(String(t).slice(0,160));}catch(e){}}
+window.addEventListener("error",function(e){
+  var c=e&&e.target;
+  if(c&&c!==window&&c.tagName)_diagNoter("chargement "+c.tagName+" "+(c.src||c.href||(c.type==="module"?"module inline":"")));
+  else _diagNoter((e.message||"erreur")+" @"+String(e.filename||"").split("/").pop()+":"+e.lineno);
+},true);
+window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;_diagNoter("promesse: "+((r&&(r.code||r.message))||r));});
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, initializeFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, increment, addDoc, serverTimestamp, onSnapshot, query, orderBy, where, limit, writeBatch, arrayUnion, arrayRemove, deleteDoc, deleteField, startAt, endAt, startAfter, documentId, getCountFromServer, getDocFromServer, Timestamp, connectFirestoreEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver, browserSessionPersistence, setPersistence, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithRedirect, linkWithRedirect, getRedirectResult, signInWithCredential, deleteUser, reauthenticateWithPopup, EmailAuthProvider, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, linkWithCredential, signOut, unlink, updatePassword, reauthenticateWithCredential, sendEmailVerification, fetchSignInMethodsForEmail, verifyBeforeUpdateEmail, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 /* firebase-messaging N'EST PLUS IMPORTÉ ICI (22/12/2026). Mesuré sur l'iPhone
-   d'Ilias (relevé #diag du site de test, iOS 18.7, Safari) : app, firestore,
-   auth et functions se chargent, mais firebase-messaging.js échoue (« Load
-   failed », très probablement un bloqueur de contenu). Un seul import manquant,
-   et le navigateur refuse TOUT le module : plus de base, plus de carte, plus de
-   position, plus de compte — pour un fichier qui ne sert qu'aux notifications.
-   On le charge désormais à la demande, dans fbEnablePush (chargerMessaging) :
-   s'il est bloqué, seules les notifications le sont, et l'app le dit. */
+   d'Ilias (relevé #diag, iOS 18.7, Safari) : app, firestore, auth et functions
+   se chargent, mais firebase-messaging.js échoue (« Load failed »). Un seul
+   import manquant, et le navigateur refuse TOUT le module : plus de base, plus
+   de carte, plus de position, plus de compte — pour un fichier qui ne sert
+   qu'aux notifications. On le charge désormais à la demande, dans
+   fbEnablePush (chargerMessaging) : s'il est bloqué, seules les notifications
+   le sont, et l'app le dit. */
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
+/* Repère de diagnostic (#diag) : les cinq imports du SDK ont réussi. */
+window._modDebut = Date.now();
 
 /* ── Firebase Config ── */
 const firebaseConfig = {
@@ -4896,12 +4946,33 @@ window.magasinCompleter = async function (s) {
   try { fusionnerRayonEnseigne([s]); } catch (e) {}
   return true;
 };
+/* CE QUE LA CARTE A VRAIMENT RECU (20/12/2026). Sur l'iPhone d'Ilias : « Aucun
+   magasin dans cette zone » au centre de Bruxelles, la où la même version,
+   dans Chromium ET dans WebKit, en montre 33 (mesuré le même matin). Le code
+   est le même ; ce qui diffère, c'est le chemin pris. Si la requête allégée
+   échoue, on passe au SDK — et le SDK, quand il ne joint pas le serveur, ne
+   rejette pas : il répond depuis sa mémoire, c'est-à-dire VIDE. Ce « zéro »
+   devenait « Aucun magasin ici ». Désormais :
+   - un zéro du SDK lu depuis sa mémoire est une PANNE, pas une zone vide :
+     on rejette, et la carte dit « Chargement impossible, réessaie » ;
+   - chaque chargement laisse son relevé dans window._diagZone (invisible :
+     le panneau #diag qui l'affichait n'a servi qu'au site de test). */
 window.fbQueryZone = async function (lat, lng, radiusKm, did) {
+  var diag = { t: Date.now(), legere: null, sdk: null, memoire: null };
+  window._diagZone = diag;
   try {
     var legers = await window.fbZoneLegere(lat, lng, radiusKm, did);
+    diag.legere = legers ? legers.length : "rien";
     if (legers && legers.length) return legers;
-  } catch (e) { console.warn("chemin allégé indisponible, chemin complet:", e); }
-  return fusionnerDoublons(await queryNearbyStores(lat, lng, radiusKm));
+  } catch (e) { diag.legere = "erreur : " + String((e && e.message) || e).slice(0, 80); console.warn("chemin allégé indisponible, chemin complet:", e); }
+  _lectureDepuisCache = false;
+  var r = fusionnerDoublons(await queryNearbyStores(lat, lng, radiusKm));
+  diag.sdk = r.length; diag.memoire = _lectureDepuisCache;
+  if (!r.length && _lectureDepuisCache) {
+    var panne = new Error("base injoignable (réponse vide lue dans la mémoire du SDK)");
+    panne.horsLigne = true; throw panne;
+  }
+  return r;
 };
 
 /* ============================================================================
@@ -8084,6 +8155,8 @@ if (_bootOk) {
   }, 2500);
 }
 window.fbLoadCommunityData();
+/* Repère de diagnostic (#diag) : le module est allé jusqu'au bout. */
+window._modFin = Date.now();
 </script>
 
 <!-- Quagga -->
@@ -8454,6 +8527,7 @@ window.appliquerFusionsAuPerso=appliquerFusionsAuPerso;
      OpenFoodFacts et figes. 55 Ko charges avec le catalogue, contre jusqu'a
      cinq requetes reseau par fiche ouverte — et ca marche hors connexion. -->
 <script src="data/nutrition.js"></script>
+<script src="data/saveurs.js"></script>
 <script src="data/enseignes.js"></script>
 <script>
 /* Les fusions ci-dessus sont connues des maintenant : on les applique tout de
@@ -8503,10 +8577,13 @@ try{
 ================================ */
 
 
-/* Stores — démarrage avec le Carrefour Ixelles qu'on a seedé, Firebase remplace au chargement */
-var STORES=[
-  {id:"carrefour-ixelles",name:"Carrefour Ixelles",open:true,hours:"22h",emoji:"",lat:50.8358,lng:4.3677,type:"supermarché",drinks:[1,2,3,4,5,6,7,8],confirmations:{},reports:[]}
-];
+/* Stores — la liste démarre VIDE. Elle contenait un « Carrefour Ixelles »
+   écrit à la main, avec huit boissons « en rayon » que personne n'avait vues.
+   Tant que la base ne répondait pas (démarrage, hors ligne, base de test
+   vide), l'app le montrait comme un vrai magasin : mesuré le 20/12/2026 sur
+   le site de test, « 1 magasin · Bruxelles », et c'était lui. Un magasin
+   inventé est exactement ce que l'app promet de ne jamais montrer. */
+var STORES=[];
 
 var DISCOVERIES=[
   {id:1,name:"Poms Pomme",emoji:"",votes:12,desc:"Boisson pétillante pomme · 33cl"},
@@ -8622,7 +8699,7 @@ function setLang(l){
     "t-disc":T.disc,"t-disc-sub":T.discSub,"t-stores":T.stores,
     "t-profile":T.profile,"t-badges":T.badges,"t-activity":T.activity,
     "t-noact":T.noact,"nt-home":T.home,"nt-search":T.chercher,
-    "nt-scan":T.scan,"nt-disc":T.discover,"nt-profile":T.profil,
+    "nt-scan":T.scan,"nt-disc":tr("Chasse"),"nt-profile":T.profil,   /* « Chasse » : l'écran s'appelle « La chasse » ; « Découvrir » sous un cœur faisait chercher des favoris */
     "t-sig":T.sig,"t-conf":T.conf,"r-stock":T.rstock,
     "r-rupture":T.rrupture,"r-fake":T.rfake,"r-new":T.rnew,
     "t-leaderboard":T.leaderboard
@@ -9795,7 +9872,7 @@ var TIER_COLORS=["#cd7f32","#c0c0c0","#ffd700","#5ec8d8","#8ab6ff"];
 function badgeDefs(){
   var T=LANGS[curLang]||LANGS.fr;
   return [
-    {key:"scan",emoji:"",name:T.badgeScan||"Scanneur",tiers:[1,15,50,150,500],value:Object.keys(scanCounts).length},
+    {key:"scan",emoji:"",name:T.badgeScan||"Scanneur",tiers:[1,15,50,150,500],value:scansAcquis()},   /* vrais scans + acquis gelé (noterVue) */
     {key:"explorer",emoji:"",name:T.badgeExplorer||"\u00C9claireur",tiers:[1,5,15,40,100],value:Object.keys(contributedStores).length},
     {key:"reliable",emoji:"\u2713",name:T.badgeReliable||"Fiable",tiers:[3,15,50,150,400],value:userStats.confirms||0},
     {key:"discoverer",emoji:"",name:"D\u00e9couvreur",tiers:[1,5,15,40,100],value:userStats.discAccepted||0},
@@ -10860,7 +10937,7 @@ function adopterScoreServeur(){
 }
 function updateProfileStats(){
   try{checkBadges();}catch(e){}
-  var _scn=0;try{_scn=Object.keys(scanCounts||{}).length;}catch(e){}
+  var _scn=0;try{_scn=scansAcquis();}catch(e){}
   var _st=function(id,v){var el=document.getElementById(id);if(el)el.textContent=(v==null?0:v);};
   _st("stat-scans",_scn);
   _st("stat-disc",userStats.discAccepted||0);
@@ -11609,6 +11686,7 @@ function recordScan(code,name,brand,cat,src,drinkId){
   ["storeId","storeFbId","storeName","storeLat","storeLng","taggedAt","price","priceAt","disc"].forEach(function(k){if(ancien[k]!=null)entree[k]=ancien[k];});
   if(src==="discovery")entree.disc=true;
   scanHist.unshift(entree);
+  noterScanReel(codeNu(code));   /* un vrai scan : il fait progresser le badge des scanneurs */
   scanHist=scanHist.slice(0,50);
   try{localStorage.setItem("magoScanHist",JSON.stringify(scanHist));}catch(e){/* quota */}
   // Copie privee cote serveur : le journal survit au changement de telephone.
@@ -11673,7 +11751,12 @@ function renderWhereFound(ctx){
   }
   var near=(STORES||[]).filter(function(s){return typeof s.dist==="number";})
     .sort(function(a,b){return a.dist-b.dist;}).slice(0,3);
-  if(!near.length&&!(STORES||[]).length)return; // aucun magasin charge : rien a proposer
+  /* AUCUN MAGASIN EN MÉMOIRE N'EST PLUS UNE RAISON DE SE TAIRE (23/12/2026).
+     Ce retour cachait TOUT le bloc, y compris « Autre magasin… », c'est-à-dire
+     la seule porte qui va chercher les magasins sur la carte. Après un scan
+     sur un téléphone dont la liste n'était pas encore chargée, on ne pouvait
+     donc plus dire où on l'avait vue. Sans magasin proche, on garde le titre,
+     « Autre magasin… » et « passer ». */
   var title=document.createElement("div");
   title.style.cssText="font-size:12px;font-weight:700;color:var(--s2);margin-bottom:8px";
   title.textContent=tr("O\u00F9 l'as-tu trouv\u00E9 ?");
@@ -12091,6 +12174,24 @@ function saveNewStore(){
   var name=((document.getElementById("add-store-name")||{}).value||"").trim();
   if(name.length<2){toast("Donne un nom au magasin");playSound("err");return;}
   if(!addStorePos){toast("Place le magasin : GPS ou carte");playSound("err");return;}
+  /* LE DOUBLON SE PREVIENT A LA SOURCE. La carte réunit à l'affichage deux
+     fiches du même nom à moins de 45 m (fusionnerDoublons), mais rien
+     n'empêchait d'en créer une seconde : deux fiches, des confirmations
+     partagées en deux, et un nettoyage à faire par l'administrateur. On
+     demande avant d'écrire ; la personne garde le dernier mot (deux enseignes
+     homonymes côte à côte existent). */
+  try{
+    var _nn=normTxt(name).replace(/[^a-z0-9]/g,""),_vus={};
+    var _jumeau=(STORES||[]).concat(window._exploreRawList||[]).find(function(x){
+      if(!x||typeof x.lat!=="number"||_vus[x.id])return false;_vus[x.id]=1;
+      var dLa=(x.lat-addStorePos.lat)*111000,dLo=(x.lng-addStorePos.lng)*111000*Math.cos(addStorePos.lat*Math.PI/180);
+      return Math.sqrt(dLa*dLa+dLo*dLo)<60&&normTxt(String(x.name||"")).replace(/[^a-z0-9]/g,"")===_nn;
+    });
+    if(_jumeau){
+      var _dj=Math.round(Math.sqrt(Math.pow((_jumeau.lat-addStorePos.lat)*111000,2)+Math.pow((_jumeau.lng-addStorePos.lng)*111000*Math.cos(addStorePos.lat*Math.PI/180),2)));
+      if(!confirm(trh("« {s} » existe déjà à {d} m. Créer quand même un second magasin ?",{s:String(_jumeau.name),d:_dj})))return;
+    }
+  }catch(eDbl){}
   var typesEl=document.getElementById("add-store-types")||{dataset:{}};
   var emoji=typesEl.dataset.emoji||"";
   var stype=typesEl.dataset.type||"";
@@ -15366,7 +15467,7 @@ function pick(d){
     window.addEventListener("fbStoresLoaded", onReady, {once: true});
     return;
   }
-  curSel=d;setAccent(d);incrementScan(d.id);
+  curSel=d;setAccent(d);noterVue(d.id);   /* une vue, pas un scan : voir noterVue */
   recents=[d].concat(recents.filter(function(r){return r.id!==d.id;})).slice(0,4);
   renderRecents();renderResults();show("results");
   // Ouvrir une boisson = atterrir TOUJOURS sur la carte (meme sans magasin connu :
@@ -16150,14 +16251,14 @@ function updateGreeting(){
   if(curLang&&curLang!=="fr"){el.textContent=(LANGS[curLang]||LANGS.fr).greeting;return;}
   var h=(new Date()).getHours();
   var hello=(h>=18||h<5)?"Bonsoir":"Bonjour";
-  var nm=(userPseudo&&userPseudo!=="Explorateur"&&userPseudo.length<=18)?(", "+userPseudo):"";
+  var nm=(userPseudo&&userPseudo!=="Explorateur"&&userPseudo.length<=18&&!pseudoEstAuto(userPseudo))?(", "+userPseudo):"";   /* pas « Bonjour, Lynx Ultra 811 » : ce nom-là, la personne ne l'a pas choisi */
   /* UNE SEULE LIGNE. « Bonsoir, Yassine — que boit-on ? » passait a la ligne
      sur un telephone et coupait « boit-on » en deux : « que boit- / on ? ».
      Un titre casse en deux, c'est la premiere chose qui fait amateur.
      Quand le prenom est la, il porte deja toute la chaleur de la phrase : la
      question en plus ne sert a rien et ne tient pas. Sans prenom, la ligne est
      courte et la question tient sans probleme. */
-  el.textContent=hello+nm+(nm?"":" \u2014 que boit-on ?");
+  el.textContent=hello+nm+((nm||window.MAGO_VITRINE)?"":" \u2014 que boit-on ?");   /* Vitrine : « Bonjour » tout court (Ilias, 18/12) */
 }
 function renderMissions(){
   var host=document.getElementById("missions-card");if(!host)return;
@@ -16323,6 +16424,8 @@ window.addEventListener("online",function(){
   setTimeout(function(){try{renderNearby();}catch(e){}},50);
 });
 function renderNearby(){
+  try{if(window.renderPourToi)renderPourToi();}catch(e){}   /* « Pour toi » se redessine avec « Près de toi » : meme position, memes declencheurs */
+  try{if(window.renderVitrine)renderVitrine();}catch(e){}   /* idem pour la découverte du jour et les saveurs (app/85-vitrine.js) */
   var host=document.getElementById("nearby-card");if(!host)return;
   sanitizeAutoStores();
   // Masque en mode filtre categorie (comme les autres sections "parcourir").
@@ -16401,6 +16504,7 @@ function renderNearby(){
     b1.onkeydown=function(ev){if(ev.key==="Enter"){b1.onclick();}};
     row.appendChild(b1);c.appendChild(row);
     card.appendChild(c);
+    if(window.vitrinePoserRadar&&vitrinePoserRadar(host,card,"sans-position",{activer:b1.onclick}))return;
     host.innerHTML="";host.appendChild(card);
     return;
   }
@@ -16466,6 +16570,12 @@ function renderNearby(){
     eb.onkeydown=function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();eb.onclick();}};
     rowB.appendChild(eb);
     b.appendChild(rowB);card.appendChild(b);
+    /* Vitrine × T-038 (fusion du 24/12/2026) : la ligne Radar de la Vitrine
+       disait « On explore ta zone… » dans TOUS les cas, et effaçait ainsi la
+       carte honnête du moteur (pas de réseau, échec, aucun magasin, avec
+       « Ajouter un magasin »). Elle ne sert plus que pendant une vraie
+       recherche, avec les mêmes mots ; sinon la carte honnête reste. */
+    if(phase==="cherche"&&window.vitrinePoserRadar&&vitrinePoserRadar(host,card,"zone-vide",{titre:titreB,sous:sousB}))return;
     host.innerHTML="";host.appendChild(card);
     return;
   }
@@ -16600,6 +16710,9 @@ function renderNearby(){
     rail.appendChild(pill);
   });
   card.appendChild(rail);
+  /* Vitrine : la carte entiere part dans une feuille, l'accueil garde une ligne. */
+  if(window.vitrinePoserRadar){var _vtOuv=null;try{if(typeof _horairesEtat!=="undefined"&&_horairesEtat===2){var _vo=trierParOuverture(near);if(_vo.ouverts.length+_vo.fermes.length)_vtOuv=_vo.ouverts.length;}}catch(eV){}
+    if(vitrinePoserRadar(host,card,"vivante",{n:count,ouverts:_vtOuv,proche:closest&&typeof closest.dist==="number"?nearbyDistLabel(closest.dist):"",pres:_pres}))return;}
   host.innerHTML="";host.appendChild(card);
 }
 /* \u2500\u2500 Inviter un ami : LE levier viral. Partage natif du telephone si dispo,
@@ -17330,6 +17443,7 @@ function applyHomeFilter(){
      dans le document, elle n'est donc plus masquee par ce filtre. Lui rendre
      un display en JavaScript ne servait a rien — un enfant d'un parent masque
      reste masque. */
+  try{if(window.renderVitrine)renderVitrine();}catch(e){}   /* la Vitrine se range aussi quand on filtre */
   var tt=document.getElementById("t-trends");
   if(tt)tt.textContent=filtering?curCat:"À découvrir";
 }
@@ -17501,6 +17615,9 @@ function renderDeals(){
     el.innerHTML=h;
     return;
   }
+  /* Vitrine : « Boisson du moment » est devenue la « Découverte du jour », en
+     haut de l'accueil, avec la meme regle de choix. On ne la montre pas deux fois. */
+  if(window.MAGO_VITRINE){el.innerHTML="";return;}
   // Cold-start : boisson du moment (rotation par jour, parmi les mieux notees)
   // D'abord les boissons REELLEMENT bien notees par la communaute ; repli sur
   // l'amorcage interne tant qu'il n'y a pas assez d'avis reels.
@@ -18756,8 +18873,27 @@ function getCachedDrinkImage(d){
   var e=imgCache[String(d.id)];
   return(e&&e.url)?e.url:null;
 }
+/* TOUTE IMAGE DE BOISSON S'AGRANDIT AU TOUCHER (Ilias, 23/12/2026 : « partout
+   si y a une image et qu'on appuie dessus c'est censé l'agrandir »). Jusqu'ici
+   seules la fiche, la carte et les lignes de liste ouvraient la visionneuse.
+   drinkIconHTML pose un repère data-zoom-did sur la RACINE de l'image qu'il
+   rend (aucun élément ajouté : les styles et les sélecteurs existants restent
+   vrais), et un seul écouteur, plus bas (_zoomAuToucher), ouvre la visionneuse.
+   Une boisson hors catalogue (découverte de la chasse) est gardée dans
+   _zoomHorsCatalogue pour qu'on la retrouve au toucher. */
+var _zoomHorsCatalogue={};
+function _marquerZoom(html,d){
+  try{
+    var id=String(d.id);
+    if(!(window.DRINKS||[]).some(function(x){return String(x.id)===id;}))_zoomHorsCatalogue[id]=d;
+    return String(html).replace(/^\s*<(span|svg|div|img)\b/,function(m,t){return "<"+t+' data-zoom-did="'+attr(id)+'"';});
+  }catch(e){return html;}
+}
 function drinkIconHTML(d){
   if(!d)return"";
+  return _marquerZoom(_drinkIconHTMLBrut(d),d);
+}
+function _drinkIconHTMLBrut(d){
   var url=getCachedDrinkImage(d);
   if(!url){
     /* Dessin PAR PARFUM : chaque boisson a son gabarit de marque decline avec
@@ -18989,6 +19125,7 @@ function openDrinkZoom(d){
   var ov=document.getElementById("img-zoom");
   if(!ov)return;
   window._zoomBoisson=d;
+  try{_zoomGesteRaz();}catch(e){}
   var nom=document.getElementById("img-zoom-name");
   if(nom)nom.textContent=d.name;
   if(!getCachedDrinkImage(d)){
@@ -19007,6 +19144,32 @@ function openDrinkZoom(d){
   if(closeBtn)closeBtn.focus();
   playSound("pop");
 }
+/* Une photo seule (découverte proposée avec sa photo) : même visionneuse. */
+function openPhotoZoom(src,nom){
+  if(!src)return;
+  openDrinkZoom({id:"photo-"+String(src).length+"-"+String(src).slice(-24).replace(/[^a-zA-Z0-9]/g,""),name:nom||"",img:src});
+}
+/* L'écouteur unique, en CAPTURE : il passe avant le clic de la ligne ou de
+   la carte qui contient l'image (sinon toucher l'image ouvrirait la fiche).
+   Ne s'en mêle pas : sur la carte Leaflet, dans la visionneuse elle-même,
+   dans les conteneurs qui ouvrent déjà la visionneuse (.rphoto, fiche,
+   vignette de la carte), ni dans les listes de CHOIX où toucher l'image
+   veut dire choisir (options d'un message, gestes rapides). */
+function _zoomAuToucher(e){
+  try{
+    var t=e.target;if(!t||!t.closest)return;
+    var cible=t.closest("[data-zoom-did],[data-zoom-src]");
+    if(!cible)return;
+    if(t.closest(".leaflet-container,#img-zoom,.rphoto,#res-emoji,#explore-thumb,.msg-opt-i,.pp-geste-i,.vt-saveur-art"))return;
+    e.preventDefault();e.stopPropagation();
+    var src=cible.getAttribute("data-zoom-src");
+    if(src){openPhotoZoom(src,cible.getAttribute("data-zoom-nom")||"");return;}
+    var id=cible.getAttribute("data-zoom-did");
+    var d=(window.DRINKS||[]).find(function(x){return String(x.id)===id;})||_zoomHorsCatalogue[id];
+    if(d)openDrinkZoom(d);
+  }catch(err){}
+}
+document.addEventListener("click",_zoomAuToucher,true);
 function _zoomOuvertSur(d){
   var ov=document.getElementById("img-zoom");
   return !!(ov&&ov.style.display==="flex"&&window._zoomBoisson&&d&&String(window._zoomBoisson.id)===String(d.id));
@@ -19126,8 +19289,102 @@ function closeDrinkZoom(){
     ov.style.display="none";
     var pic=document.getElementById("img-zoom-pic");
     if(pic){pic.onerror=null;pic.removeAttribute("src");}
+    try{_zoomGesteRaz();}catch(e){}
   },230);
 }
+/* ══ GESTES DE LA VISIONNEUSE (Ilias, 23/12/2026) ═════════════════════════
+   « zoomer avec deux doigts et fermer l'image avec un geste vers le bas ».
+   - deux doigts : la photo grossit (x1 à x4) autour du point entre les doigts ;
+   - un doigt, photo grossie : on la promène ;
+   - un doigt, photo normale, vers le bas : la photo suit le doigt, le fond
+     s'éclaircit ; lâchée à plus de 110 px (ou lancée vite), la visionneuse se
+     ferme, sinon elle revient ;
+   Un tap simple ferme toujours, comme avant (pas de double tap : son premier
+   tap fermerait déjà la visionneuse).
+   Le geste se joue sur ce qui est affiché : la photo, ou le dessin quand il
+   n'y a pas de photo. Après un geste, le « clic » que le navigateur envoie au
+   lâcher ne doit PAS fermer la visionneuse : _zoomGesteClicMange le mange.
+   touch-action:none empêche Safari de zoomer la PAGE à la place de la photo. */
+var _zg={e:1,x:0,y:0,bas:0,mode:"",d0:0,e0:1,cx:0,cy:0,x0:0,y0:0,t0:0,dernierTap:0,mange:false};
+function _zoomCible(){
+  var pic=document.getElementById("img-zoom-pic"),art=document.getElementById("img-zoom-art");
+  if(art&&art.style.display!=="none"&&(!pic||pic.style.display==="none"||!pic.getAttribute("src")))return art;
+  return pic;
+}
+function _zoomAppliquer(anime){
+  var c=_zoomCible(),ov=document.getElementById("img-zoom");if(!c||!ov)return;
+  c.style.transition=anime?"transform .22s cubic-bezier(.32,.72,0,1)":"none";
+  c.style.transform="translate("+_zg.x+"px,"+(_zg.y+_zg.bas)+"px) scale("+_zg.e+")";
+  var f=Math.max(0,Math.min(1,_zg.bas/320));
+  ov.style.background="rgba(12,10,8,"+(0.94*(1-f*0.75)).toFixed(3)+")";
+}
+function _zoomGesteRaz(){
+  _zg.e=1;_zg.x=0;_zg.y=0;_zg.bas=0;_zg.mode="";
+  ["img-zoom-pic","img-zoom-art"].forEach(function(id){var el=document.getElementById(id);if(el){el.style.transform="";el.style.transition="";}});
+  var ov=document.getElementById("img-zoom");if(ov)ov.style.background="rgba(12,10,8,.94)";
+}
+function _zoomBorner(){
+  _zg.e=Math.max(1,Math.min(4,_zg.e));
+  if(_zg.e===1){_zg.x=0;_zg.y=0;return;}
+  var lx=(window.innerWidth||390)*(_zg.e-1)/2,ly=(window.innerHeight||844)*(_zg.e-1)/2;
+  _zg.x=Math.max(-lx,Math.min(lx,_zg.x));_zg.y=Math.max(-ly,Math.min(ly,_zg.y));
+}
+(function(){
+  var ov=document.getElementById("img-zoom");if(!ov)return;
+  ov.style.touchAction="none";
+  function dist(t){var a=t[0],b=t[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);}
+  ov.addEventListener("touchstart",function(ev){
+    if(ev.target&&ev.target.closest&&ev.target.closest("#img-zoom-close,#img-zoom-hd"))return;
+    var t=ev.touches;
+    if(t.length>=2){
+      _zg.mode="pince";_zg.d0=dist(t)||1;_zg.e0=_zg.e;
+      _zg.cx=(t[0].clientX+t[1].clientX)/2;_zg.cy=(t[0].clientY+t[1].clientY)/2;_zg.x0=_zg.x;_zg.y0=_zg.y;
+      _zg.mange=true;
+    }else if(t.length===1){
+      _zg.mange=false;
+      _zg.mode=_zg.e>1.01?"promene":"bas";
+      _zg.cx=t[0].clientX;_zg.cy=t[0].clientY;_zg.x0=_zg.x;_zg.y0=_zg.y;_zg.t0=Date.now();
+    }
+  },{passive:true});
+  ov.addEventListener("touchmove",function(ev){
+    var t=ev.touches;if(!_zg.mode)return;
+    if(ev.cancelable)ev.preventDefault();
+    if(_zg.mode==="pince"&&t.length>=2){
+      var mx=(t[0].clientX+t[1].clientX)/2,my=(t[0].clientY+t[1].clientY)/2;
+      _zg.e=_zg.e0*(dist(t)/_zg.d0);
+      _zg.x=_zg.x0+(mx-_zg.cx);_zg.y=_zg.y0+(my-_zg.cy);
+      _zoomBorner();_zoomAppliquer(false);
+    }else if(_zg.mode==="promene"&&t.length===1){
+      _zg.x=_zg.x0+(t[0].clientX-_zg.cx);_zg.y=_zg.y0+(t[0].clientY-_zg.cy);
+      if(Math.abs(t[0].clientX-_zg.cx)+Math.abs(t[0].clientY-_zg.cy)>8)_zg.mange=true;
+      _zoomBorner();_zoomAppliquer(false);
+    }else if(_zg.mode==="bas"&&t.length===1){
+      var dy=t[0].clientY-_zg.cy;
+      if(Math.abs(dy)>8)_zg.mange=true;
+      _zg.bas=Math.max(0,dy);_zoomAppliquer(false);
+    }
+  },{passive:false});
+  ov.addEventListener("touchend",function(ev){
+    if(ev.touches&&ev.touches.length)return;   // un doigt reste posé : on attend
+    var m=_zg.mode;_zg.mode="";
+    if(m==="bas"){
+      var v=_zg.bas/Math.max(1,Date.now()-_zg.t0);
+      if(_zg.bas>110||(_zg.bas>40&&v>0.6)){_zg.mange=true;closeDrinkZoom();return;}
+      _zg.bas=0;_zoomAppliquer(true);
+    }else if(m==="pince"){
+      if(_zg.e<1.05){_zg.e=1;_zg.x=0;_zg.y=0;}
+      _zoomBorner();_zoomAppliquer(true);
+    }
+  },{passive:true});
+  /* Le clic qui suit un geste ne ferme pas ; un tap sur une photo grossie la
+     ramène à sa taille au lieu de fermer. On le mange en capture. Un tap
+     simple sur une photo à sa taille ferme toujours, comme avant. */
+  ov.addEventListener("click",function(ev){
+    if(ev.target&&ev.target.closest&&ev.target.closest("#img-zoom-close"))return;
+    if(_zg.mange){ev.stopPropagation();ev.preventDefault();_zg.mange=false;return;}
+    if(_zg.e>1.01){ev.stopPropagation();ev.preventDefault();_zg.e=1;_zg.x=0;_zg.y=0;_zoomAppliquer(true);}
+  },true);
+})();
 /* Branche la vignette d'une ligne de liste : le tap sur la VIGNETTE ouvre la
    boisson en grand (sa photo, ou son dessin en attendant la photo) ; le reste
    de la ligne continue d'ouvrir la boisson. Avant, sans photo en cache, la
@@ -21290,6 +21547,14 @@ function selectFormat(idx){
 }
 function renderResults(){
   if(!curSel)return;
+  /* T-022 : les magasins relus du cache hors ligne gardent la distance du
+     DERNIER passage. La carte recalcule, la fiche non : « 380 m » ici, 349 m
+     là pour le même magasin, et la plus fausse sur la fiche. On recalcule
+     depuis la position actuelle avant de trier et d'afficher (2 000 magasins :
+     moins d'une milliseconde). Sans position connue, on ne touche à rien. */
+  if(typeof userLat==="number"&&userLat&&typeof userLng==="number"&&!window._posProvisional){
+    try{STORES.forEach(function(s){if(typeof s.lat==="number"&&typeof s.lng==="number")s.dist=Math.round(haversine(userLat,userLng,s.lat,s.lng));});}catch(eD){}
+  }
   document.getElementById("res-title").textContent=curSel.name;
   document.getElementById("res-emoji").innerHTML=drinkIconHTML(curSel);
   document.getElementById("res-sub").textContent=curSel.brand+" · "+curSel.cat;
@@ -21297,6 +21562,7 @@ function renderResults(){
   var favEl=document.getElementById("res-fav");if(favEl)favEl.innerHTML=heartSVG(favorites.indexOf(curSel.id)!==-1,22);
   renderFormats(curSel);
   renderMap();renderStoreList();renderStarPanel();
+  try{if(window.vtFicheEnTete)vtFicheEnTete(curSel);}catch(e){}
 }
 /* ================================
    ALERTES DE VEILLE
@@ -22627,7 +22893,10 @@ function foundHere(storeId){
    moyen de dire "elle y est" NI "elle n'y est plus". */
 function mapStockReport(storeId,inStock){
   if(!exploreFilter||exploreFilter.drinkId==null){toast("Choisis d'abord une boisson à chercher");playSound("err");return;}
-  var s=(STORES||[]).find(function(x){return String(x.id)===String(storeId)||String(x.fbId)===String(storeId);});
+  /* Les magasins de la carte ne sont pas tous dans STORES : magasinConnu
+     regarde aussi la liste chargée par la carte. Sinon « En stock » ne faisait
+     rien, sans un mot, sur un magasin pourtant affiché. */
+  var s=(STORES||[]).find(function(x){return String(x.id)===String(storeId)||String(x.fbId)===String(storeId);})||magasinConnu(storeId);
   if(!s)return;
   var did=exploreFilter.drinkId,sid=String(s.id);
   if(inStock){
@@ -23963,7 +24232,7 @@ function majBoutonCertif(s){
   }).catch(function(){});
 }
 function openStoreDetail(storeId){
-  var s=STORES.find(function(x){return x.id===storeId||x.fbId===storeId;});
+  var s=magasinConnu(storeId);
   if(!s)return;
   /* Le gerant ouvre sa propre fiche a chaque fois qu'il veut voir son tableau
      de bord — c'est le seul chemin pour y acceder. Compter ces ouvertures
@@ -27129,7 +27398,15 @@ function autoImportZone(cLat,cLng){
             var dLa=(s.lat-c.lat)*111000,dLo=(s.lng-c.lng)*111000*Math.cos(c.lat*Math.PI/180);
             return Math.sqrt(dLa*dLa+dLo*dLo)<60&&(normTxt(s.name).replace(/[^a-z0-9]/g,"")===normTxt(c.name).replace(/[^a-z0-9]/g,"")||fuzzyIncludes(c.name,s.name)||fuzzyIncludes(s.name,c.name));
           });
-        }).slice(0,150);
+        });
+        /* PLUS DE COUPE A 150. La requête Overpass juste au-dessus a été portée à
+           800 (« Bruxelles centre 751 ») ; cette ligne-ci gardait 150 nouveaux
+           magasins et marquait quand même la zone « faite » pour une semaine.
+           Mesuré le 20/12/2026 sur la base de test, partie de zéro : une visite
+           de Bruxelles écrit exactement 150 magasins (« +150 magasins
+           découverts »), là où la production en compte 953 dans 3 km. Le reste
+           de la zone n'arrivait jamais par ce téléphone. fbImportStores écrit
+           par lots de 400 : deux lots suffisent. */
         if(!news.length){_relaisMonde(found.length);return;}
         return window.fbImportStores(news,null).then(function(done){
           news.forEach(function(c){
@@ -28219,8 +28496,22 @@ function initExploreSheetDrag(){
   sheet.addEventListener("pointerup",fin);
   sheet.addEventListener("pointercancel",fin);
 }
+/* RETROUVER UN MAGASIN AFFICHE. STORES est plafonné (1 400 magasins, les plus
+   proches de MOI) pour la mémoire du téléphone ; la carte, elle, peut montrer
+   une zone lointaine. Une ligne de la liste ou un pin désignait alors un
+   magasin sorti de STORES : le toucher ne faisait rien. On le cherche aussi
+   dans ce que la carte vient de charger, et on le remet dans STORES. */
+function magasinConnu(id){
+  var k=String(id),trouve=function(x){return x&&(String(x.id)===k||String(x.fbId)===k);};
+  var s=(STORES||[]).find(trouve);
+  if(s)return s;
+  s=(window._exploreRawList||[]).find(trouve);
+  if(s){try{STORES.push(s);}catch(e){}}
+  return s||null;
+}
+window.magasinConnu=magasinConnu;
 function exploreSheetPick(id){
-  var s=(STORES||[]).find(function(x){return String(x.id)===String(id);});
+  var s=magasinConnu(id);
   if(!s||typeof s.lat!=="number")return;
   var sheet=document.getElementById("explore-sheet");
   if(sheet&&sheet.classList.contains("open"))exploreToggleSheet();
@@ -28830,7 +29121,16 @@ function exploreApplyChips(list){
     window._exploreInconnus=_tri.inconnus.length;
     // garde la liste : exploreLoadStores recompte sur le CADRE VISIBLE
     window._exploreInconnusListe=_tri.inconnus;
-    arr=_tri.ouverts;
+    /* UN HORAIRE INCONNU N'EST PAS UN MAGASIN FERME. La puce « Ouvert » les
+       retirait de la carte et de la liste (en les comptant à part). Mais
+       « on ne sait pas » peut très bien être ouvert : Ilias, 20/12/2026, « un
+       magasin ne doit pas être supprimé de l'affichage simplement parce que
+       ses horaires sont inconnus ». Ils restent donc sur la carte et dans la
+       liste, qui les marque « horaires inconnus ». Seuls les fermés
+       disparaissent. */
+    _tri.inconnus.forEach(function(s){s._horaireInconnu=true;});
+    _tri.ouverts.forEach(function(s){delete s._horaireInconnu;});
+    arr=_tri.ouverts.concat(_tri.inconnus);
     try{window._exploreHorsBoisson=trierParOuverture(window._exploreHorsBoisson).ouverts;}catch(eHB){}
   }
   return arr;
@@ -28852,19 +29152,34 @@ function exploreSetHeader(shown,sure){
            REFERENCENT, et le second ceux ou quelqu'un l'a VUE recemment. On
            l'ecrit en toutes lettres, et quand aucune n'est confirmee on le dit
            franchement plutot que d'aligner un « 0 » sibyllin. */
-        : (sure===0&&shown>0
+        /* « 0 magasin » sous une carte couverte de pins gris (capture d'Ilias,
+           22/12/2026) : ces magasins existent, on n'y a jamais vu la boisson.
+           Même phrase que le titre de la liste, pour que les deux s'accordent. */
+        : (!shown&&(window._exploreHorsBoisson||[]).length
+             ? trh("Personne ne l'a confirmée · {n} magasin(s) où la chercher",{n:window._exploreHorsBoisson.length})
+           :sure===0&&shown>0
              ? trh("{n} magasin(s) la r\u00e9f\u00e9rencent \u00b7 aucune vue en rayon",{n:shown})
              : (shown+" magasin"+(shown>1?"s":"")
                 +(typeof sure==="number"?" \u00b7 "+sure+" vue"+(sure>1?"s":"")+" en rayon":"")
                 +" \u00b7 voir la fiche")));
-    if(thumb){thumb.style.display="flex";try{if(curSel)thumb.innerHTML=drinkIconHTML(curSel);}catch(e){}
+    /* LA VIGNETTE MONTRE LA BOISSON DU FILTRE, pas « curSel ». Après un scan
+       (B'lue Litchi, capture d'Ilias du 23/12/2026), la carte s'ouvrait sur la
+       boisson scannée alors que curSel était vide ou désignait une autre
+       boisson : la vignette restait un carré blanc, et la toucher ne faisait
+       rien. On prend la boisson du filtre ; curSel seulement si c'est elle. */
+    var _dVig=null;
+    try{
+      _dVig=(curSel&&String(curSel.id)===String(exploreFilter.drinkId))?curSel
+        :((window.DRINKS||[]).find(function(x){return String(x.id)===String(exploreFilter.drinkId);})||null);
+    }catch(eV){}
+    if(thumb){thumb.style.display="flex";try{thumb.innerHTML=_dVig?drinkIconHTML(_dVig):"";}catch(e){}
       /* Tap sur la vignette = la boisson en grand, tout de suite (sa photo,
          ou son dessin le temps que la photo arrive). Le reste de la barre
          continue d'ouvrir la fiche. */
       thumb.onclick=function(e){
-        if(!curSel)return;
+        if(!_dVig)return;
         e.stopPropagation();
-        openDrinkZoom(curSel);
+        openDrinkZoom(_dVig);
       };
     }
     if(chev)chev.style.display="flex";
@@ -28881,10 +29196,14 @@ function exploreSetHeader(shown,sure){
     }
     var _place=window._explorePlace||"";
     var _zone=!!window._exploreFreeMove;
+    /* Ces trois phrases étaient écrites en dur : l'en-tête restait en français
+       dans les neuf autres langues (« 272 autour de toi » en néerlandais,
+       mesuré le 20/12/2026 par essai-carte-zone), alors que la liste juste
+       en dessous était traduite. */
     if(sub)sub.textContent=_place
-      ?(shown?(shown+" magasin"+(shown>1?"s":"")+" · "+_place):_place)
-      :(_zone?(shown?(shown+" magasin"+(shown>1?"s":"")+" dans cette zone"):"dans cette zone")
-             :(shown?(shown+" autour de toi"):"autour de toi"));
+      ?(shown?(trh("{n} magasin(s)",{n:shown})+" · "+_place):_place)
+      :(_zone?(shown?trh("{n} magasin(s) dans cette zone",{n:shown}):tr("dans cette zone"))
+             :(shown?trh("{n} magasin(s) autour de toi",{n:shown}):tr("autour de toi")));
     if(thumb){thumb.style.display="none";thumb.innerHTML="";}
     if(chev)chev.style.display="none";
     if(btn){btn.style.background="transparent";btn.style.borderColor="transparent";}
@@ -28914,7 +29233,7 @@ function exploreToggleHunt(){
 }
 // Saisie rapide d'un prix depuis la carte (tap sur "+ prix" ou sur le prix).
 function quickPrice(storeId,drinkId){
-  var s=(STORES||[]).find(function(x){return String(x.id)===String(storeId);});
+  var s=magasinConnu(storeId);
   var cur=s?getStorePrice(s,drinkId):null;
   var v=prompt("Prix vu ici (en €) :",cur?String(cur):"");
   if(v==null)return;
@@ -28955,6 +29274,12 @@ function _titreFeuilleExplore(n){
   if(window._exploreFreeMove)return trh("{n} magasin(s) dans cette zone",{n:n});
   return trh("{n} magasin(s) autour de toi",{n:n});
 }
+function exploreListePlus(){
+  window._exploreListeMax=(window._exploreListeMax||80)+200;
+  try{renderExploreSheet(window._exploreListeSrc);}catch(e){}
+  try{playSound("pop");}catch(e){}
+}
+window.exploreListePlus=exploreListePlus;
 function renderExploreSheet(list){
   var el=document.getElementById("explore-sheet-list");if(!el)return;
   var title=document.getElementById("explore-sheet-title");
@@ -28983,8 +29308,14 @@ function renderExploreSheet(list){
      qui est ce qu'on vient y lire. */
   var _inc=(!exploreFilter&&window._exploreChips&&window._exploreChips.open)?(Number(window._exploreInconnus)||0):0;
   if(title)title.textContent=_inc
-    ? trh("{n} ouvert(s) · {m} horaire(s) inconnu(s)",{n:arr.length,m:_inc})
-    : (arr.length?_titreFeuilleExplore(arr.length):tr("Aucun magasin ici"));
+    ? trh("{n} ouvert(s) · {m} horaire(s) inconnu(s)",{n:Math.max(0,arr.length-_inc),m:_inc})
+    : (arr.length?_titreFeuilleExplore(arr.length)
+      /* En mode boisson, « Aucun magasin ici » contredisait la carte, couverte
+         de pins gris (capture d'Ilias, 22/12/2026) : ces magasins existent, on
+         n'y a simplement jamais vu la boisson. On dit les deux choses. */
+      :((exploreFilter&&(window._exploreHorsBoisson||[]).length)
+        ?trh("Personne ne l'a confirmée · {n} magasin(s) où la chercher",{n:window._exploreHorsBoisson.length})
+        :tr("Aucun magasin ici")));
   // Prix communautaire : le moins cher connu ressort en vert avec un badge.
   var _did=exploreFilter?exploreFilter.drinkId:null;
   /* Le minimum ne se calcule QUE sur des prix encore vivants. Un releve de
@@ -29003,6 +29334,21 @@ function renderExploreSheet(list){
         tr("Personne n\u2019y est encore allé. Décoche « En stock » pour voir les magasins qui l\u2019ont peut-être.")+'</div></div>';
     return;
   }
+  /* PERSONNE NE L'A SIGNALÉE : LA LISTE MONTRE OÙ LA CHERCHER (23/12/2026).
+     Le titre annonçait « N magasin(s) où la chercher » au-dessus d'une liste
+     VIDE : ces magasins n'existaient que sous forme de pins gris. Ilias :
+     « même lorsqu'une boisson n'a aucune disponibilité confirmée, l'utilisateur
+     doit pouvoir explorer tous les magasins environnants et signaler sa
+     présence facilement ». On liste donc les magasins autour, les plus proches
+     d'abord ; toucher une ligne ouvre l'itinéraire, dont la bannière demande
+     « Tu la vois en rayon ? ». Rien n'est affirmé : le titre dit bien que
+     personne ne l'a confirmée, et chaque ligne dit « à vérifier ». */
+  var _aVerifier=false;
+  if(!arr.length&&exploreFilter&&(window._exploreHorsBoisson||[]).length){
+    arr=window._exploreHorsBoisson.filter(function(s){return typeof s.lat==="number";}).slice();
+    arr.sort(function(a,b){return (a.dist==null?9e9:a.dist)-(b.dist==null?9e9:b.dist);});
+    _aVerifier=true;
+  }
   var _prices=_did?arr.map(function(s){return prixPerime(prixVuLe(s,_did))?null:getStorePrice(s,_did);}).filter(function(p){return typeof p==="number"&&p>0;}):[];
   var _minP=_prices.length?Math.min.apply(null,_prices):null;
   // Tri "moins cher d'abord" (prix connus en tete, inconnus a la fin), sinon distance.
@@ -29016,7 +29362,21 @@ function renderExploreSheet(list){
       return (a.dist==null?9e9:a.dist)-(b.dist==null?9e9:b.dist);
     });
   }
-  el.innerHTML=arr.slice(0,80).map(function(s){
+  /* LA LISTE S'ARRETAIT A 80 LIGNES sous un titre qui en annonçait 1 687 :
+     le 81e magasin n'existait que sur la carte. On garde 80 pour l'ouverture
+     (rapide), et une ligne en bas en ajoute 200 de plus, jusqu'au total
+     annoncé. Une nouvelle zone repart à 80. */
+  if(window._exploreListeSrc!==list){window._exploreListeSrc=list;window._exploreListeMax=80;}
+  var _maxL=window._exploreListeMax||80;
+  var _enteteVerif=_aVerifier
+    ? '<div style="padding:4px 14px 10px;font-size:12.5px;font-weight:600;color:var(--s2);line-height:1.45">'+
+        sanitize(tr("Tu l'as vue dans l'un d'eux ? Touche-le, puis dis si elle est en rayon."))+'</div>'
+    : "";
+  var _piedVerif=_aVerifier
+    ? '<div class="exsheet-row" role="button" tabindex="0" onclick="exploreAddStore()" onkeydown="if(event.key===\'Enter\'){exploreAddStore();}" style="justify-content:center;font-weight:800;color:var(--s1)">'+
+        sanitize(tr("Ton magasin n'est pas dans la liste ? Ajoute-le"))+'</div>'
+    : "";
+  el.innerHTML=_enteteVerif+arr.slice(0,_maxL).map(function(s){
     var dist=s.dist?(s.dist<1000?Math.round(s.dist)+" m":(s.dist/1000).toFixed(1)+" km"):"";
     var open=storeOpenState(s);
     /* Un « fermé » rouge tire d'une simple deduction sur l'enseigne est un
@@ -29024,7 +29384,7 @@ function renderExploreSheet(list){
        pas un fait, on le dit, et la couleur passe en ambre. */
     var _openSur=openSur(s);
     var _openCol=open===false?(_openSur?"#dc6b6b":"#b45309"):(_openSur?"#16a34a":"#b45309");
-    var openTxt=(open===null)?"":'<span style="color:'+_openCol+';font-weight:700">'+(_openSur?(open?"ouvert":"fermé"):(open?"sans doute ouvert":"sans doute fermé"))+'</span>';
+    var openTxt=(open===null)?(s._horaireInconnu&&window._exploreChips&&window._exploreChips.open?'<span style="color:#b45309;font-weight:700">'+sanitize(tr("horaires inconnus"))+'</span>':""):'<span style="color:'+_openCol+';font-weight:700">'+(_openSur?(open?"ouvert":"fermé"):(open?"sans doute ouvert":"sans doute fermé"))+'</span>';
     var nb=(s.drinks||[]).length;
     var sub=[s.brand||"",openTxt,nb?nb+" boissons":""].filter(Boolean).join(" · ");
     var idEsc=String(s.id).replace(/'/g,"\\'");
@@ -29050,7 +29410,10 @@ function renderExploreSheet(list){
         (dist?'<div style="font-size:11px;font-weight:700;color:var(--s2);margin-top:1px">'+dist+'</div>':'')+
       '</div>'+
     '</div>';
-  }).join("");
+  }).join("")+(arr.length>_maxL
+    ?'<div class="exsheet-row" role="button" tabindex="0" onclick="exploreListePlus()" onkeydown="if(event.key===\'Enter\'){exploreListePlus();}" style="justify-content:center;font-weight:800;color:var(--s1);min-height:44px">'+
+      sanitize(trh("Voir {n} magasin(s) de plus",{n:Math.min(200,arr.length-_maxL)}))+'</div>'
+    :"")+_piedVerif;
   // Aucun vendeur pour cette boisson : au lieu d'un cul-de-sac, on propose la
   // veille (etre prevenu) et l'ajout manuel ("je sais ou la trouver").
   if(!arr.length){
@@ -29288,7 +29651,7 @@ function openExploreMap(opts){
       '<div id="explore-add-fab" onclick="exploreAddStore()" role="button" tabindex="0" aria-label="Ajouter un magasin" onkeydown="if(event.key===\'Enter\'){exploreAddStore()}" style="position:absolute;right:14px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:1150;display:flex;align-items:center;gap:7px;padding:11px 15px;border-radius:999px;background:var(--s1);color:var(--app-bg);font-size:13px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer;transition:opacity .2s,transform .2s">+ Magasin</div>'+
       '<div id="explore-recenter-fab" onclick="exploreCenterUser()" role="button" tabindex="0" aria-label="Recentrer sur ma position" onkeydown="if(event.key===\'Enter\'){exploreCenterUser()}" style="position:absolute;right:14px;bottom:calc(202px + env(safe-area-inset-bottom));z-index:1150;width:46px;height:46px;border-radius:50%;background:var(--app-bg);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.24);cursor:pointer;transition:opacity .2s,transform .2s"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3.4" stroke="var(--s1)" stroke-width="2"/><path d="M12 2v3.6M12 18.4V22M2 12h3.6M18.4 12H22" stroke="var(--s1)" stroke-width="2" stroke-linecap="round"/></svg></div>'+
       '<div id="explore-store-card" role="button" tabindex="0" style="display:none;position:absolute;bottom:calc(88px + env(safe-area-inset-bottom));left:14px;right:14px;background:var(--app-bg);border:1.5px solid var(--border);border-radius:18px;padding:12px 14px;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.22);cursor:pointer;z-index:1200"></div>'+
-      '<div id="explore-status" style="position:absolute;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--app-bg);border:1.5px solid var(--border);border-radius:999px;padding:8px 16px;font-size:12px;font-weight:700;color:var(--s1);box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:nowrap;z-index:1100">'+ondeHTML(3)+'<span style="margin-left:8px">Chargement\u2026</span></div>'+
+      '<div id="explore-status" style="position:absolute;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--app-bg);border:1.5px solid var(--border);border-radius:999px;padding:8px 16px;font-size:12px;font-weight:700;color:var(--s1);box-shadow:0 4px 14px rgba(0,0,0,.18);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;white-space:normal;text-align:center;line-height:1.35;z-index:1100">'+ondeHTML(3)+'<span style="margin-left:8px">Chargement\u2026</span></div>'+
       '<div id="explore-sheet"><div id="explore-sheet-head" role="button" tabindex="0" aria-label="Glisser pour ouvrir ou fermer la liste des magasins" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();exploreToggleSheet();}"><div id="explore-sheet-grip"></div><div style="display:flex;align-items:center;justify-content:space-between"><div id="explore-sheet-title" style="font-size:13.5px;font-weight:800;color:var(--s1)">Magasins autour de toi</div><div id="explore-sheet-chev" style="font-size:12px;font-weight:700;color:var(--s2);white-space:nowrap">Voir la liste \u25b2</div></div></div><div id="explore-sheet-list"></div></div>';
     document.body.appendChild(host);
     /* Le bouton loupe et la touche Entree cherchent d'abord un MAGASIN — c'est
@@ -29912,6 +30275,10 @@ function armerMenuPin(mk,s){
 function _exploreChargeEnVol(){
   return !!window._exploreReseauEnVol&&Date.now()-(window._exploreReseauDepuis||0)<8000;
 }
+/* 20 km : la bande de latitude de Bruxelles pèse alors ~5 000 fiches allégées
+   (2,6 Mo pour 4 745 à Paris, mesuré en septembre) — supportable sur un
+   téléphone, à la différence d'un rayon de 45 km. */
+var MAGO_RAYON_CARTE_MAX=20;
 function exploreLoadStores(useCache){
   /* La reconstruction detruit les marqueurs. Si un menu est ouvert, le pin
      qu'il designe n'existera plus dans un instant : le laisser serait montrer
@@ -29987,7 +30354,18 @@ function exploreLoadStores(useCache){
        la designe ici : fbZoneLegere demande alors separement QUI l'a, par une
        requete qui ne rapporte que des identifiants de magasins. */
     var _boissonCiblee=exploreFilter?exploreFilter.drinkId:null;
-    q=window.fbQueryZone?magoAttendre(window.fbQueryZone(cLat,cLng,Math.min(radiusKm,12),_boissonCiblee)):Promise.resolve(STORES||[]);
+    /* LA ZONE CHARGEE DOIT COUVRIR CE QU'ON AFFICHE. On demandait un cercle de
+       12 km au plus, alors que la liste et les pins couvrent le cadre de
+       l'écran élargi de 25 % de chaque côté (voir _dansCadre plus bas), soit
+       1,5 fois la demi-diagonale. Mesuré le 20/12/2026 : « Bruxelles » cadre
+       la carte au zoom 11, demi-diagonale ~27 km ; tout ce qui était à plus
+       de 12 km du centre manquait, sans un mot, et le bord de la carte restait
+       vide. On charge désormais le cadre entier jusqu'à MAGO_RAYON_CARTE_MAX ;
+       au-delà, le cadre est plus grand que ce qu'on charge et le bandeau le
+       DIT (voir _exploreZoneBornee). */
+    var _rayonVoulu=radiusKm*1.5;
+    window._exploreZoneBornee=_rayonVoulu>MAGO_RAYON_CARTE_MAX;
+    q=window.fbQueryZone?magoAttendre(window.fbQueryZone(cLat,cLng,Math.min(_rayonVoulu,MAGO_RAYON_CARTE_MAX),_boissonCiblee)):Promise.resolve(STORES||[]);
   }
   q.then(function(list){
     if(_reseau&&window._exploreReseauEnVol===_seq)window._exploreReseauEnVol=0;
@@ -30213,8 +30591,17 @@ function exploreLoadStores(useCache){
         }
       }catch(eG){_bullesGrille=[];}
     }
-    var _tronque=_pourCarte.length>1200;
-    _pourCarte.slice(0,1200).forEach(function(s){
+    /* PLAFOND DE DESSIN : 3 000 avec le greffon de regroupement, 1 200 sans.
+       Mesuré le 20/12/2026 (Chromium, 1 800 magasins au zoom 11) : passer de
+       1 200 à 1 800 marqueurs regroupés coûte +1 Mo de tas et +44 nœuds DOM,
+       parce qu'un marqueur pris dans une bulle n'a pas d'icône dans la page.
+       Avec 1 200, la carte de Bruxelles en montrait 1 200 sous un en-tête
+       « 1 687 magasins » : le compteur et les pins ne disaient plus la même
+       chose. Sans greffon (grille de secours), chaque point EST un nœud : on
+       garde l'ancien plafond. */
+    var _plafond=exploreLayer.getVisibleParent?3000:1200;
+    var _tronque=_pourCarte.length>_plafond;
+    _pourCarte.slice(0,_plafond).forEach(function(s){
       if(typeof s.lat!=="number"||typeof s.lng!=="number")return;
       /* Sans enseigne connue : l'or Magofeed, pas un gris. Sur une carte deja
          en niveaux de gris, des points gris disparaissaient — « transparent,
@@ -30357,20 +30744,25 @@ function exploreLoadStores(useCache){
           /* On n'a pas pu lire les rayons : on ne conclut rien. */
           status.textContent=tr("Rayons non v\u00e9rifiables pour l\u2019instant");
         }else if(withDrink){
-          status.textContent=(withDrink>1
-              ? trh("{n} magasins vendent {b}",{n:withDrink,b:exploreFilter.name})
-              : trh("{n} magasin vend {b}",{n:withDrink,b:exploreFilter.name}))
-            +" \u00B7 "+_suite;
+          /* « vendent » affirmait une vente. Ce qu'on compte, ce sont des
+             magasins où quelqu'un l'a SIGNALÉE (parfois il y a longtemps) ;
+             « vue en rayon » est réservé à _sureCount. Ilias, 23/12/2026 :
+             « il ne faut jamais induire l'utilisateur en erreur ». */
+          status.textContent=trh("Signalée dans {n} magasin(s)",{n:withDrink})+" \u00B7 "+_suite;
         }else{
-          status.textContent=trh("Personne ne vend {b} par ici",{b:exploreFilter.name})+" \u00B7 "+_suite;
+          /* « Personne ne vend {b} par ici » affirmait une ABSENCE que
+             personne n'a vérifiée : zéro signalement n'est pas zéro vente. */
+          status.textContent=trh("Personne n'a encore signalé {b} par ici",{b:exploreFilter.name})+" \u00B7 "+_suite;
         }
       }else{
         /* Le vrai total de la zone, toujours (les bulles portent le reste).
            Quand le plafond de dessin mord, on le dit sans changer le chiffre. */
         var _nZone=list.length;
-        status.textContent=_nZone
+        if(_nZone&&window._exploreZoneBornee&&!_tronque){
+          status.textContent=trh("{n} magasin(s) à moins de {k} km du centre · zoome pour voir plus loin",{n:_nZone,k:MAGO_RAYON_CARTE_MAX});
+        }else status.textContent=_nZone
           ?(_tronque?trh("{n} magasins ici · zoome pour tous les voir",{n:_nZone})
-                    :(_nZone+" magasin"+(_nZone>1?"s":"")+" ici"))
+                    :trh("{n} magasin(s) ici",{n:_nZone}))
           :exploreStatutHonnete(true);
       }
     }
@@ -30454,6 +30846,16 @@ function magasinsCorrespondants(q){
    c'est trouver les Aldi et y aller. On cadre donc la carte sur eux. */
 function exploreCadrerMagasins(q){
   var hits=magasinsCorrespondants(q);
+  /* UNE VILLE N'EST PAS UNE ENSEIGNE. Entrée partait vers tout magasin dont un
+     MOT commence par le texte tapé : « Bruxelles » emmenait la carte sur
+     « Carrefour Express Bruxelles-Midi », « Liège » sur un night shop de la
+     rue de Liège — mesuré le 20/12/2026 sur l'extrait réel de production,
+     avec un en-tête qui disait encore « Bruxelles ». On ne cadre sur les
+     magasins que si le texte EST leur enseigne ou leur nom (« Aldi »,
+     « Delhaize ») ; sinon on cherche le lieu, et la liste proposée garde les
+     magasins en tête, à un toucher. */
+  var nq=normTxt(String(q||"").trim());
+  hits=hits.filter(function(st){return normTxt(st.brand||"")===nq||normTxt(st.name||"")===nq||normTxt(st.name||"").indexOf(nq+" ")===0;});
   if(!hits.length||!window.exploreMap)return 0;
   var proches=hits.slice(0,8);
   try{
@@ -32211,7 +32613,21 @@ function _peindreImage(box,src,cover){
   Array.prototype.slice.call(box.children).forEach(function(c){
     if(!c.classList||!c.classList.contains("find-badge"))c.remove();
   });
-  box.insertAdjacentHTML("afterbegin",'<img src="'+attr(src)+'" alt="" style="width:100%;height:100%;object-fit:'+(cover?"cover":"contain")+';display:block;border-radius:inherit;background:#fff">');
+  /* UNE PHOTO TRES HAUTE NE DEVIENT PLUS UNE FENTE. En « contain », la photo
+     Open Food Facts d'une bouteille (trois à quatre fois plus haute que large)
+     tenait dans 58 px de haut et 15 de large : une bande verte au milieu d'un
+     carré blanc (capture d'Ilias, Chasse, « Pepsi Mountain Dew », 22/12/2026).
+     Une fois l'image connue, si elle est plus de deux fois plus haute que
+     large, elle remplit le carré, cadrée sur le haut de l'étiquette. */
+  try{box.setAttribute("data-zoom-src",src);}catch(e){}
+  box.insertAdjacentHTML("afterbegin",'<img src="'+attr(src)+'" alt="" onload="_cadrerPhotoHaute(this)" style="width:100%;height:100%;object-fit:'+(cover?"cover":"contain")+';display:block;border-radius:inherit;background:#fff">');
+}
+function _cadrerPhotoHaute(img){
+  try{
+    if(img.naturalWidth&&img.naturalHeight&&img.naturalWidth/img.naturalHeight<0.5){
+      img.style.objectFit="cover";img.style.objectPosition="50% 30%";
+    }
+  }catch(e){}
 }
 /* Photo OpenFoodFacts par code-barres. Succes memorise pour de bon, echec
    memorise 24 h (l'image peut apparaitre sur OFF plus tard). */
@@ -32526,6 +32942,37 @@ function animateRouteDraw(coords,group){
   window._routeAnim=requestAnimationFrame(frame);
   window._routeAnimTO=setTimeout(function(){try{pw.style.strokeDashoffset=0;pd.style.strokeDashoffset=0;}catch(e){}window._routeAnimTO=null;},dur+500);
 }
+function _banniereSignalerSansTrajet(st){
+  try{
+    var host=document.getElementById("explore-map-host");
+    if(!host||host.style.display==="none")return false;
+    var sid=String(st.id||st.fbId);
+    var old=document.getElementById("route-banner");if(old)old.remove();
+    var _sheet=document.getElementById("explore-sheet");
+    if(_sheet&&typeof _sheet.dataset.prevTransform==="undefined"){_sheet.dataset.prevTransform=_sheet.style.transform||"";_sheet.style.transition="transform .3s ease";_sheet.style.transform="translateY(110%)";}
+    var _statusEl=document.getElementById("explore-status");if(_statusEl)_statusEl.style.display="none";
+    try{if(exploreMap&&exploreMap.setView)exploreMap.setView([st.lat,st.lng],Math.max(exploreMap.getZoom(),16),{animate:true});}catch(e){}
+    var esc=sid.replace(/'/g,"\\'");
+    var b=document.createElement("div");
+    b.id="route-banner";
+    b.style.cssText="position:absolute;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:1200;background:var(--app-bg);border:1.5px solid var(--border);border-radius:20px;padding:12px 13px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.22)";
+    b.innerHTML=
+      '<div style="display:flex;align-items:center;gap:11px;width:100%">'+
+        '<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;color:var(--s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sanitize(st.name||"")+'</div>'+
+        '<div style="font-size:12px;color:var(--s2);margin-top:1px">'+sanitize(st.brand||"")+'</div></div>'+
+        '<div onclick="clearRoute()" role="button" tabindex="0" aria-label="'+attr(tr("Fermer"))+'" style="flex-shrink:0;width:30px;height:30px;border-radius:10px;background:var(--bg2);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--s2);font-weight:800">\u2715</div>'+
+      '</div>'+
+      '<div style="font-size:12px;font-weight:700;color:var(--s2);margin:-2px 2px 0">'+sanitize(tr("Tu la vois en rayon ?"))+'</div>'+
+      '<div id="route-stock-row" style="display:flex;gap:9px;width:100%">'+
+        '<button onclick="mapStockReport(\''+esc+'\',true)" style="flex:1;padding:12px 8px;border-radius:13px;border:1.5px solid #16a34a;background:#16a34a;color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;font-family:inherit">'+sanitize(tr("En stock"))+'</button>'+
+        '<button onclick="mapStockReport(\''+esc+'\',false)" style="flex:1;padding:12px 8px;border-radius:13px;border:1.5px solid var(--border);background:var(--bg2);color:#dc2626;font-size:13.5px;font-weight:800;cursor:pointer;font-family:inherit">'+sanitize(tr("En rupture"))+'</button>'+
+      '</div>'+
+      '<div onclick="clearRoute();var h=document.getElementById(\'explore-map-host\');if(h){h.classList.remove(\'in\');h.style.display=\'none\';}window._cameFromExplore=true;openStoreDetail(\''+esc+'\')" role="button" tabindex="0" style="text-align:center;padding:9px;border-radius:12px;background:var(--bg2);font-size:13px;font-weight:700;color:var(--s1);cursor:pointer">'+sanitize(tr("Voir la fiche"))+'</div>';
+    host.appendChild(b);
+    playSound("pop");
+    return true;
+  }catch(e){return false;}
+}
 function clearRoute(){
   if(window._routeAnim){cancelAnimationFrame(window._routeAnim);window._routeAnim=null;}
   if(window._routeAnimTO){clearTimeout(window._routeAnimTO);window._routeAnimTO=null;}
@@ -32572,6 +33019,12 @@ function showRouteToStore(lat,lng,store,sansCompter){
      compte pas. Le bouton « Y aller », lui, compte toujours. */
   if(!sansCompter)bumpStoreStat(window._navDest,"itineraires");
   if(typeof userLat!=="number"||!userLat){
+    /* CHASSE SANS POSITION : ON RESTE SUR LA CARTE ET ON POSE LA QUESTION
+       (23/12/2026). On quittait la carte pour la fiche du magasin, et la
+       question « Tu la vois en rayon ? » — le geste qui fait vivre Magofeed —
+       disparaissait avec elle : signaler une boisson dans un magasin de la
+       liste devenait impossible sans activer sa position. */
+    if(exploreFilter&&exploreFilter.drinkId!=null&&window._navDest&&_banniereSignalerSansTrajet(window._navDest))return;
     /* Sans position, on ne peut pas tracer de chemin — mais partir dans
        Google Maps sans rien demander est une sortie brutale de l'app que
        personne n'a demandee. On ouvre la FICHE du magasin : c'est la, et
@@ -32772,6 +33225,31 @@ function showRouteToStore(lat,lng,store,sansCompter){
    SCAN COUNTS & RATINGS
 ================================ */
 function incrementScan(id){scanCounts[id]=(scanCounts[id]||0)+1;ecrire("magoscans",scanCounts);if(!isAdmin&&window.fbIncrementScanCount)window.fbIncrementScanCount(id);}
+/* ══ VUES, SCANS, CONFIRMATIONS : TROIS GESTES, TROIS COMPTEURS (18/12/2026) ══
+   AVANT : ouvrir une fiche appelait incrementScan. Un nouvel arrivant
+   recevait « Badge Scanneur Bronze débloqué ! » sans avoir rien scanné
+   (mesuré le 18/12 dans un iPhone simulé).
+   MAINTENANT :
+   - une VUE (ouvrir une fiche) : magoVues, local ; elle alimente toujours le
+     compteur communautaire stats/scanCounts, qui mesure la POPULARITÉ (« les
+     plus consultées ») et dont l'historique reste intact ;
+   - un SCAN (code-barre ou photo reconnus, recordScan) : magoScansReels ;
+   - une CONFIRMATION en magasin : inchangée (userStats.confirms, serveur).
+   L'ACQUIS EST GARDÉ : à la première ouverture de cette version, le nombre de
+   boissons comptées jusque-là (scanCounts, vues et scans mêlés) est figé dans
+   magoScanBase. Badge et statistique « Scans » = cette base + les vrais scans
+   à venir. Aucun niveau ne baisse, aucun compteur n'est remis à zéro ;
+   seules les VUES cessent de faire progresser le badge des scanneurs. */
+function noterVue(id){
+  try{var v=lireJSON("magoVues",{});v[id]=(v[id]||0)+1;ecrire("magoVues",v);}catch(e){}
+  if(!isAdmin&&window.fbIncrementScanCount)window.fbIncrementScanCount(id);
+}
+function noterScanReel(cle){try{var s=lireJSON("magoScansReels",{});s[cle]=(s[cle]||0)+1;ecrire("magoScansReels",s);}catch(e){}}
+function scansAcquis(){
+  var base=null;try{base=localStorage.getItem("magoScanBase");}catch(e){}
+  if(base===null){base=String(Object.keys(scanCounts||{}).length);try{localStorage.setItem("magoScanBase",base);}catch(e){}}
+  return (Number(base)||0)+Object.keys(lireJSON("magoScansReels",{})).length;
+}
 function renderTopScanned(){
   var el=document.getElementById("top-scanned");if(!el)return;
   var sorted=DRINKS.slice().sort(function(a,b){return(scanCountsGlobal[b.id]||0)-(scanCountsGlobal[a.id]||0);}).slice(0,5);
@@ -34580,7 +35058,10 @@ function obNext(){
   var t=Date.now();
   if(window._obDernierAppui&&t-window._obDernierAppui<420)return;
   window._obDernierAppui=t;
-  if(obStep<OB_TOTAL-1){obGoTo(obStep+1);return;}
+  /* Vitrine : deux écrans, pas cinq (Ilias, 18/12). Le premier porte les trois
+     promesses en trois lignes ; le suivant est le pseudo. Les diapositives 2 à 4
+     restent dans la page (repli magoVitrine=0), on ne fait que les sauter. */
+  if(obStep<OB_TOTAL-1){obGoTo(window.MAGO_VITRINE?OB_TOTAL-1:obStep+1);return;}
   /* Champ VIDE : la personne ne veut pas choisir. On lui en donne un et on la
      laisse entrer — « Passer » est cache sur cette etape, la refuser ici
      l'enfermerait dans le premier ecran sans aucune sortie. Champ trop COURT
@@ -34855,11 +35336,18 @@ function initSplash(){
    premier lancement (modifiable a tout moment). Avant, "Magonyos" etait le
    pseudo par defaut de tout le monde : chaque nouvel utilisateur croyait
    etre sur le compte du fondateur et le classement devenait illisible. */
+function pseudoEstAuto(p){
+  var m=/^(\S+) (\S+) (\d{3})$/.exec(String(p||""));
+  if(!generatePseudo.listes){try{generatePseudo();}catch(e){}}
+  var L=generatePseudo.listes;   /* les deux listes vivent DANS generatePseudo (mots tirés, pas à traduire) */
+  return !!(m&&L&&L[0].indexOf(m[1])>=0&&L[1].indexOf(m[2])>=0);
+}
 function generatePseudo(){
   /* Des noms qu'on a envie de garder : animaux au caractere marque + mots
      epicenes (qui s'accordent avec tout, pas de « Panthere Dore »). */
   var animaux=["Jaguar","Panth\u00E8re","Faucon","Loup","Cobra","Lynx","Ph\u00E9nix","Puma","Condor","Orque","Grizzly","Tigre"];
   var boissons=["Nocturne","Solaire","\u00C9clair","Sauvage","N\u00E9on","Cosmique","Polaire","Ultra","Mystique","Turbo","Magn\u00E9tique","Supr\u00EAme"];
+  if(!generatePseudo.listes)generatePseudo.listes=[animaux,boissons];
   var a=animaux[Math.floor(Math.random()*animaux.length)];
   var b=boissons[Math.floor(Math.random()*boissons.length)];
   return a+" "+b+" "+String(Math.floor(100+Math.random()*900));
@@ -38211,7 +38699,13 @@ function registerServiceWorker(){
        (mesure : 5 Mo de coquille, plusieurs secondes sur un mauvais reseau),
        personne ne tape, et sans ceci la bascule attendrait la prochaine mise
        en arriere-plan. */
-    if(window._majVoulue||document.visibilityState==="hidden"){appliquerMaj();return;}
+    /* JUSTE APRÈS L'OUVERTURE, AVANT LE PREMIER GESTE : on bascule tout de
+       suite. Rien n'est encore tapé, rien ne peut être perdu, et une version
+       trouvée au lancement ne reste plus « en attente » jusqu'au prochain
+       passage en arrière-plan (mesuré le 18/12 : sur iPhone, l'app de test
+       restait sur une version d'avant-veille). Les données locales ne sont
+       pas touchées : seul le cache des fichiers de l'app change. */
+    if(window._majVoulue||document.visibilityState==="hidden"||(!window._premierGeste&&performance.now()<6000)){appliquerMaj();return;}
     var t=document.getElementById("toast");
     if(!t){return;}
     /* Pas toast() : il efface au bout de 2,5 s, trop court pour un geste
@@ -38272,6 +38766,9 @@ function registerServiceWorker(){
   document.addEventListener("visibilitychange",function(){
     if(document.visibilityState==="hidden")appliquerMaj();
   });
+  /* Le premier toucher ou la première touche : après lui, plus jamais de
+     rechargement sans geste (voir annoncerMaj). */
+  ["pointerdown","keydown"].forEach(function(t){document.addEventListener(t,function(){window._premierGeste=true;},{capture:true,once:true,passive:true});});
   navigator.serviceWorker.register("sw.js").then(function(reg){
     window._swReg=reg;
     surveillerMaj(reg);
@@ -40364,6 +40861,8 @@ function langueDuTelephone(){
   }catch(e){ return "fr"; }
 }
 </script>
+<script src="app/80-pour-toi.js"></script>
+<script src="app/85-vitrine.js"></script>
 <script src="app/90-demarrage.js"></script>
 </body>
 </html>

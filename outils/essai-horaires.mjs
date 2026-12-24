@@ -156,6 +156,7 @@ const puce=await pg.evaluate(()=>{
     aUneCle24:!!cle24,
     nbGardes:gardes.length,
     gardeLaDevinette:gardes.indexOf(devine)!==-1,
+    devineMarqueeInconnue:devine._horaireInconnu===true,
     gardeLeFait:sur?gardes.indexOf(sur)!==-1:null,
     inconnusComptes:Number(window._exploreInconnus)||0
   };
@@ -226,7 +227,13 @@ v("l'ANCIEN openScore la classait trop haut", nuit.ancienScoreDevine>nuit.ancien
 if(puce.absente||puce.erreur){
   v("puce « Ouvert » : joignable", false, puce.erreur||"exploreApplyChips introuvable");
 }else{
-  v("puce « Ouvert » : jette la devinette", puce.gardeLaDevinette===false, puce.nbGardes+" garde(s)");
+  /* Règle changée le 20/12/2026 par Ilias : « un magasin ne doit pas être
+     supprimé de l'affichage simplement parce que ses horaires sont inconnus ».
+     La devinette RESTE donc avec « Ouvert », mais jamais comme ouverte : elle
+     est marquée inconnue (_horaireInconnu) et comptée dans les inconnus, ce
+     qui est ce que ce contrôle protégeait (ne pas faire passer une devinette
+     pour un fait). */
+  v("puce « Ouvert » : la devinette n'est jamais présentée comme ouverte", puce.gardeLaDevinette===false||(puce.devineMarqueeInconnue===true&&puce.inconnusComptes>=1), puce.nbGardes+" garde(s) · marquée inconnue : "+puce.devineMarqueeInconnue+" · inconnus comptés : "+puce.inconnusComptes);
   v("puce « Ouvert » : garde le fait",      puce.aUneCle24?puce.gardeLeFait===true:true, puce.aUneCle24?"24/7 garde":"aucune valeur 24/7");
   v("puce « Ouvert » : compte les inconnus",puce.inconnusComptes===2, "_exploreInconnus="+puce.inconnusComptes+" (devinette + sans horaire)");
 }

@@ -124,6 +124,14 @@ try{
     var echecServeur=!(e.detail&&e.detail.length)&&window._fbStoresLoaded!==e.detail;
     if(!(echecServeur&&offlineDataApplied&&STORES&&STORES.length)) STORES = e.detail;
     if(curSel) renderStoreList();
+    /* Scan fait AVANT l'arrivée des magasins (mesuré sur WebKit le 23/12/2026 :
+       magasins à 9 s, scan à 8 s) : « Où l'as-tu trouvé ? » n'avait que
+       « Autre magasin… ». On le redessine avec les magasins proches, sauf
+       pendant une relecture (la liste bougerait sous le doigt). */
+    try{
+      var _sw=document.getElementById("scan-where");
+      if(lastScanContext&&_sw&&_sw.style.display!=="none"&&!window._rattachEnCours&&!/C'est ici/.test(_sw.textContent))renderWhereFound(lastScanContext);
+    }catch(err){}
     try{renderDeals();}catch(err){}
     try{renderNearby();}catch(err){}
     // Les magasins viennent d'arriver : ce qui semblait introuvable ne l'est
@@ -497,4 +505,5 @@ try{
   // Récupération auto UNE seule fois (si pas déjà tentée dans cette session).
   if(!_triedRecover)setTimeout(_doRecover,1300);
 }
-
+/* Dernière ligne : cette tranche est arrivée et s'est exécutée en entier (voir __magoBootOK dans index.html). */
+(window.__magoTranches=window.__magoTranches||{})["90-demarrage"]=true;
