@@ -1,7 +1,7 @@
 /* Sonde en LECTURE sur le site de test : Radar contre carte, magasins homonymes
    de l'aéroport de Zaventem. Rien n'est écrit. */
-import { webkit, devices } from "playwright";
-const nav = await webkit.launch();
+import { chromium, devices } from "playwright";
+const nav = await chromium.launch({ channel: "chrome" });
 const ctx = await nav.newContext({ ...devices["iPhone 13"], locale: "fr-BE", geolocation: { latitude: 50.8775, longitude: 4.348 }, permissions: ["geolocation"] });
 const pg = await ctx.newPage();
 await pg.addInitScript(() => { ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); });
