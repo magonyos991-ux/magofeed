@@ -8,6 +8,7 @@ await pg.addInitScript(() => { ["magoOnboard", "magoob", "magotuto", "magoCoach"
 await pg.goto("https://magofeed-test.web.app/", { waitUntil: "load", timeout: 60000 });
 await pg.waitForFunction(() => window.STORES && STORES.length > 50, null, { timeout: 60000 }).catch(() => {});
 await pg.waitForTimeout(6000);
+console.log("bandeau", await pg.evaluate(() => document.body.innerText.slice(0, 120)));
 const r = await pg.evaluate(async () => {
   const o = {};
   const km = (a, b, c, d) => { const x = (a - c) * 111, y = (b - d) * 111 * Math.cos(a * Math.PI / 180); return Math.sqrt(x * x + y * y); };
@@ -16,7 +17,7 @@ const r = await pg.evaluate(async () => {
   if (window.fusionnerDoublons) o.zone5fus = fusionnerDoublons(z5.map(x => ({ ...x }))).filter(s => km(50.8775, 4.348, s.lat, s.lng) <= 5).length;
   const a = (await fbZoneLegere(50.8985, 4.4825, 1.6)).filter(s => km(50.8985, 4.4825, s.lat, s.lng) <= 1.6);
   o.aeroport = a.map(s => [s.name, s.brand, s.address || "", s.osmId || "", s.lat.toFixed(5), s.lng.toFixed(5), s.type || ""].join(" | ")).sort();
-  const bx = await fbZoneLegere(50.8467, 4.3525, 6); const n = {}; bx.forEach(s => { const k = String(s.name || "").toLowerCase().trim(); n[k] = (n[k] || 0) + 1; });
+  const bx = z5; const n = {}; bx.forEach(s => { const k = String(s.name || "").toLowerCase().trim(); n[k] = (n[k] || 0) + 1; });
   o.bxl = { total: bx.length, adresse: bx.filter(s => s.address).length, homonymes: Object.keys(n).filter(k => n[k] > 1).length, dansHomonymes: bx.filter(s => n[String(s.name || "").toLowerCase().trim()] > 1).length };
   openExploreMap(); await new Promise(x => setTimeout(x, 12000));
   o.carte = { titre: (document.getElementById("explore-sheet-title") || {}).textContent, sous: (document.getElementById("explore-subtitle") || {}).textContent, bandeau: (document.getElementById("explore-status") || {}).textContent, zoom: exploreMap.getZoom(), brut: (window._exploreRawList || []).length };
