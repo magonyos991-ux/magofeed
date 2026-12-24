@@ -474,6 +474,21 @@ function toast(msg){
     texte+=" \u00b7 "+tr("pas de réseau, envoyé plus tard");duree=4000;
   }
   t.textContent=texte;
+  /* Sur la carte, le bandeau du bas (#explore-status, 92 px du bas) occupe
+     la place du toast (96 px) : « La carte de fond ne répond pas » se posait
+     PAR-DESSUS le bandeau et les deux devenaient illisibles (T-033). Le
+     bandeau passe maintenant a la ligne, sa hauteur varie : on mesure son
+     haut a chaque toast et on se pose juste au-dessus. Hors carte, la
+     position du CSS reprend la main. */
+  var bas="";
+  try{
+    var st=document.getElementById("explore-status");
+    if(st&&st.offsetParent!==null){
+      var r=st.getBoundingClientRect();
+      if(r.height>0&&r.top>0)bas=Math.round((window.innerHeight||0)-r.top+10)+"px";
+    }
+  }catch(e){}
+  t.style.bottom=bas;
   t.classList.add("show");
   /* Deux toasts rapproches : le minuteur du premier coupait le second au
      bout d'une demi-seconde (audit personas). Un seul minuteur a la fois. */

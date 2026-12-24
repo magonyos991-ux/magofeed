@@ -16,7 +16,9 @@
      3. fiche d'une boisson que personne ne vend (mode filtre, la phrase la
         plus longue) : idem ;
      4. le texte du bandeau n'est pas rogne (scrollWidth <= clientWidth) ;
-     5. un toast lance pendant que le bandeau est visible ne le chevauche pas.
+     5. un toast lance pendant que le bandeau est visible ne le chevauche pas ;
+     6. le bandeau, plus haut quand il passe a la ligne, ne glisse pas sous
+        le bouton « + Magasin » quand celui-ci est affiche.
    Usage : node outils/essai-bandeau-carte.mjs */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -119,6 +121,13 @@ try {
         if (!m.visible) { verifier(nom + " : bandeau visible", false, "SCENE NON JOUEE : bandeau absent ou cache (" + (m.texte || "") + ")"); continue; }
         verifier(nom + " : le bandeau tient entre 8 et 382 px", m.gauche >= 8 && m.droite <= 382, m.gauche + " → " + m.droite + " px · « " + m.texte + " »");
         verifier(nom + " : le texte n'est pas rogne", !m.rogne, m.rogne ? "texte plus large que le bandeau" : "");
+        /* En passant a la ligne, le bandeau grandit vers le haut : il ne doit
+           pas passer sous le bouton « + Magasin » (150 px du bas, a droite). */
+        const fab = await pg.evaluate(() => { const f = document.getElementById("explore-add-fab"); if (!f) return null; const r = f.getBoundingClientRect(); return { vu: getComputedStyle(f).opacity !== "0" && r.width > 0, haut: r.top, bas: r.bottom, gauche: r.left, droite: r.right }; });
+        if (fab && fab.vu) {
+          const touche = fab.bas > m.haut && fab.haut < m.bas && fab.droite > m.gauche && fab.gauche < m.droite;
+          verifier(nom + " : le bandeau ne passe pas sous « + Magasin »", !touche, "bouton " + Math.round(fab.haut) + "–" + Math.round(fab.bas) + " · bandeau " + Math.round(m.haut) + "–" + Math.round(m.bas));
+        }
         await pg.evaluate(() => toast("La carte de fond ne répond pas"));
         await pg.waitForTimeout(400);
         const t = await pg.evaluate(() => { const r = document.getElementById("toast").getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; });

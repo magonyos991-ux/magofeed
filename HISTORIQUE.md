@@ -1152,3 +1152,8 @@ l'app changé. Preuve que la liste tient : outils/essai-etats.mjs (1/5 avant, 10
 « On explore ta zone… » restait affiché pour toujours, réseau coupé ou import OpenStreetMap échoué. nearbyPhaseZone
 distingue : on cherche (onde, avec plafond) / pas de réseau / échec / aucun magasin connu (+ « Ajouter un magasin »).
 L'import redessine l'accueil à son échec et à sa fin. Preuve : outils/essai-accueil-zone-vide.mjs (4/10 avant, 10/10 ×3).
+
+### 24/12/2026 (matin) — le bandeau du bas de la carte ne sort plus de l'écran (T-033)
+#explore-status était en white-space:nowrap : les phrases longues sortaient des deux côtés, et le toast se posait dessus.
+Il passe à la ligne (largeur bornée, centré) ; exploreCaleBoutons monte « + Magasin » au-dessus de lui ; toast() se pose
+au-dessus du bandeau visible. Preuve : outils/essai-bandeau-carte.mjs (7/18 avant, 24/24 ×3, français et allemand).
