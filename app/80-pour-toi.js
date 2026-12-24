@@ -257,4 +257,6 @@ window.renderPourToi=renderPourToi;
 window.pourToiCalculer=pourToiCalculer;
 window.pourToiFamille=pourToiFamille;
 /* Dernière ligne : cette tranche est arrivée et s'est exécutée en entier (voir __magoBootOK dans index.html). */
-(window.__magoTranches=window.__magoTranches||{})["80-pour-toi"]=true;
+/* Le nom vient de l'adresse du fichier : un nom écrit en dur (« 80-pour-toi »)
+   passait pour une phrase française non traduite. */
+(window.__magoTranches=window.__magoTranches||{})[String((document.currentScript||{}).src||"").replace(/^.*\/app\//,"").replace(/\.js.*$/,"")||"?"]=true;
