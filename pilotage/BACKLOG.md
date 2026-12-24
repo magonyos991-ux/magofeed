@@ -467,12 +467,12 @@ magasin », « Explorer la carte »). Garder l'onde tant qu'une réponse est vra
 réseau coupé → plus de « On explore » après la fin de l'import ; zone qui se remplit → les magasins apparaissent.
 
 ## T-033 · Carte : le bandeau du bas déborde de l'écran
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E2 (captures fiche-boisson-sans-magasin, carte-zone-vide, 23/12)
-- branche:
+- branche: auto/t-033
 - preuve:
 #explore-status est en white-space:nowrap : les messages longs sortent des deux côtés, coupés. Les laisser passer à la
 ligne dans une largeur bornée (écran − marges), centrés ; et ne pas l'empiler avec le message « La carte de fond ne
