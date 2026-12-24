@@ -18,7 +18,10 @@
      4. le texte du bandeau n'est pas rogne (scrollWidth <= clientWidth) ;
      5. un toast lance pendant que le bandeau est visible ne le chevauche pas ;
      6. le bandeau, plus haut quand il passe a la ligne, ne glisse pas sous
-        le bouton « + Magasin » quand celui-ci est affiche.
+        le bouton « + Magasin » quand celui-ci est affiche ;
+     7. un toast DEJA affiche suit le bandeau quand celui-ci grandit (ordre
+        reel sur la fiche boisson : le fond casse previent avant la phrase) ;
+     8. le zoom (+/−) en bas a gauche n'est pas recouvert par le bandeau.
    Usage : node outils/essai-bandeau-carte.mjs */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -135,6 +138,20 @@ try {
         const chevauche = m2.visible && t.bas > m2.haut && t.haut < m2.bas;
         verifier(nom + " : le toast ne chevauche pas le bandeau", !chevauche,
           "toast " + Math.round(t.haut) + "–" + Math.round(t.bas) + " · bandeau " + Math.round(m2.haut) + "–" + Math.round(m2.bas));
+        /* L'ordre reel sur la fiche boisson : le fond de carte casse previent
+           (toast) AVANT que le bandeau recoive sa phrase longue. Le toast deja
+           affiche doit suivre le bandeau qui grandit. */
+        await pg.evaluate(() => { const st = document.getElementById("explore-status"); st.textContent = st.textContent + " \u00B7 " + st.textContent; });
+        await pg.waitForTimeout(200);
+        const t3 = await pg.evaluate(() => { const r = document.getElementById("toast").getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; });
+        const m3 = await pg.evaluate(mesurer);
+        verifier(nom + " : le toast deja affiche suit le bandeau qui grandit", !(t3.bas > m3.haut && t3.haut < m3.bas),
+          "toast " + Math.round(t3.haut) + "–" + Math.round(t3.bas) + " · bandeau " + Math.round(m3.haut) + "–" + Math.round(m3.bas));
+        /* Le zoom (+/−) en bas a gauche : le « − » ne doit pas passer sous le bandeau. */
+        const z = await pg.evaluate(() => { const e = document.querySelector("#explore-map .leaflet-control-zoom"); if (!e) return null; const r = e.getBoundingClientRect(); return { haut: r.top, bas: r.bottom, gauche: r.left, droite: r.right }; });
+        if (z) verifier(nom + " : le zoom (+/−) n'est pas sous le bandeau", !(z.bas > m3.haut && z.haut < m3.bas && z.droite > m3.gauche && z.gauche < m3.droite),
+          "zoom " + Math.round(z.haut) + "–" + Math.round(z.bas) + " · bandeau " + Math.round(m3.haut) + "–" + Math.round(m3.bas));
+        else verifier(nom + " : le zoom (+/−) est present", false, "SCENE NON JOUEE : controle de zoom absent");
         if (erreurs.length) verifier(nom + " : aucune erreur JS", false, erreurs[0]);
       } catch (e) {
         verifier(nom + " : scene jouee", false, "SCENE NON JOUEE : " + String(e && e.message).split("\n")[0].slice(0, 160));

@@ -5,9 +5,10 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 ## 24/12/2026 (matin) — le bandeau du bas de la carte tient dans l'écran (T-033)
 - **Changé dans l'app** : sur la carte et la fiche boisson, le message du bas (« Personne ne vend … par ici », « La
   recherche des commerces a échoué… ») passe à la ligne au lieu de sortir des deux côtés de l'écran. Il reste centré, à
-  16 px des bords. Quand il prend trois lignes, « + Magasin » et le bouton de recentrage montent au-dessus de lui. Un
-  message court (« La carte de fond ne répond pas ») se pose désormais au-dessus du bandeau, plus dessus.
-- Avant : essai-bandeau-carte 7/18 (bandeau de -201 à 591 px sur un écran de 390). Après : 24/24, trois fois sur trois.
+  16 px des bords. Quand il grandit, « + Magasin », le bouton de recentrage et le zoom (+/−) montent au-dessus de lui
+  (le « − » était déjà à moitié caché avant). Un message court (« La carte de fond ne répond pas ») se pose désormais
+  au-dessus du bandeau, plus dessus, même s'il était apparu avant la phrase longue.
+- Avant : essai-bandeau-carte 7/18 (bandeau de -201 à 591 px sur un écran de 390). Après : 36/36, trois fois sur trois.
 - Branché dans pages.yml (joué à chaque mise en ligne).
 
 ## 23/12/2026 (soir) — l'accueil ne promet plus « On explore ta zone » pour rien (T-032)

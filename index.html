@@ -28030,7 +28030,8 @@ function fmtDist(m){
 /* Les boutons « + Magasin » et « recentrer » vivent a 150 et 202 px du bas,
    juste au-dessus du bandeau (92 px du bas). Quand le bandeau grandit (texte
    long, deux ou trois lignes), on les monte d'autant : sinon le bouton
-   cachait la fin de la phrase (T-033). Jamais plus bas que leur place. */
+   cachait la fin de la phrase (T-033). Jamais plus bas que leur place. Le
+   zoom et un toast deja affiche suivent le meme bandeau. */
 function exploreCaleBoutons(){
   var st=document.getElementById("explore-status");if(!st)return;
   var h=(st.offsetParent!==null)?st.offsetHeight:0;
@@ -28038,6 +28039,12 @@ function exploreCaleBoutons(){
   var f=document.getElementById("explore-add-fab"),c=document.getElementById("explore-recenter-fab");
   if(f)f.style.bottom="calc("+bas+"px + env(safe-area-inset-bottom))";
   if(c)c.style.bottom="calc("+(bas+52)+"px + env(safe-area-inset-bottom))";
+  /* Le zoom (+/−), en bas a gauche a 104 px, etait deja rogne de 10 px par le
+     bandeau d'une ligne ; sur deux lignes, le « − » disparaissait dessous.
+     90 + h : sa marge Leaflet (10 px) le pose alors 8 px au-dessus du bandeau. */
+  var z=document.querySelector("#explore-map .leaflet-bottom.leaflet-left");
+  if(z)z.style.bottom=h?"calc("+Math.max(104,90+h)+"px + env(safe-area-inset-bottom,0px))":"";
+  try{ if(typeof placerToast==="function")placerToast(); }catch(eT){}
 }
 function setExploreFab(show){
   ["explore-add-fab","explore-recenter-fab"].forEach(function(id){
@@ -29394,6 +29401,7 @@ function openExploreMap(opts){
       // des boutons +/- visibles (clairs pour tout le monde).
       exploreMap=L.map("explore-map",{zoomControl:false,doubleClickZoom:true,touchZoom:true,tap:true,fadeAnimation:false});
       L.control.zoom({position:"bottomleft"}).addTo(exploreMap);
+      try{ exploreCaleBoutons(); }catch(eCB){}
       /* La couche de tuiles garde sa reference : closeExploreMap la retire
          (liberer la memoire GPU des tuiles filtrees), on la remet ici. */
       exploreFond=fondMago();exploreFond.addTo(exploreMap);

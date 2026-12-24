@@ -473,7 +473,7 @@ réseau coupé → plus de « On explore » après la fin de l'import ; zone qui
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E2 (captures fiche-boisson-sans-magasin, carte-zone-vide, 23/12)
 - branche: auto/t-033
-- preuve: outils/essai-bandeau-carte.mjs — 7/18 avant (bandeau de -201 à 591 px en 390, toast posé dessus), 24/24 après, trois fois sur trois (fr + de, zone vide, recherche échouée, boisson que personne ne vend ; + bouton « + Magasin » jamais recouvert)
+- preuve: outils/essai-bandeau-carte.mjs — 7/18 avant (bandeau de -201 à 591 px en 390, toast posé dessus), 36/36 après, trois fois sur trois (fr + de, zone vide, recherche échouée, boisson que personne ne vend ; ni « + Magasin », ni le zoom, ni un toast déjà affiché ne sont recouverts)
 #explore-status est en white-space:nowrap : les messages longs sortent des deux côtés, coupés. Les laisser passer à la
 ligne dans une largeur bornée (écran − marges), centrés ; et ne pas l'empiler avec le message « La carte de fond ne
 répond pas » (un seul message à la fois, ou l'un au-dessus de l'autre sans chevauchement). Essai : bord gauche ≥ 8 px et

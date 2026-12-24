@@ -1155,5 +1155,6 @@ L'import redessine l'accueil à son échec et à sa fin. Preuve : outils/essai-a
 
 ### 24/12/2026 (matin) — le bandeau du bas de la carte ne sort plus de l'écran (T-033)
 #explore-status était en white-space:nowrap : les phrases longues sortaient des deux côtés, et le toast se posait dessus.
-Il passe à la ligne (largeur bornée, centré) ; exploreCaleBoutons monte « + Magasin » au-dessus de lui ; toast() se pose
-au-dessus du bandeau visible. Preuve : outils/essai-bandeau-carte.mjs (7/18 avant, 24/24 ×3, français et allemand).
+Il passe à la ligne (largeur bornée, centré) ; exploreCaleBoutons (appelé à chaque changement du bandeau) monte « + Magasin »,
+le recentrage, le zoom et le toast déjà affiché (placerToast) au-dessus de lui. Preuve : outils/essai-bandeau-carte.mjs
+(7/18 avant, 36/36 ×3, français et allemand).
