@@ -112,6 +112,11 @@ const g8 = await pg.evaluate(async () => { const c = document.createElement("can
 ok("G4c. découverte du jour : le cadre prend les proportions de la photo, rien n'est coupé", Math.abs(g8.cadre - .75) < .02 && g8.h > 120, JSON.stringify(g8));
 await essai("G4d. le cœur des favoris reste devant la photo", async () => { navTo("home"); await new Promise(r => setTimeout(r, 600)); const f = document.querySelector("#s-home .dcard-fav"); f.scrollIntoView({ block: "center" }); await new Promise(r => setTimeout(r, 500)); const z = +getComputedStyle(f).zIndex, m = Math.max(...[...f.parentNode.children].filter(e => e !== f && !e.classList.contains("dcard-rating")).map(e => +getComputedStyle(e).zIndex || 0)); return { z, m }; }, 0, r => r.z > r.m);
 await essai("G5. dos d'emballage : plus de photo, le dessin propre à la place", () => { const L = DRINKS.filter(d => d.sansPhoto); return { n: L.length, avecImg: L.filter(d => d.img).length, rend: L.every(d => !getCachedDrinkImage(d) && /<svg/.test(drinkIconHTML(d))) }; }, 0, r => r.n >= 25 && r.avecImg === 0 && r.rend);
+await essai("G5b. un dessin garde ses couleurs quand le même est caché sur un autre écran", async () => {
+  const d = DRINKS.find(x => x.id === 12001), c = document.createElement("div"); c.style.display = "none"; c.innerHTML = drinkIconHTML(d); document.body.prepend(c);
+  const v = document.createElement("div"); v.innerHTML = drinkIconHTML(d) + drinkCanSVG(d, 15) + drinkCanSVG(d, 15); document.body.appendChild(v);
+  const refs = [...new Set((v.innerHTML.match(/url\((?:&quot;)?#[^)&"]+/g) || []).map(x => x.replace(/.*#/, "")))]; const bons = refs.filter(i => v.contains(document.getElementById(i))).length; const ids = [...v.querySelectorAll("[id]")].map(e => e.id);
+  c.remove(); v.remove(); return { refs: refs.length, bons, doubles: ids.length - new Set(ids).size }; }, 0, r => r.refs >= 3 && r.bons === r.refs && r.doubles === 0);
 await essai("G6. la même boisson a la même image à l'accueil et dans la recherche", () => { const d = DRINKS.find(x => x.img && /fanta/i.test(x.brand)); return { photo: /<img/.test(vtArt(d)), saveur: /<img/.test(vtArt(d, true)) }; }, 0, r => r.photo && !r.saveur);
 
 ok("H. aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

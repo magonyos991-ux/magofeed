@@ -37,7 +37,20 @@ function artPourBoisson(d){
   if(b==="hata kosen"||b==="sangaria")b="ramune";
   var fn=ART[b]||ART["generique"];
   if(!fn)return null;
-  try{return fn(d);}catch(e){return null;}
+  try{return svgIdsUniques(fn(d));}catch(e){return null;}
+}
+/* UN DESSIN, SES PROPRES DEGRADES (24/12/2026). Les identifiants viennent de la
+   boisson : la meme canette dessinee sur deux ecrans portait deux fois le meme
+   « id ». Le navigateur prend le PREMIER de la page ; si cet ecran-la est cache
+   (display:none), le degrade n'existe pas et la canette visible sort vide.
+   Mesure sur le site de test : B'lue Litchi en carre blanc dans Tendances. */
+var _svgN=0;
+function svgIdsUniques(svg){
+  if(!svg||svg.indexOf(" id=")<0)return svg;
+  var suf="_"+(++_svgN).toString(36),ids={};
+  return svg.replace(/ id=(["'])([^"']+)\1/g,function(m,q,i){ids[i]=1;return " id="+q+i+suf+q;})
+    .replace(/url\(#([^)]+)\)/g,function(m,i){return ids[i]?"url(#"+i+suf+")":m;})
+    .replace(/href=(["'])#([^"']+)\1/g,function(m,q,i){return ids[i]?"href="+q+"#"+i+suf+q:m;});
 }
 
 
