@@ -467,17 +467,23 @@ magasin », « Explorer la carte »). Garder l'onde tant qu'une réponse est vra
 réseau coupé → plus de « On explore » après la fin de l'import ; zone qui se remplit → les magasins apparaissent.
 
 ## T-033 · Carte : le bandeau du bas déborde de l'écran
-- statut: fait
+- statut: a-faire
 - autonomie: auto
 - priorite: 2
-- tentatives: 0
+- tentatives: 1
 - source: T-018, pilotage/ETATS.md E2 (captures fiche-boisson-sans-magasin, carte-zone-vide, 23/12)
 - branche: auto/t-033
-- preuve: outils/essai-bandeau-carte.mjs — 7/18 avant (bandeau de -201 à 591 px en 390, toast posé dessus), 36/36 après, trois fois sur trois (fr + de, zone vide, recherche échouée, boisson que personne ne vend ; ni « + Magasin », ni le zoom, ni un toast déjà affiché ne sont recouverts)
+- preuve: (sur la branche auto/t-033, pas encore en ligne) outils/essai-bandeau-carte.mjs — 7/18 avant (bandeau de -201 à 591 px en 390, toast posé dessus), 36/36 après, trois fois sur trois (fr + de, zone vide, recherche échouée, boisson que personne ne vend ; ni « + Magasin », ni le zoom, ni un toast déjà affiché ne sont recouverts)
 #explore-status est en white-space:nowrap : les messages longs sortent des deux côtés, coupés. Les laisser passer à la
 ligne dans une largeur bornée (écran − marges), centrés ; et ne pas l'empiler avec le message « La carte de fond ne
 répond pas » (un seul message à la fois, ou l'un au-dessus de l'autre sans chevauchement). Essai : bord gauche ≥ 8 px et
 bord droit ≤ 382 px en 390 px, en français et en allemand (phrases plus longues), aucun chevauchement avec un toast.
+Cycle du 24/12 matin : code fini et poussé sur auto/t-033 (8d0a350), essai-bandeau-carte 36/36 ×3. Porte PASSE une fois
+(ad386be, avant l'ajout zoom + toast), puis REFUSE au relancement par essai-retour seul (« UN retour ramene a la
+recherche : ecran = results »), un essai qui dépend du moment où le module Firebase est prêt (voir son en-tête).
+Mesuré en alternance : branche 1/8 rouge, main 0/8 ; plus tôt dans le cycle, main aussi 1/4. Probablement intermittent,
+non prouvé. Arrêt à la 3e porte refusée, comme CYCLE.md le demande. Prochain cycle : reprendre la branche, relancer
+porte puis contrôle indépendant (pas encore fait), et si essai-retour rougit encore, le mesurer 20 fois des deux côtés.
 
 ## T-034 · États vides : textes restés en français dans les autres langues
 - statut: a-faire
