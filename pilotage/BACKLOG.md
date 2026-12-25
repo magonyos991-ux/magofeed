@@ -324,10 +324,10 @@ Au passage : le carré noir de 38 px à gauche du bandeau est vide (une icône y
 captures avant/après, et passer l'accroc T-023 de l'essai en contrôle bloquant.
 
 ## T-024 · Cibles trop petites pour un doigt (< 44 px)
-- statut: fait
+- statut: a-faire
 - autonomie: auto
 - priorite: 3
-- tentatives: 0
+- tentatives: 1
 - source: essai-parcours-base (T-011, 12/12) — 22 / 23 / 24 éléments cliquables sous 44 px (accueil / recherche / fiche)
 - branche: auto/t-024
 - preuve: outils/essai-parcours-base.mjs : mesure refaite (outils/cibles-doigt.mjs, zone que le doigt atteint, point par point) et devenue bloquante, rouge avant (34 / 23 / 14 cibles sous 44 px), 0 / 0 / 0 sur 93 après, vert ×3 ; outils/essai-cibles-doigt.mjs (la mesure + le geste : un clic posé À CÔTÉ du dessin, dans la zone, fait ce que fait le bouton) rouge avant (5 échecs sur 16), 16/16 ×3 après, branché dans pages.yml ; captures 12/12 écrans à 0 % (captures-ecrans.mjs ouvre désormais la vraie fiche boisson ; le premier contrôle a REFUSÉ : la rangée des formats descendait de 11 px, marge de #res-fmt corrigée, mesurée au navigateur : même position qu'avant)
@@ -337,6 +337,13 @@ grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix 
 Fait (25/12) : un ::before transparent, centré, d'au moins 44 × 44 (app.css, en tête) sur les pastilles, coeurs, croix,
 tris, icônes d'en-tête, retours, « Y aller »… ; les rangées qui défilent ont reçu le remplissage nécessaire, rendu par
 leurs marges ; les boîtes de recherche (recherche, fiche magasin, amis, ajout de boisson) sont des <label>. Croix « Effacer » traitées partout (recherche, fiche magasin, carte d'exploration). Hors de cette tâche : ce qui est posé sur la carte et l'en-tête de la carte d'exploration (non mesuré) → T-044.
+ÉTAT AU 25/12 (soir), cycle arrêté à la limite de 3 essais, branche auto/t-024 poussée (ed4df62), PAS en ligne :
+le travail est fini et vérifié, il manque seulement porte PASSE + contrôle ACCEPTE sur le dernier commit.
+Contrôle 1 REFUSE (formats de la fiche décalés de 11 px, captures qui ne montraient pas la fiche, croix de la fiche magasin) → corrigé ;
+contrôle 2 REFUSE (croix de la carte d'exploration, limite de la mesure non dite) → corrigé (ed4df62) ;
+porte sur ed4df62 : REFUSE sur essai-retour seul, instable ici (rouge 2 fois sur 2 aussi sur main 88ad135 le même soir,
+dépend du chargement du module Firebase, sans lien avec ce changement ; la porte précédente l'avait classé « préexistant »).
+Au prochain cycle : reprendre la branche, relancer la porte, puis un contrôle indépendant, puis livrer.mjs.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
 - statut: fait

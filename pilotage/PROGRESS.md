@@ -2,7 +2,7 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
-## 25/12/2026 (soir) — les petits boutons se touchent au pouce (T-024)
+## 25/12/2026 (soir) — les petits boutons se touchent au pouce (T-024) — PRÊT, PAS ENCORE EN LIGNE
 - **Changé dans l'app** : les pastilles de catégorie, les coeurs des cartes, la croix « Effacer la recherche », les tris
   de la fiche (Proche, Ouvert, Fiable, Filtres), l'avatar, les icônes d'en-tête et « Y aller » réagissent désormais à un
   appui un peu à côté de leur dessin (zone de 44 px, la taille de doigt d'Apple). Rien ne bouge à l'écran : 12 captures à 0 %, dont la vraie fiche boisson (l'outil
@@ -10,6 +10,8 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - Effet voulu, à savoir : après la croix « Effacer », le curseur reste dans le champ vide (comme la croix d'iOS).
 - Mesure refaite : on mesure ce que le doigt atteint, pas la boîte. Avant : 34 / 23 / 14 cibles sous 44 px (accueil /
   recherche / fiche). Après : 0 / 0 / 0 sur 93.
+- Pas en ligne : cycle arrêté à 3 essais (deux contrôles refusés puis corrigés, puis porte rouge sur essai-retour,
+  instable ici et rouge aussi sur main). Branche auto/t-024 ; reprise au prochain cycle.
 - Pas fait : ce qui est posé sur la carte (pins, bouton « En rayon ») et l'en-tête de la carte d'exploration
   (Retour, Chasse, pastilles de filtre ; pas encore mesuré) → T-044. Sa croix « Effacer » est faite.
 
