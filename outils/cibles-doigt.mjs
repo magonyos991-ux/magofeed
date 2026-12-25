@@ -26,6 +26,10 @@
    (pins, bande d'information). Les pins sont serres par nature : leur zone ne
    peut pas grandir sans manger celle du voisin, c'est une question de carte et
    pas de bouton. Ils sont comptes a part (« carte »), jamais caches.
+   CE QUI N'EST PAS MESURE DU TOUT : la carte d'exploration (#explore-map-host).
+   Elle s'ouvre par-dessus l'ecran de recherche mais vit hors de lui ; les
+   essais qui appellent cette mesure lui passent un ecran (« #s-search »), donc
+   ni son en-tete ni ses pastilles de filtre ne sont vus. Reste a faire : T-044.
    Cette fonction est passee telle quelle a page.evaluate : elle ne doit rien
    utiliser hors d'elle-meme. */
 export function mesurerCibles(ou) {

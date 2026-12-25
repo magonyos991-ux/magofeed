@@ -133,8 +133,20 @@ try {
   const vide = await pg.evaluate(() => document.getElementById("q").value);
   const avantX = "Rockstar";
   v("B4 croix « Effacer » (" + hX + " px) : un tap 9 px sous son dessin vide la recherche", vide === "", "q = « " + vide + " » (avant : « " + avantX + " »)");
-  /* B5. Les retours JS : aucune erreur sur tout le geste. */
-  v("B5 aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
+  /* B5. La croix de la carte d'exploration (28 px, posee en absolu dans le
+     champ « ville ») : tap 7 px sous son dessin -> champ vide. La troisieme
+     croix du meme nom : la regle d'Ilias veut toutes les croix, pas deux. */
+  await pg.evaluate(() => { window.navTo("home"); window.openExploreMap({}); });
+  await pg.waitForTimeout(1200);
+  await pg.click("#explore-city-q");
+  await pg.keyboard.type("co", { delay: 30 });
+  await pg.waitForTimeout(600);
+  const hC = await tapHors("#explore-city-clear", "bas", 7);
+  await pg.waitForTimeout(300);
+  const videC = await pg.evaluate(() => (document.getElementById("explore-city-q") || {}).value);
+  v("B5 croix « Effacer » de la carte (" + hC + " px) : un tap 7 px sous son dessin vide le champ", hC != null && videC === "", "champ = « " + videC + " » (avant : « co »)");
+  /* B6. Les retours JS : aucune erreur sur tout le geste. */
+  v("B6 aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
 } catch (e) {
   v("l'essai s'est joue jusqu'au bout", false, String(e && e.message).split("\n")[0].slice(0, 200));
 } finally {

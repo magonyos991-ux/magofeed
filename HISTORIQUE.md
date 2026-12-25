@@ -1184,6 +1184,6 @@ Preuve : outils/essai-etats-traduits.mjs (10/37 avant, 51/51 après) ; tour-etat
 ### 25/12/2026 — 44 px au doigt, sans changer le dessin (T-024)
 Pastilles 34 px, coeurs 26 px, croix « Effacer » 13 px : on les ratait au pouce. Un ::before transparent de 44 × 44 au moins
 (app.css, en tête) agrandit la zone ; rangées qui défilent remplies par leurs marges ; boîte de recherche en <label>.
-Preuve : outils/cibles-doigt.mjs (mesure au doigt, point par point), essai-parcours-base 0/0/0, essai-cibles-doigt 4 échecs sur 15 → 15/15.
+Preuve : outils/cibles-doigt.mjs (mesure au doigt, point par point), essai-parcours-base 0/0/0, essai-cibles-doigt 5 échecs sur 16 → 16/16.
 Recherches de la fiche magasin, des amis et de l'ajout de boisson passées en <label> aussi ; la croix « Effacer » laisse le curseur dans le champ vide.
 captures-ecrans.mjs capture enfin la vraie fiche boisson (#s-results) : avant, « fiche-boisson » montrait la carte d'exploration.

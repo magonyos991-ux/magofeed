@@ -330,13 +330,13 @@ captures avant/après, et passer l'accroc T-023 de l'essai en contrôle bloquant
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — 22 / 23 / 24 éléments cliquables sous 44 px (accueil / recherche / fiche)
 - branche: auto/t-024
-- preuve: outils/essai-parcours-base.mjs : mesure refaite (outils/cibles-doigt.mjs, zone que le doigt atteint, point par point) et devenue bloquante, rouge avant (34 / 23 / 14 cibles sous 44 px), 0 / 0 / 0 sur 93 après, vert ×3 ; outils/essai-cibles-doigt.mjs (la mesure + le geste : un clic posé À CÔTÉ du dessin, dans la zone, fait ce que fait le bouton) rouge avant (4 échecs sur 15), 15/15 ×3 après, branché dans pages.yml ; captures 12/12 écrans à 0 % (captures-ecrans.mjs ouvre désormais la vraie fiche boisson ; le premier contrôle a REFUSÉ : la rangée des formats descendait de 11 px, marge de #res-fmt corrigée, mesurée au navigateur : même position qu'avant)
+- preuve: outils/essai-parcours-base.mjs : mesure refaite (outils/cibles-doigt.mjs, zone que le doigt atteint, point par point) et devenue bloquante, rouge avant (34 / 23 / 14 cibles sous 44 px), 0 / 0 / 0 sur 93 après, vert ×3 ; outils/essai-cibles-doigt.mjs (la mesure + le geste : un clic posé À CÔTÉ du dessin, dans la zone, fait ce que fait le bouton) rouge avant (5 échecs sur 16), 16/16 ×3 après, branché dans pages.yml ; captures 12/12 écrans à 0 % (captures-ecrans.mjs ouvre désormais la vraie fiche boisson ; le premier contrôle a REFUSÉ : la rangée des formats descendait de 11 px, marge de #res-fmt corrigée, mesurée au navigateur : même position qu'avant)
 D'abord affiner la mesure : elle compte aujourd'hui des faux cas (champ de recherche de 18 px DANS une boîte plus
 grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix « Effacer la recherche » 13 px,
 « Explorer la carte » 15 px…) sans changer le dessin : zone de toucher élargie, pas d'icône plus grosse.
 Fait (25/12) : un ::before transparent, centré, d'au moins 44 × 44 (app.css, en tête) sur les pastilles, coeurs, croix,
 tris, icônes d'en-tête, retours, « Y aller »… ; les rangées qui défilent ont reçu le remplissage nécessaire, rendu par
-leurs marges ; les boîtes de recherche (recherche, fiche magasin, amis, ajout de boisson) sont des <label>. Hors de cette tâche, comptés à part : ce qui est posé sur la carte → T-044.
+leurs marges ; les boîtes de recherche (recherche, fiche magasin, amis, ajout de boisson) sont des <label>. Croix « Effacer » traitées partout (recherche, fiche magasin, carte d'exploration). Hors de cette tâche : ce qui est posé sur la carte et l'en-tête de la carte d'exploration (non mesuré) → T-044.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
 - statut: fait
@@ -601,12 +601,15 @@ Un magasin dont personne n'a signalé aucune boisson affiche « Boissons 497 · 
 D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). Si c'est voulu, le dire honnêtement
 (« personne n'a encore rien signalé ici · aide à vérifier ») au lieu de « référencées ». Méthode commune si le visuel change.
 
-## T-044 · Carte : pins et bouton « En rayon » sous 44 px
+## T-044 · Carte d'exploration et carte de la fiche : cibles sous 44 px
 - statut: a-faire
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
-- source: T-024 (25/12) — essai-parcours-base, mesure « posées sur la carte, hors T-024 » : pins de 20 et 38 px, bouton « En rayon » de 21 px
+- source: T-024 (25/12) — essai-parcours-base, mesure « posées sur la carte, hors T-024 » : pins de 20 et 38 px, bouton « En rayon » de 21 px ;
+  contrôle indépendant de T-024 : l'en-tête de la carte d'exploration (#explore-map-host) a 11 cibles sur 12 sous 44 px
+  (Retour 41, Chasse 41, Chercher 43, pastilles de filtre 31 px) — jamais mesurées : la mesure ne reçoit que l'écran #s-search.
+  Sa croix « Effacer la recherche » (#explore-city-clear, 29 px) a été traitée dans T-024.
 - branche:
 - preuve:
 La bande d'information (.map-barre) défile, donc elle rogne toute zone de toucher qui dépasse, et son fond dessiné

@@ -10,7 +10,8 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - Effet voulu, à savoir : après la croix « Effacer », le curseur reste dans le champ vide (comme la croix d'iOS).
 - Mesure refaite : on mesure ce que le doigt atteint, pas la boîte. Avant : 34 / 23 / 14 cibles sous 44 px (accueil /
   recherche / fiche). Après : 0 / 0 / 0 sur 93.
-- Pas fait : ce qui est posé sur la carte (pins, bouton « En rayon ») → T-044.
+- Pas fait : ce qui est posé sur la carte (pins, bouton « En rayon ») et l'en-tête de la carte d'exploration
+  (Retour, Chasse, pastilles de filtre ; pas encore mesuré) → T-044. Sa croix « Effacer » est faite.
 
 ## 25/12/2026 (matin) — les écrans vides parlent la langue choisie jusqu'au bout (T-040)
 - **Changé dans l'app** : en anglais, en allemand (et les huit autres langues), plus de mots français restés sur la
