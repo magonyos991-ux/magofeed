@@ -1174,3 +1174,9 @@ Toute image de boisson s'agrandit au toucher, avec pincement à deux doigts et g
 Le toast (96 px du bas) et le bandeau #explore-status (92 px) se chevauchaient : « La carte de fond ne répond pas »
 couvrait le bandeau. placerToast (data/ui.js) le monte au-dessus du bandeau quand celui-ci est à l'écran, et au-dessus
 du bouton « + Magasin » s'il le rencontre ; sans bandeau, rien ne change. Le débordement latéral, lui, était déjà corrigé (sortie Vitrine). Preuve : outils/essai-bandeau-carte.mjs, fr + de (19/27 avant, 27/27 ×3).
+
+### 25/12/2026 — les états vides traduits jusqu'au dernier mot (T-040)
+Recherche sans résultat, carte, fiches boisson et magasin gardaient des morceaux français en anglais et en allemand : des
+phrases absentes de la table, et surtout des phrases recollées (« Enseigne » + « ▾ », nombre + « référencée » + « s »)
+que la passe DOM ne pouvait pas trouver. 22 phrases entières ajoutées (singulier et pluriel, trUn), openLabel traduit à la source.
+Preuve : outils/essai-etats-traduits.mjs (10/37 avant, 51/51 après) ; tour-etats.mjs sait jouer l'allemand.

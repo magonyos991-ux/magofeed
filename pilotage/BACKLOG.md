@@ -548,13 +548,13 @@ répond pas » (un seul message à la fois, ou l'un au-dessus de l'autre sans ch
 bord droit ≤ 382 px en 390 px, en français et en allemand (phrases plus longues), aucun chevauchement avec un toast.
 
 ## T-040 · États vides : textes restés en français dans les autres langues
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E3 (mesuré en anglais le 23/12)
-- branche:
-- preuve:
+- branche: auto/t-040
+- preuve: outils/essai-etats-traduits.mjs — 10/37 avant, 51/51 après (6 états × anglais et allemand + 38 modèles de la table)
 Liste complète dans pilotage/ETATS.md E3 : recherche (« Aucun résultat », « Proposer en photo » — vérifier TOUS les
 appels d'emptyStateHTML), carte et fiche boisson (« Enseigne ▾ », « N magasins ici », « N autour de toi », « 0 magasin · 0 vue
 en rayon · voir la fiche »), fiche magasin (« C'est mon magasin », « Ouvert · », « 1 min à pied », « N référencées »).

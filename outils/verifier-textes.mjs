@@ -199,7 +199,8 @@ const CRANS = {
      magasins en base, traduit par la passe DOM quand il s'affiche. */
   "CLÉS ABSENTES DU CODE SOURCE (avertissement)": 430,
   "CLÉS ENCORE ÉCHAPPÉES": 0,
-  "TRADUCTIONS MANQUANTES": 82,
+  /* 81 le 25/12/2026 (T-040) : le chinois de « {n} magasin(s) la référencent… ». */
+  "TRADUCTIONS MANQUANTES": 81,
   "TRADUCTIONS IDENTIQUES AU FRANÇAIS PARTOUT": 0,
   /* ZERO, ET IL Y EN AVAIT 337 CE MATIN. Le chinois etait a 7 cles sur 337
      dans data/i18n.js, et sept autres langues manquaient msgSpotNoStore.
@@ -213,7 +214,7 @@ const CRANS = {
      ecrite le 05/12/2026. Le cran reste a zero : une cle reclamee sans
      traduction fera rougir le deploiement en se nommant. */
   "CLÉ RÉCLAMÉE PAR L'APP ET ABSENTE DE data/i18n.js": 0,
-  "tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE": 1,
+  "tr()/trh() SUR UNE PHRASE ABSENTE DE LA TABLE": 0,
 };
 const verdicts = [];
 function cran(titre, n) {

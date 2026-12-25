@@ -5,7 +5,7 @@
    recherche, « Enseigne ▾ » sur la carte, « 0 magasin · 0 vue en rayon · voir
    la fiche » sur la fiche boisson, « Ouvert · », « 1 min à pied », « C'est mon
    magasin », « 497 référencées » sur la fiche magasin, « ouvert · 1 boissons »
-   dans la liste sous la carte. Deux causes, toujours les memes :
+   dans la liste sous la carte, et en allemand « Distance ▾ ». Deux causes, toujours les memes :
      - une phrase entiere absente de data/textes.js (la table n'a pas la cle,
        la page la laisse telle quelle, sans rien signaler) ;
      - une phrase RECOLLEE (« Enseigne » + « ▾ », nombre + « référencée » + « s ») :
@@ -48,17 +48,28 @@ const MODELES = [
   "Aucune boisson {b} ici",
   "Enseigne",
   "Enseigne : {b}",
-  "{n} magasin(s) · voir la fiche",
-  "{n} magasin(s) · {v} vue(s) en rayon · voir la fiche",
+  "Distance",
+  "Toutes",
+  "Itinéraire dans Google Maps",
+  "Aucune boisson répertoriée pour ce magasin",
+  "Aucun résultat pour ce filtre",
+  "En rayon",
+  "Mode commerçant",
+  "{n} magasin", "{n} magasins",
+  "{n} vue en rayon", "{n} vues en rayon",
+  "voir la fiche",
   "{n} magasins ici · zoome pour tous les voir",
   "C'est mon magasin",
   "Tableau de bord",
   "Google Maps · {n} min à pied",
   "Google Maps · {k} km",
-  "{n} référencée(s)",
-  "{n} référencée(s) / {t}",
-  "{n} boisson(s)",
-  "{n} boisson(s) référencée(s) dans ce magasin",
+  /* singulier ET pluriel : ces phrases etaient deja accordees en francais,
+     on ne les abime pas en « (s) » pour les traduire (trUn, data/textes.js) */
+  "{n} référencée", "{n} référencées",
+  "{n} boisson", "{n} boissons",
+  "{n} boisson référencée", "{n} boissons référencées",
+  "{n} boisson référencée dans ce magasin", "{n} boissons référencées dans ce magasin",
+  "{n} magasin(s) la référencent · aucune vue en rayon",
   "ouvert",
   "fermé",
   "sans doute ouvert",
@@ -90,6 +101,8 @@ const INTERDITS = [
   ["Aucune boisson", /Aucune boisson/i],
   ["Proposer en photo", /Proposer en photo/i],
   ["Enseigne", /Enseigne/],
+  /* « Distance ▾ » : le mot est le meme en anglais, pas en allemand */
+  ["Distance (hors anglais)", /^Distance ▾$/, "en-clair"],
   ["magasin(s)", /\bmagasins?\b/i],
   ["vue en rayon", /vues? en rayon/i],
   ["voir la fiche", /voir la fiche/i],
@@ -113,8 +126,9 @@ try {
     const x = releve && releve.resultats.find(y => y.etat === etat && y.variante === v);
     if (!x || !x.joue) { verifier("B. " + etat + " " + v + " : etat joue", false, x ? x.raison : "absent du releve"); continue; }
     const net = String(x.net || "");
-    const restes = INTERDITS.filter(([, re]) => net.split("\n").some(l => re.test(l)));
-    const lignes = net.split("\n").filter(l => INTERDITS.some(([, re]) => re.test(l))).slice(0, 4);
+    const vaut = INTERDITS.filter(([, , sauf]) => sauf !== v);
+    const restes = vaut.filter(([, re]) => net.split("\n").some(l => re.test(l)));
+    const lignes = net.split("\n").filter(l => vaut.some(([, re]) => re.test(l))).slice(0, 4);
     verifier("B. " + etat + " " + v + " : aucun mot francais visible",
       net.replace(/\s/g, "").length > 20 && !restes.length,
       restes.length ? restes.map(e => e[0]).join(", ") + "  dans : « " + lignes.join(" » « ") + " »" : "");

@@ -29,6 +29,8 @@ Mesuré en anglais, en regardant chaque capture (le relevé automatique n'en voi
 - fiche magasin : « C'est mon magasin », « Ouvert · Mo-Su… », « Google Maps · 1 min à pied », « 497 référencées ».
 Plusieurs sont des morceaux traduits recollés à un nombre ou un symbole (« Enseigne » + « ▾ », « min à pied ») : la table
 a la clé, la phrase affichée ne la trouve pas. Règle d'Ilias du 13/12 : « chaque mot doit être traduit ».
+**Corrigé le 25/12 (T-040)**, en anglais et en allemand : outils/essai-etats-traduits.mjs. Restent hors de T-040 : le type de
+magasin brut (« nightshop », « superette », une donnée, pas une phrase) et les « (s) » (T-042).
 
 ### E4 — Fiche boisson sans fond de carte : le même message deux fois, et une liste « Chargement… » → T-041
 État : `fiche-boisson-*` quand Leaflet n'arrive pas (première ouverture sans réseau). Au centre « La carte n'a pas pu

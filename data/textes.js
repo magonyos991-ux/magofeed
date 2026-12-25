@@ -235,7 +235,7 @@ var TEXTES = {
   "{n} du jour · {t} en tout": {ar:"{n} اليوم · {t} إجمالًا",de:"{n} heute · {t} insgesamt",en:"{n} today · {t} in all",es:"{n} de hoy · {t} en total",it:"{n} di oggi · {t} in tutto",nl:"{n} vandaag · {t} in totaal",pl:"{n} na dziś · {t} łącznie",pt:"{n} de hoje · {t} no total",tr:"bugün {n} · toplam {t}",zh:"今日 {n} 款 · 共 {t} 款"},
   "{n} jour(s) d'affilée ! +2 pts bonus": {ar:"{n} يوم متتالٍ! +٢ نقطة إضافية",de:"{n} Tag(e) in Folge! +2 Bonuspunkte",en:"{n} day(s) in a row! +2 bonus pts",es:"¡{n} día(s) seguidos! +2 pts de bonus",it:"{n} giorno/i di fila! +2 pt bonus",nl:"{n} dag(en) op rij! +2 bonuspunten",pl:"{n} dni z rzędu! +2 pkt bonusu",pt:"{n} dia(s) seguidos! +2 pts de bónus",tr:"{n} gün üst üste! +2 bonus puan",zh:"连续 {n} 天！+2 奖励分"},
   "{n} jours d'affilée": {ar:"{n} أيام متتالية",de:"{n} Tage in Folge",en:"{n} days in a row",es:"{n} días seguidos",it:"{n} giorni di fila",nl:"{n} dagen op rij",pl:"{n} dni z rzędu",pt:"{n} dias seguidos",tr:"{n} gün üst üste",zh:"连续 {n} 天"},
-  "{n} magasin(s) la référencent · aucune vue en rayon": {en:"{n} shop(s) list it · none seen on the shelf",nl:"{n} winkel(s) voeren het · niemand zag het in het schap",de:"{n} Laden/Läden führen es · keine Sichtung im Regal",es:"{n} tienda(s) lo listan · ninguna vista en el estante",it:"{n} negozio/i la elencano · nessuna vista sullo scaffale",pt:"{n} loja(s) referenciam-na · nenhuma vista na prateleira",tr:"{n} mağaza listeliyor · rafta görülmedi",pl:"Wymienia ją {n} sklep(ów) · nikt nie widział na półce",ar:"يُدرجها {n} متجر · لم تُرَ على الرف"},
+  "{n} magasin(s) la référencent · aucune vue en rayon": {en:"{n} shop(s) list it · none seen on the shelf",nl:"{n} winkel(s) voeren het · niemand zag het in het schap",de:"{n} Laden/Läden führen es · keine Sichtung im Regal",es:"{n} tienda(s) lo listan · ninguna vista en el estante",it:"{n} negozio/i la elencano · nessuna vista sullo scaffale",pt:"{n} loja(s) referenciam-na · nenhuma vista na prateleira",tr:"{n} mağaza listeliyor · rafta görülmedi",pl:"Wymienia ją {n} sklep(ów) · nikt nie widział na półce",ar:"يُدرجها {n} متجر · لم تُرَ على الرف",zh:"{n} 家商店收录 · 无人在货架上见过"},
   "{n} morceaux": {ar:"{n} مكعبات",de:"{n} Stück",en:"{n} cubes",es:"{n} terrones",it:"{n} zollette",nl:"{n} klontjes",pl:"{n} kostek",pt:"{n} cubos",tr:"{n} küp",zh:"{n} 块"},
   "{n} personnes l’ont cherchée ce mois-ci": {ar:"{n} شخصًا بحثوا عنها هذا الشهر",de:"{n} Personen haben sie diesen Monat gesucht",en:"{n} people looked for it this month",es:"{n} personas la han buscado este mes",it:"{n} persone l’hanno cercata questo mese",nl:"{n} mensen zochten hem deze maand",pl:"{n} osób szukało jej w tym miesiącu",pt:"{n} pessoas procuraram-na este mês",tr:"Bu ay {n} kişi onu aradı",zh:"本月有 {n} 人搜过它"},
   "{n} photo(s) du gérant": {ar:"{n} صورة من المالك",de:"{n} Foto(s) vom Händler",en:"{n} photo(s) from the owner",es:"{n} foto(s) del dueño",it:"{n} foto del gestore",nl:"{n} foto('s) van de eigenaar",pl:"{n} zdjęcie/zdjęcia od właściciela",pt:"{n} foto(s) do dono",tr:"İşletmeciden {n} fotoğraf",zh:"店主的 {n} 张照片"},
@@ -2562,6 +2562,28 @@ var TEXTES = {
   "Y aller — itinéraire dans Google Maps": {ar:"اذهب إليه — المسار في خرائط Google",de:"Hinfahren — Route in Google Maps",en:"Go there — directions in Google Maps",es:"Ir allí — ruta en Google Maps",it:"Andarci — percorso in Google Maps",nl:"Ernaartoe — route in Google Maps",pl:"Jedź tam — trasa w Mapach Google",pt:"Ir lá — rota no Google Maps",tr:"Oraya git — Google Haritalar'da yol tarifi",zh:"出发 —— 在 Google Maps 中导航"},
   "Zone : autour de ma position": {ar:"المنطقة: حول موقعي",de:"Zone: rund um meinen Standort",en:"Area: around my location",es:"Zona: alrededor de mi ubicación",it:"Zona: intorno alla mia posizione",nl:"Zone: rond mijn locatie",pl:"Obszar: wokół mojej lokalizacji",pt:"Zona: à volta da minha localização",tr:"Bölge: konumumun çevresi",zh:"范围：我的位置附近"},
   "Zoome pour voir les magasins": {ar:"قرّب لرؤية المتاجر",de:"Zoome hinein, um die Läden zu sehen",en:"Zoom in to see the shops",es:"Haz zoom para ver las tiendas",it:"Ingrandisci per vedere i negozi",nl:"Zoom in om de winkels te zien",pl:"Przybliż, aby zobaczyć sklepy",pt:"Amplia para ver as lojas",tr:"Mağazaları görmek için yakınlaştır",zh:"放大以查看商店"},
+  "Aucun résultat": {ar:"لا توجد نتائج",de:"Keine Ergebnisse",en:"No results",es:"Sin resultados",it:"Nessun risultato",nl:"Geen resultaten",pl:"Brak wyników",pt:"Sem resultados",tr:"Sonuç yok",zh:"没有结果"},
+  "Proposer en photo": {ar:"اقترحها بصورة",de:"Per Foto vorschlagen",en:"Suggest with a photo",es:"Proponer con una foto",it:"Proponi con una foto",nl:"Voorstellen met een foto",pl:"Zaproponuj zdjęciem",pt:"Propor com uma foto",tr:"Fotoğrafla öner",zh:"拍照推荐"},
+  "Aucune boisson {b} ici": {ar:"لا يوجد مشروب من {b} هنا",de:"Hier kein Getränk von {b}",en:"No {b} drink here",es:"Ninguna bebida {b} aquí",it:"Nessuna bevanda {b} qui",nl:"Geen drankje van {b} hier",pl:"Brak napojów {b} tutaj",pt:"Nenhuma bebida {b} aqui",tr:"Burada {b} içeceği yok",zh:"这里没有 {b} 的饮料"},
+  "Enseigne : {b}": {ar:"السلسلة: {b}",de:"Kette: {b}",en:"Chain: {b}",es:"Cadena: {b}",it:"Catena: {b}",nl:"Keten: {b}",pl:"Sieć: {b}",pt:"Cadeia: {b}",tr:"Zincir: {b}",zh:"连锁品牌：{b}"},
+  "{n} magasin": {ar:"{n} متجر",de:"{n} Geschäft",en:"{n} shop",es:"{n} tienda",it:"{n} negozio",nl:"{n} winkel",pl:"{n} sklep",pt:"{n} loja",tr:"{n} mağaza",zh:"{n} 家商店"},
+  "{n} magasins": {ar:"{n} متاجر",de:"{n} Geschäfte",en:"{n} shops",es:"{n} tiendas",it:"{n} negozi",nl:"{n} winkels",pl:"{n} sklepów",pt:"{n} lojas",tr:"{n} mağaza",zh:"{n} 家商店"},
+  "{n} vue en rayon": {ar:"{n} مشاهدة على الرف",de:"{n}-mal im Regal gesehen",en:"{n} seen on the shelf",es:"{n} vista en el estante",it:"{n} vista sullo scaffale",nl:"{n} keer in het schap gezien",pl:"{n} raz widziana na półce",pt:"{n} vista na prateleira",tr:"rafta {n} kez görüldü",zh:"{n} 次在货架上看到"},
+  "{n} vues en rayon": {ar:"{n} مشاهدات على الرف",de:"{n}-mal im Regal gesehen",en:"{n} seen on the shelf",es:"{n} vistas en el estante",it:"{n} viste sullo scaffale",nl:"{n} keer in het schap gezien",pl:"{n} razy widziana na półce",pt:"{n} vistas na prateleira",tr:"rafta {n} kez görüldü",zh:"{n} 次在货架上看到"},
+  "voir la fiche": {ar:"عرض البطاقة",de:"Steckbrief ansehen",en:"see the details",es:"ver la ficha",it:"vedi la scheda",nl:"bekijk de fiche",pl:"zobacz kartę",pt:"ver a ficha",tr:"ayrıntılara bak",zh:"查看详情"},
+  "{n} magasins ici · zoome pour tous les voir": {ar:"{n} متجر هنا · قرّب لرؤيتها كلها",de:"{n} Geschäfte hier · zoome hinein, um alle zu sehen",en:"{n} shops here · zoom in to see them all",es:"{n} tiendas aquí · haz zoom para verlas todas",it:"{n} negozi qui · ingrandisci per vederli tutti",nl:"{n} winkels hier · zoom in om ze allemaal te zien",pl:"{n} sklepów tutaj · przybliż, aby zobaczyć wszystkie",pt:"{n} lojas aqui · amplia para as ver todas",tr:"burada {n} mağaza · hepsini görmek için yakınlaştır",zh:"这里有 {n} 家商店 · 放大查看全部"},
+  "C'est mon magasin": {ar:"هذا متجري",de:"Das ist mein Laden",en:"This is my shop",es:"Es mi tienda",it:"È il mio negozio",nl:"Dit is mijn winkel",pl:"To mój sklep",pt:"É a minha loja",tr:"Bu benim mağazam",zh:"这是我的店"},
+  "Tableau de bord": {ar:"لوحة التحكم",de:"Übersicht",en:"Dashboard",es:"Panel",it:"Pannello",nl:"Dashboard",pl:"Panel",pt:"Painel",tr:"Panel",zh:"控制面板"},
+  "Google Maps · {n} min à pied": {ar:"Google Maps · {n} دقيقة سيرًا",de:"Google Maps · {n} Min zu Fuß",en:"Google Maps · {n} min walk",es:"Google Maps · {n} min a pie",it:"Google Maps · {n} min a piedi",nl:"Google Maps · {n} min lopen",pl:"Google Maps · {n} min pieszo",pt:"Google Maps · {n} min a pé",tr:"Google Maps · {n} dk yürüme",zh:"Google Maps · 步行 {n} 分钟"},
+  "Google Maps · {k} km": {ar:"Google Maps · {k} كم",de:"Google Maps · {k} km",en:"Google Maps · {k} km",es:"Google Maps · {k} km",it:"Google Maps · {k} km",nl:"Google Maps · {k} km",pl:"Google Maps · {k} km",pt:"Google Maps · {k} km",tr:"Google Maps · {k} km",zh:"Google Maps · {k} 公里"},
+  "{n} référencée": {ar:"{n} مسجَّل",de:"{n} gelistet",en:"{n} listed",es:"{n} catalogada",it:"{n} censita",nl:"{n} geregistreerd",pl:"{n} w bazie",pt:"{n} catalogada",tr:"{n} kayıtlı",zh:"已收录 {n} 种"},
+  "{n} référencées": {ar:"{n} مسجَّلة",de:"{n} gelistet",en:"{n} listed",es:"{n} catalogadas",it:"{n} censite",nl:"{n} geregistreerd",pl:"{n} w bazie",pt:"{n} catalogadas",tr:"{n} kayıtlı",zh:"已收录 {n} 种"},
+  "{n} boisson référencée dans ce magasin": {ar:"{n} مشروب مسجَّل في هذا المتجر",de:"{n} Getränk in diesem Laden gelistet",en:"{n} drink listed in this shop",es:"{n} bebida catalogada en esta tienda",it:"{n} bevanda censita in questo negozio",nl:"{n} drankje geregistreerd in deze winkel",pl:"{n} napój w bazie tego sklepu",pt:"{n} bebida catalogada nesta loja",tr:"bu mağazada {n} içecek kayıtlı",zh:"这家店已收录 {n} 种饮料"},
+  "{n} boissons référencées dans ce magasin": {ar:"{n} مشروبات مسجَّلة في هذا المتجر",de:"{n} Getränke in diesem Laden gelistet",en:"{n} drinks listed in this shop",es:"{n} bebidas catalogadas en esta tienda",it:"{n} bevande censite in questo negozio",nl:"{n} drankjes geregistreerd in deze winkel",pl:"{n} napojów w bazie tego sklepu",pt:"{n} bebidas catalogadas nesta loja",tr:"bu mağazada {n} içecek kayıtlı",zh:"这家店已收录 {n} 种饮料"},
+  "{n} boisson référencée": {ar:"{n} مشروب مسجَّل",de:"{n} Getränk gelistet",en:"{n} drink listed",es:"{n} bebida catalogada",it:"{n} bevanda censita",nl:"{n} drankje geregistreerd",pl:"{n} napój w bazie",pt:"{n} bebida catalogada",tr:"{n} içecek kayıtlı",zh:"已收录 {n} 种饮料"},
+  "{n} boissons référencées": {ar:"{n} مشروبات مسجَّلة",de:"{n} Getränke gelistet",en:"{n} drinks listed",es:"{n} bebidas catalogadas",it:"{n} bevande censite",nl:"{n} drankjes geregistreerd",pl:"{n} napojów w bazie",pt:"{n} bebidas catalogadas",tr:"{n} içecek kayıtlı",zh:"已收录 {n} 种饮料"},
+  "{n} boisson": {ar:"{n} مشروب",de:"{n} Getränk",en:"{n} drink",es:"{n} bebida",it:"{n} bevanda",nl:"{n} drankje",pl:"{n} napój",pt:"{n} bebida",tr:"{n} içecek",zh:"{n} 种饮料"},
+  "ouvert": {ar:"مفتوح",de:"geöffnet",en:"open",es:"abierto",it:"aperto",nl:"open",pl:"otwarte",pt:"aberto",tr:"açık",zh:"营业中"},
 };
 
 /* Rend le texte dans la langue courante. Inconnu ou langue sans traduction :
@@ -2618,6 +2640,21 @@ function trh(modele, valeurs) {
       return (v === null || v === undefined) ? "" : String(v);
     });
   } catch (e) { return String(modele == null ? "" : modele); }
+}
+
+/* SINGULIER OU PLURIEL ? Pour les phrases qui avaient deja leur accord en
+   francais (« 1 référencée », « 497 référencées ») et qu'on ne veut pas
+   abimer en « (s) » en les rendant traduisibles (T-040). L'appel garde DEUX
+   modeles entiers et litteraux — trh(trUn(n) ? "{n} boisson" : "{n} boissons")
+   — pour que outils/verifier-textes.mjs voie les deux cles.
+   Le francais met 0 au singulier (« 0 magasin »), l'anglais et les autres
+   langues de la table au pluriel (« 0 shops »). Les langues a plusieurs
+   pluriels (polonais, arabe) gardent la forme « plusieurs » de leur
+   traduction : c'est le cas partout ailleurs dans l'app (voir trh). */
+function trUn(n) {
+  var lg = (typeof curLang !== "undefined" && curLang) ? curLang : "fr";
+  n = Number(n);
+  return n === 1 || (n === 0 && lg === "fr");
 }
 
 /* ============================================================================
