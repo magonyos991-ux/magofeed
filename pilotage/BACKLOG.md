@@ -324,16 +324,19 @@ Au passage : le carré noir de 38 px à gauche du bandeau est vide (une icône y
 captures avant/après, et passer l'accroc T-023 de l'essai en contrôle bloquant.
 
 ## T-024 · Cibles trop petites pour un doigt (< 44 px)
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — 22 / 23 / 24 éléments cliquables sous 44 px (accueil / recherche / fiche)
-- branche:
-- preuve:
+- branche: auto/t-024
+- preuve: outils/essai-parcours-base.mjs : mesure refaite (outils/cibles-doigt.mjs, zone que le doigt atteint, point par point) et devenue bloquante, rouge avant (34 / 23 / 14 cibles sous 44 px), 0 / 0 / 0 sur 93 après, vert ×3 ; outils/essai-cibles-doigt.mjs (la mesure + le geste : un clic posé À CÔTÉ du dessin, dans la zone, fait ce que fait le bouton) rouge avant (4/15), 15/15 ×3 après, branché dans pages.yml ; captures 12/12 écrans à 0 % de pixels changés
 D'abord affiner la mesure : elle compte aujourd'hui des faux cas (champ de recherche de 18 px DANS une boîte plus
 grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix « Effacer la recherche » 13 px,
 « Explorer la carte » 15 px…) sans changer le dessin : zone de toucher élargie, pas d'icône plus grosse.
+Fait (25/12) : un ::before transparent, centré, d'au moins 44 × 44 (app.css, en tête) sur les pastilles, coeurs, croix,
+tris, icônes d'en-tête, retours, « Y aller »… ; les rangées qui défilent ont reçu le remplissage nécessaire, rendu par
+leurs marges ; la boîte de recherche est un <label>. Hors de cette tâche, comptés à part : ce qui est posé sur la carte → T-044.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
 - statut: fait
@@ -598,3 +601,15 @@ Un magasin dont personne n'a signalé aucune boisson affiche « Boissons 497 · 
 D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). Si c'est voulu, le dire honnêtement
 (« personne n'a encore rien signalé ici · aide à vérifier ») au lieu de « référencées ». Méthode commune si le visuel change.
 
+## T-044 · Carte : pins et bouton « En rayon » sous 44 px
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: T-024 (25/12) — essai-parcours-base, mesure « posées sur la carte, hors T-024 » : pins de 20 et 38 px, bouton « En rayon » de 21 px
+- branche:
+- preuve:
+La bande d'information (.map-barre) défile, donc elle rogne toute zone de toucher qui dépasse, et son fond dessiné
+interdit de lui ajouter du remplissage visible. Piste : une enveloppe transparente qui défile à l'intérieur de la pastille
+(remplissage rendu par ses marges, pointer-events:none sur l'enveloppe), en gardant rafraichirLegende (replaceChild) et le
+garde de clic de la carte (20718). Pour les pins : d'abord décider s'ils doivent grandir (densité) ; ne pas manger le voisin.

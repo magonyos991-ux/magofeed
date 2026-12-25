@@ -2,6 +2,14 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 25/12/2026 (soir) — les petits boutons se touchent au pouce (T-024)
+- **Changé dans l'app** : les pastilles de catégorie, les coeurs des cartes, la croix « Effacer la recherche », les tris
+  de la fiche (Proche, Ouvert, Fiable, Filtres), l'avatar, les icônes d'en-tête et « Y aller » réagissent désormais à un
+  appui un peu à côté de leur dessin (zone de 44 px, la taille de doigt d'Apple). Rien ne change à l'écran (12 captures à 0 %).
+- Mesure refaite : on mesure ce que le doigt atteint, pas la boîte. Avant : 34 / 23 / 14 cibles sous 44 px (accueil /
+  recherche / fiche). Après : 0 / 0 / 0 sur 93.
+- Pas fait : ce qui est posé sur la carte (pins, bouton « En rayon ») → T-044.
+
 ## 25/12/2026 (matin) — les écrans vides parlent la langue choisie jusqu'au bout (T-040)
 - **Changé dans l'app** : en anglais, en allemand (et les huit autres langues), plus de mots français restés sur la
   recherche sans résultat (« Aucun résultat », « Proposer en photo »), la carte (« Enseigne ▾ », « Distance ▾ » en

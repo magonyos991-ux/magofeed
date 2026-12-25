@@ -127,7 +127,9 @@ function vtJourHTML(d){
     '<span class="vt-jour-art" aria-hidden="true" data-zoom-did="'+attr(String(d.id))+'">'+vtArt(d)+'</span>'+
     '<div class="vt-jour-txt">'+
       '<span class="vt-jour-k">'+sanitize(tr("Découverte du jour"))+'</span>'+
-      '<b class="vt-jour-nom" role="button" tabindex="0" data-vt-fiche="'+attr(String(d.id))+'">'+sanitize(desechapper(d.name))+'</b>'+
+      /* Le nom se coupe a deux lignes (overflow:hidden), ce qui rognerait sa
+         propre zone de toucher : elle vit sur une enveloppe (T-024). */
+      '<div class="vt-jour-zone" role="button" tabindex="0" data-vt-fiche="'+attr(String(d.id))+'"><b class="vt-jour-nom">'+sanitize(desechapper(d.name))+'</b></div>'+
       '<span class="vt-jour-sub">'+sanitize(desechapper(d.brand||""))+(sv.length?' · '+sanitize(sv.map(function(s){return tr(POUR_TOI_NOM[s]||s);}).join(", ")):'')+'</span>'+
       '<span class="vt-jour-btns">'+
         '<button class="vt-btn-blanc" data-vt-fiche="'+attr(String(d.id))+'">'+sanitize(tr("Où la trouver"))+'</button>'+

@@ -1180,3 +1180,8 @@ Recherche sans résultat, carte, fiches boisson et magasin gardaient des morceau
 phrases absentes de la table, et surtout des phrases recollées (« Enseigne » + « ▾ », nombre + « référencée » + « s »)
 que la passe DOM ne pouvait pas trouver. 22 phrases entières ajoutées (singulier et pluriel, trUn), openLabel traduit à la source.
 Preuve : outils/essai-etats-traduits.mjs (10/37 avant, 51/51 après) ; tour-etats.mjs sait jouer l'allemand.
+
+### 25/12/2026 — 44 px au doigt, sans changer le dessin (T-024)
+Pastilles 34 px, coeurs 26 px, croix « Effacer » 13 px : on les ratait au pouce. Un ::before transparent de 44 × 44 au moins
+(app.css, en tête) agrandit la zone ; rangées qui défilent remplies par leurs marges ; boîte de recherche en <label>.
+Preuve : outils/cibles-doigt.mjs (mesure au doigt, point par point), essai-parcours-base 0/0/0, essai-cibles-doigt 4/15 → 15/15.
