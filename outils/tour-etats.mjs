@@ -56,8 +56,13 @@ const RACINE_APP = resolve(process.env.MAGO_TOUR_APP || RACINE);
 const VARIANTES = [
   { nom: "fr-clair", langue: "fr", theme: "light" },
   { nom: "fr-sombre", langue: "fr", theme: "dark" },
-  { nom: "en-clair", langue: "en", theme: "light" }
-].filter(v => !opt("variantes") || opt("variantes").split(",").includes(v.nom));
+  { nom: "en-clair", langue: "en", theme: "light" },
+  /* Une seconde langue, hors des trois passes par defaut : la regle d'Ilias
+     du 13/12 (« chaque mot doit etre traduit ») vaut pour les dix langues, et
+     une phrase recollee peut etre juste en anglais et fausse ailleurs.
+     outils/essai-etats-traduits.mjs la demande avec --variantes. */
+  { nom: "de-clair", langue: "de", theme: "light", horsDefaut: true }
+].filter(v => opt("variantes") ? opt("variantes").split(",").includes(v.nom) : !v.horsDefaut);
 
 /* ══ LES ETATS ═══════════════════════════════════════════════════════════════
    base : "pleine" (douze magasins), "vide" (la zone ne rend aucun magasin),
@@ -198,6 +203,8 @@ function lireEcran(noms) {
   return {
     caracteres: texte.replace(/\s/g, "").length,
     texte: texte.slice(0, 4000),
+    /* le meme texte, noms fabriques retires : ce que lit essai-etats-traduits */
+    net: net.slice(0, 4000),
     suspects: [...new Set((texte.match(/\b(undefined|NaN|null)\b|\[object/g) || []))],
     francais: [...new Set(francais)].slice(0, 25),
     attente: /On explore ta zone|Chargement|Recherche de ta position|Exploring your area|Loading/i.test(texte)
@@ -207,7 +214,7 @@ function lireEcran(noms) {
 async function jouerEtat(nav, port, etat, v) {
   const ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: "block",
     geolocation: { latitude: 50.8478, longitude: 4.3486 }, permissions: etat.position === false ? [] : ["geolocation"],
-    locale: v.langue === "en" ? "en-GB" : "fr-BE", timezoneId: "Europe/Brussels", colorScheme: v.theme });
+    locale: v.langue === "en" ? "en-GB" : v.langue === "de" ? "de-DE" : "fr-BE", timezoneId: "Europe/Brussels", colorScheme: v.theme });
   try { await ctx.clock.setFixedTime(new Date("2026-12-10T15:00:00+01:00")); } catch (e) { /* Playwright ancien */ }
   await ctx.addInitScript(preparerPage, v.langue);
   await ctx.route("**/*", r => {
@@ -253,7 +260,7 @@ async function jouerEtat(nav, port, etat, v) {
     if (lu.suspects.length) releves.push("visible : " + lu.suspects.join(", "));
     if (v.langue !== "fr" && lu.francais.length) releves.push(lu.francais.length + " ligne(s) en francais : « " + lu.francais.slice(0, 3).join(" » « ") + " »");
     if (!etat.attend && lu.attente) releves.push("une attente reste affichee alors que la reponse est arrivee");
-    return { etat: etat.nom, variante: v.nom, quoi: etat.quoi, joue: true, releves, francais: lu.francais, texte: lu.texte, erreurs };
+    return { etat: etat.nom, variante: v.nom, quoi: etat.quoi, joue: true, releves, francais: lu.francais, texte: lu.texte, net: lu.net, erreurs };
   } catch (e) {
     return { etat: etat.nom, variante: v.nom, quoi: etat.quoi, joue: false, raison: String(e && e.message).split("\n")[0].slice(0, 200), releves: [], erreurs };
   } finally { await ctx.close(); }
