@@ -74,7 +74,22 @@ const ECRANS = [
     const q = document.getElementById("q");
     if (q) { q.value = "cola"; q.dispatchEvent(new Event("input", { bubbles: true })); }
   } },
-  { nom: "fiche-boisson", jouer: async () => { pick(window.__essaiBoisson); } },
+  /* pick() ouvre d'abord la CARTE de la boisson ; la fiche elle-meme
+     (#s-results) s'ouvre par le titre de cette carte. Sans ce second geste,
+     « fiche-boisson » capturait la carte d'exploration, et un changement de
+     la fiche passait a 0 % (vu au controle de T-024, 25/12). */
+  { nom: "fiche-boisson", jouer: async () => {
+    /* Les tuiles sont coupees ici : au 12e echec, l'app dit une seule fois
+       « La carte de fond ne repond pas » — a un instant qui varie d'un
+       passage a l'autre (3,8 % d'ecart sur le MEME code). Son drapeau
+       « deja prevenu » est leve d'avance : la bulle dit vrai, mais elle parle
+       de l'outil, pas du changement qu'on compare. */
+    window._fondPrevenu = true;
+    pick(window.__essaiBoisson);
+    await new Promise(r => setTimeout(r, 400));
+    const h = document.getElementById("explore-map-host"), t = document.getElementById("explore-titlebtn");
+    if (h && getComputedStyle(h).display !== "none" && t) t.click();
+  } },
   { nom: "fiche-magasin", jouer: async () => { openStoreDetail("e1"); } },
   { nom: "carte", jouer: async () => { openExploreMap({}); } },
   { nom: "reglages", jouer: async () => { navTo("settings"); } }

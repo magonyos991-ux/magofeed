@@ -330,13 +330,13 @@ captures avant/après, et passer l'accroc T-023 de l'essai en contrôle bloquant
 - tentatives: 0
 - source: essai-parcours-base (T-011, 12/12) — 22 / 23 / 24 éléments cliquables sous 44 px (accueil / recherche / fiche)
 - branche: auto/t-024
-- preuve: outils/essai-parcours-base.mjs : mesure refaite (outils/cibles-doigt.mjs, zone que le doigt atteint, point par point) et devenue bloquante, rouge avant (34 / 23 / 14 cibles sous 44 px), 0 / 0 / 0 sur 93 après, vert ×3 ; outils/essai-cibles-doigt.mjs (la mesure + le geste : un clic posé À CÔTÉ du dessin, dans la zone, fait ce que fait le bouton) rouge avant (4/15), 15/15 ×3 après, branché dans pages.yml ; captures 12/12 écrans à 0 % de pixels changés
+- preuve: outils/essai-parcours-base.mjs : mesure refaite (outils/cibles-doigt.mjs, zone que le doigt atteint, point par point) et devenue bloquante, rouge avant (34 / 23 / 14 cibles sous 44 px), 0 / 0 / 0 sur 93 après, vert ×3 ; outils/essai-cibles-doigt.mjs (la mesure + le geste : un clic posé À CÔTÉ du dessin, dans la zone, fait ce que fait le bouton) rouge avant (4 échecs sur 15), 15/15 ×3 après, branché dans pages.yml ; captures 12/12 écrans sans écart dû au changement (captures-ecrans.mjs ouvre désormais la vraie fiche boisson ; le premier contrôle a REFUSÉ : la rangée des formats descendait de 11 px, marge de #res-fmt corrigée, mesurée au navigateur : même position qu'avant)
 D'abord affiner la mesure : elle compte aujourd'hui des faux cas (champ de recherche de 18 px DANS une boîte plus
 grande, liens d'attribution de la carte). Puis agrandir les vrais petits (croix « Effacer la recherche » 13 px,
 « Explorer la carte » 15 px…) sans changer le dessin : zone de toucher élargie, pas d'icône plus grosse.
 Fait (25/12) : un ::before transparent, centré, d'au moins 44 × 44 (app.css, en tête) sur les pastilles, coeurs, croix,
 tris, icônes d'en-tête, retours, « Y aller »… ; les rangées qui défilent ont reçu le remplissage nécessaire, rendu par
-leurs marges ; la boîte de recherche est un <label>. Hors de cette tâche, comptés à part : ce qui est posé sur la carte → T-044.
+leurs marges ; les boîtes de recherche (recherche, fiche magasin, amis, ajout de boisson) sont des <label>. Hors de cette tâche, comptés à part : ce qui est posé sur la carte → T-044.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
 - statut: fait
