@@ -1208,3 +1208,5 @@ On coche dans un brouillon, « Enregistrer mes goûts » décide, et « Mes goû
 privé users/{uid}/prive/gouts, règle Firestore existante, jamais le profil public ; même compte = le plus récent gagne, choix
 fait sans compte = réuni, autre compte sur le même téléphone = jamais mélangé. Supprimer son compte efface ce document, et
 aussi le journal de scans, qui restait. Moteur de calcul inchangé. Preuve : outils/essai-gouts.mjs, tests-regles.
+Trois points des cartes : pendant l'appui, la photo passait devant le bouton et avalait le toucher (vu dans le moteur de Safari
+sur le site de test). Le bouton est sorti du fond qui rétrécit, et fait 44 px.

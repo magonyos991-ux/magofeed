@@ -43,6 +43,15 @@ await essai("10. ••• puis « Pas pour moi » : la boisson part, et on peut
   const g = document.querySelector('.vt-feuille [data-vt-geste="pas"]'), txt = g.textContent; g.click(); await att(100); const parti = !document.querySelector('[data-pour-toi="' + id + '"]'), lien = !!document.querySelector("[data-vt-masquees]"); document.querySelector(".vt-toast button").click(); await att(100);
   return { z: [z.width, z.height], txt, parti, lien, fiche: !!document.querySelector("#s-results.on"), revenue: !!document.querySelector('[data-pour-toi="' + id + '"]') }; }, r => r.z[0] >= 44 && r.z[1] >= 44 && /Pas pour moi/.test(r.txt) && r.parti && r.lien && !r.fiche && r.revenue);
 
+/* Un VRAI doigt, sur une carte qui a une VRAIE photo : l'essai 10 appelle
+   .click() et ne voyait pas la photo passer devant le bouton pendant l'appui. */
+{ const png = await readFile(join(R, "icons", "icon-192.png")).catch(() => readFile(join(R, "icon-192.png")));
+  await pg.route("**/images.openfoodfacts.org/**", r => r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: png }));
+  await pg.evaluate(() => { renderPourToi(); document.getElementById("pour-toi-card").scrollIntoView({ block: "center" }); }); await pg.waitForTimeout(1500);
+  const photo = pg.locator("#pour-toi-card .vt-pt:has(img[data-cadre])"); const n = await photo.count(); let vu = "";
+  try { await photo.first().locator(".vt-pt-plus").click({ timeout: 4000 }); await pg.waitForTimeout(300); vu = await pg.evaluate(() => document.querySelector(".vt-feuille") ? "menu" : "rien"); } catch (e) { vu = "bloqué par la photo"; }
+  await pg.evaluate(() => vtFermerFeuille()); ok("10b. appuyer sur ••• d'une carte avec photo ouvre bien le menu", n > 0 && vu === "menu", n + " photo(s), " + vu); }
+
 /* fusion */
 await essai("11. téléphone ou compte : le bon gagne", () => { const F = goutsFusion, j = x => x.saveurs.slice().sort().join() + (x.pousser ? "+" : ""); return {
   sansCompte: j(F(["coco"], {}, { saveurs: ["mangue"], at: 5 }, "A")), localRecent: j(F(["coco"], { at: 9, uid: "A" }, { saveurs: ["mangue"], at: 5 }, "A")), videRecent: j(F([], { at: 9, uid: "A" }, { saveurs: ["mangue"], at: 5 }, "A")),
