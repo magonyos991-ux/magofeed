@@ -1228,3 +1228,5 @@ connexion comme à la liaison ; deux comptes sur un même téléphone ne se mél
 Cloud Functions, absentes du projet de test : leur conservation ne se vérifie là-bas que par l'uid et les compteurs.
 Limite connue : se connecter à un compte EXISTANT depuis une session anonyme laisse les points anonymes sur l'ancien uid.
 Pastille de Paramètres : initiale claire sur fond clair, réparée.
+Suppression de compte : elle restait figée et les données restaient en ligne (deleteDoc après deleteUser n'aboutit jamais, la
+session a changé). Les effacements passent par l'API REST avec le jeton pris avant. Mesuré sur le site de test.

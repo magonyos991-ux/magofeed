@@ -2051,6 +2051,9 @@ window.fbMesMethodes = function () {
    On ecrit l'etat REEL : ecrire "google" en dur effacait la trace du mot de
    passe des qu'on liait Google par-dessus un compte natif. */
 async function recordGoogleLink(user) {
+  /* Lier un compte ne declenche pas onAuthStateChanged : on range ses affaires
+     ici, SANS attendre l'ecriture du profil juste dessous. */
+  try { if (user && window.fbSynchroPerso) window.fbSynchroPerso(); } catch (e2) {}
   try {
     if (user && user.email) {
       // On n'ecrit PAS l'adresse : users/ est lisible par tous (classement).
@@ -2061,8 +2064,6 @@ async function recordGoogleLink(user) {
       await setDoc(userDocRef(user.uid), { provider: (g && mp) ? "google+password" : (g ? "google" : "password") }, { merge: true });
     }
   } catch (e) { console.warn("recordGoogleLink:", e); }
-  /* Lier un compte ne declenche pas onAuthStateChanged : on range ici. */
-  try { if (user && window.fbSynchroPerso) window.fbSynchroPerso(); } catch (e2) {}
   return user;
 }
 /* La fenetre surgissante est bloquee par iOS et par les navigateurs internes
@@ -2237,6 +2238,12 @@ window.fbDeleteAccount = async function(motDePasse) {
     }
   } catch (e4) { console.warn("sortie des chasses:", e4); }
 
+  /* LE JETON SE PREND AVANT. deleteUser remplace aussitot la session par une
+     anonyme : le SDK rangeait alors nos effacements dans la file d'un compte qui
+     ne reviendra jamais, et deleteDoc attendait SANS FIN — ecran fige sur
+     « Suppression du compte… », donnees toujours en ligne (mesure le 26/12/2026
+     sur le site de test). Le jeton, lui, reste valable pour les regles. */
+  var jeton = await user.getIdToken(true);
   try {
     await deleteUser(user);
   } catch (e) {
@@ -2258,6 +2265,7 @@ window.fbDeleteAccount = async function(motDePasse) {
       } else {
         await reauthenticateWithPopup(user, new GoogleAuthProvider());
       }
+      jeton = await auth.currentUser.getIdToken(true);
       await deleteUser(auth.currentUser);
     } else {
       // Rien n'a ete efface : la personne retrouve son compte intact.
@@ -2266,11 +2274,15 @@ window.fbDeleteAccount = async function(motDePasse) {
   }
 
   /* Le compte est parti pour de bon : on solde maintenant ses donnees. Ces
-     effacements passent par les regles « isSelf » avec le jeton encore en
-     memoire ; si l'un echoue, on le dit au lieu de promettre le contraire. */
+     effacements passent par les regles « isSelf » avec le jeton pris juste
+     avant ; si l'un echoue, on le dit au lieu de promettre le contraire. */
   var restes = 0;
   for (var i = 0; i < refsAEffacer.length; i++) {
-    try { await deleteDoc(refsAEffacer[i]); } catch (e3) { restes++; }
+    try {
+      var rep = await fetch("https://firestore.googleapis.com/v1/projects/" + firebaseConfig.projectId + "/databases/(default)/documents/" +
+        refsAEffacer[i].path.split("/").map(encodeURIComponent).join("/"), { method: "DELETE", headers: { Authorization: "Bearer " + jeton } });
+      if (!rep.ok) restes++;
+    } catch (e3) { restes++; }
   }
   try { localStorage.removeItem("magoAuthProvider"); localStorage.removeItem("magoAuthEmail"); localStorage.removeItem("magoHasPassword"); } catch (e) {}
   return { ok: true, restes: restes };
@@ -8114,10 +8126,12 @@ window.fbEnregistrerFavoris = async function(uid, ids, at) {
 };
 /* Tout ce qui appartient a la personne rejoint son compte. Appele a la
    connexion ET a la liaison : lier un compte ne declenche pas onAuthStateChanged. */
-window.fbSynchroPerso = async function() {
-  try { if (window.vtGoutsSynchro) await window.vtGoutsSynchro(); } catch (e) {}
-  try { if (window.persoFavorisSynchro) await window.persoFavorisSynchro(); } catch (e) {}
-  try { await window.fbChargerScans(); } catch (e) {}
+window.fbSynchroPerso = function() {
+  return Promise.all([
+    window.vtGoutsSynchro ? window.vtGoutsSynchro() : null,
+    window.persoFavorisSynchro ? window.persoFavorisSynchro() : null,
+    window.fbChargerScans()
+  ]).catch(function() {});
 };
 window.fbEnregistrerGouts = async function(uid, saveurs, at) {
   await setDoc(doc(db, "users", uid, "prive", "gouts"), { saveurs: saveurs.slice(0, 40), at: Number(at) || Date.now() });

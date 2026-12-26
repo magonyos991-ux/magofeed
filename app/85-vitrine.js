@@ -97,11 +97,17 @@ function vtGoutsSynchro(){
     try{
       var distant=await window.fbChargerGouts(uid),info=vtGoutsInfo(),avant=goutsPropres(vtGouts());
       var f=goutsFusion(avant,info,distant,uid);
-      if(f.pousser)await window.fbEnregistrerGouts(uid,f.saveurs,f.at);
       /* Quelqu'un a enregistré pendant l'attente : son choix est plus récent. */
-      if((vtGoutsInfo().at||0)!==(info.at||0))return false;
-      vtGoutsEcrire(f.saveurs,f.at,uid,true);_goutsVus=uid;
+      if((vtGoutsInfo().at||0)!==(info.at||0)||window.fbCompteReel()!==uid)return false;
+      /* À l'écran d'abord ; « dans ton compte » seulement après l'envoi. */
+      vtGoutsEcrire(f.saveurs,f.at,uid,!f.pousser);
       if(!goutsMemes(avant,f.saveurs))vtRedessiner();
+      if(f.pousser){
+        await window.fbEnregistrerGouts(uid,f.saveurs,f.at);
+        if(vtGoutsInfo().at!==f.at)return false;
+        vtGoutsEcrire(f.saveurs,f.at,uid,true);
+      }
+      _goutsVus=uid;
       return true;
     }catch(e){console.warn("goûts, synchro :",e);return false;}
   })();
@@ -126,12 +132,17 @@ function persoFavorisSynchro(){
     try{
       var x=await window.fbChargerFavoris(uid),info=persoFavInfo(),avant=persoFavPropre(favorites);
       var f=goutsFusion(avant,info,x?{saveurs:x.ids,at:x.at}:null,uid,persoFavPropre);
-      if(f.pousser)await window.fbEnregistrerFavoris(uid,f.saveurs,f.at);
-      if((persoFavInfo().at||0)!==(info.at||0))return false;
+      if((persoFavInfo().at||0)!==(info.at||0)||window.fbCompteReel()!==uid)return false;
       /* On remplit le MÊME tableau : toute l'app garde sa référence dessus. */
       favorites.length=0;f.saveurs.forEach(function(i){favorites.push(i);});
-      ecrire("magofavs",favorites);ecrire("magoFavsInfo",{at:f.at,uid:uid,sync:true});_favVu=uid;
+      ecrire("magofavs",favorites);ecrire("magoFavsInfo",{at:f.at,uid:uid,sync:!f.pousser});
       if(!goutsMemes(avant,f.saveurs)){try{renderFavs();}catch(e){}vtRedessiner();}
+      if(f.pousser){
+        await window.fbEnregistrerFavoris(uid,f.saveurs,f.at);
+        if(persoFavInfo().at!==f.at)return false;
+        ecrire("magoFavsInfo",{at:f.at,uid:uid,sync:true});
+      }
+      _favVu=uid;
       return true;
     }catch(e){console.warn("favoris, synchro :",e);return false;}
   })();
