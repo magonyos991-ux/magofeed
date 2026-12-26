@@ -2,6 +2,10 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 26/12/2026 — T-024 repris et mis en ligne
+- Porte PASSE sur la branche reprise, contrôle indépendant ACCEPTE, livré par livrer.mjs.
+- Réserve du contrôle : la zone de la croix « Effacer » mord 5,6 px au bout du champ de recherche → T-044.
+
 ## 25/12/2026 (soir) — les petits boutons se touchent au pouce (T-024) — PRÊT, PAS ENCORE EN LIGNE
 - **Changé dans l'app** : les pastilles de catégorie, les coeurs des cartes, la croix « Effacer la recherche », les tris
   de la fiche (Proche, Ouvert, Fiable, Filtres), l'avatar, les icônes d'en-tête et « Y aller » réagissent désormais à un

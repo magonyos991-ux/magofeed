@@ -324,7 +324,7 @@ Au passage : le carré noir de 38 px à gauche du bandeau est vide (une icône y
 captures avant/après, et passer l'accroc T-023 de l'essai en contrôle bloquant.
 
 ## T-024 · Cibles trop petites pour un doigt (< 44 px)
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 1
@@ -344,6 +344,9 @@ contrôle 2 REFUSE (croix de la carte d'exploration, limite de la mesure non dit
 porte sur ed4df62 : REFUSE sur essai-retour seul, instable ici (rouge 2 fois sur 2 aussi sur main 88ad135 le même soir,
 dépend du chargement du module Firebase, sans lien avec ce changement ; la porte précédente l'avait classé « préexistant »).
 Au prochain cycle : reprendre la branche, relancer la porte, puis un contrôle indépendant, puis livrer.mjs.
+REPRISE 26/12 : porte PASSE (65/66, essai-retour rouge aussi sur la base, classé préexistant) ; contrôle 3 ACCEPTE
+(essai-cibles-doigt 16/16, essai-parcours-base 22/22, captures sous le seuil de bruit). Réserve notée : la zone de la croix
+« Effacer » de la recherche mord 5,6 px au bout du champ (appui tout au bord droit d'un texte long = efface) → à reprendre dans T-044.
 
 ## T-025 · Confirmer hors ligne : « enregistré · +3 pts », mais rien ne part
 - statut: fait
@@ -617,6 +620,7 @@ D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). S
   contrôle indépendant de T-024 : l'en-tête de la carte d'exploration (#explore-map-host) a 11 cibles sur 12 sous 44 px
   (Retour 41, Chasse 41, Chercher 43, pastilles de filtre 31 px) — jamais mesurées : la mesure ne reçoit que l'écran #s-search.
   Sa croix « Effacer la recherche » (#explore-city-clear, 29 px) a été traitée dans T-024.
+  Contrôle T-024 (26/12) : la zone de la croix de #s-search mord les 5,6 derniers px du champ ; la ramener (ex. `.searchbox .zt::before{width:max(100%,30px)}`).
 - branche:
 - preuve:
 La bande d'information (.map-barre) défile, donc elle rogne toute zone de toucher qui dépasse, et son fond dessiné

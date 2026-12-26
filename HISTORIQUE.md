@@ -1187,3 +1187,4 @@ Pastilles 34 px, coeurs 26 px, croix « Effacer » 13 px : on les ratait au pouc
 Preuve : outils/cibles-doigt.mjs (mesure au doigt, point par point), essai-parcours-base 0/0/0, essai-cibles-doigt 5 échecs sur 16 → 16/16.
 Recherches de la fiche magasin, des amis et de l'ajout de boisson passées en <label> aussi ; la croix « Effacer » laisse le curseur dans le champ vide.
 captures-ecrans.mjs capture enfin la vraie fiche boisson (#s-results) : avant, « fiche-boisson » montrait la carte d'exploration.
+26/12 : mis en ligne après reprise (porte PASSE, contrôle ACCEPTE). Réserve : la zone de la croix mord 5,6 px au bout du champ, notée en T-044.
