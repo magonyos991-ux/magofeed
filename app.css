@@ -7,6 +7,35 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 ::-webkit-scrollbar{display:none}
 input,button{font-family:'Space Grotesk',sans-serif;outline:none;border:none;background:none}
 
+/* ══ ZONE DE TOUCHER : 44 px AU DOIGT, SANS CHANGER LE DESSIN (T-024) ══════
+   Apple et Google recommandent 44 px de cible. Les pastilles de categorie
+   (34 px), les coeurs des cartes (26 px), la croix « Effacer » (13 px), les
+   tris de la fiche (32 px)... etaient en dessous : on les rate au pouce. Les
+   grossir aurait change l'app ; on agrandit seulement ce que le doigt
+   atteint : un ::before transparent, centre, d'au moins 44 x 44 (et jamais
+   plus petit que le bouton lui-meme). Un appui sur un pseudo-element est un
+   appui sur son element : le onclick part, rien d'autre ne change.
+   POURQUOI ::before ET PAS ::after : le ::before vient AVANT les enfants. Un
+   bouton pose dans un autre (les icones dans « ← Nom de la boisson ») passe
+   donc par-dessus la zone du grand, au lieu d'etre mange par elle.
+   POURQUOI CE BLOC EST EN TETE DU FICHIER : il donne position:relative (le
+   ::before s'y accroche). Une classe qui place deja son element en absolu
+   (le coeur .dcard-fav, le rond « ma position ») est ecrite plus bas, et
+   gagne : elle reste ou elle est.
+   .zt sert aux boutons qui n'ont pas de classe a eux (styles en ligne).
+   La preuve, point par point au doigt : outils/cibles-doigt.mjs. */
+.zt,.chip,.vt-gout,.fmt-chip,.searchbox,.back-ico,.search-mode-btn,.hd-ico,.avatar,.vt-btn-blanc,.vt-rond,.vt-jour-zone,.rfav,.gobtn,.res-back,.ghost-btn,.dcard-fav,.map-locate-btn{position:relative}
+.zt::before,.chip::before,.vt-gout::before,.fmt-chip::before,.searchbox::before,.back-ico::before,.search-mode-btn::before,.hd-ico::before,.avatar::before,.vt-btn-blanc::before,.vt-rond::before,.vt-jour-zone::before,.rfav::before,.gobtn::before,.res-back::before,.ghost-btn::before,.dcard-fav::before,.map-locate-btn::before{
+  content:"";position:absolute;left:50%;top:50%;
+  width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%);
+}
+/* Le coeur est colle dans le coin de la photo, qui rogne ce qui depasse : une
+   zone centree perdrait le pixel du haut. Elle s'ancre dans le coin, cote photo. */
+.dcard-fav::before{left:auto;top:-8px;right:-8px;transform:none;width:44px;height:44px}
+/* Ce qui est pose DANS une recherche passe au-dessus de la zone de la boite :
+   le champ garde son curseur, l'icone « Scanner » et la croix gardent leur appui. */
+.searchbox>*{position:relative}
+
 /* ── Design tokens ── */
 :root{
   --cr:#e7e5df;
@@ -347,7 +376,10 @@ body.dark .search-mode-btn.on{background:#f0f0f0;color:#1a1714}
 .searchbox input::placeholder{color:var(--s3)}
 
 /* ── Chips ── */
-.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;margin-bottom:22px}
+/* 5 px au-dessus et au-dessous, rendus par les marges (T-024) : la rangee
+   defile, donc elle rogne ce qui depasse, et une pastille de 34 px a besoin
+   de 5 px de chaque cote pour offrir 44 px au doigt. Meme place qu'avant. */
+.chips{display:flex;gap:8px;overflow-x:auto;padding-top:5px;padding-bottom:5px;margin-top:-5px;margin-bottom:19px}
 .brands-rail{display:flex;gap:10px;overflow-x:auto;padding:2px 0 8px;margin-bottom:14px;-webkit-overflow-scrolling:touch}
 .brands-letters{display:flex;gap:3px;overflow-x:auto;padding:2px 0 12px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .brands-letters::-webkit-scrollbar{display:none}
@@ -2415,7 +2447,10 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 .res-product .res-emoji{width:72px;height:72px;flex-shrink:0}
 .res-product{gap:14px;align-items:center}
 #res-sub{font-size:12.5px;margin-bottom:6px}
-#res-fmt{margin:0}
+/* -12 / -10 et plus 0 (T-024) : .fmt-row a pris 12 px de remplissage dessus et
+   dessous pour la zone de toucher des formats ; ces marges les rendent, la
+   rangee reste exactement ou elle etait (avant : margin 0, remplissage 0 / 2). */
+#res-fmt{margin:-12px 0 -10px}
 /* « Donne ton avis » a quitte l'en-tete pour devenir l'outil « Noter » : le
    chip garde son id (du code y ecrit encore la note) mais ne s'affiche plus.
    L'attribut hidden seul ne suffit pas face a un display:flex declare apres. */
@@ -2476,6 +2511,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{f
 }
 .fmt-row::-webkit-scrollbar{display:none}
 .fmt-chip{flex:0 0 auto;white-space:nowrap}
+/* Meme raison que .chips (T-024) : une pastille de format fait 20 px, il lui
+   faut 12 px de chaque cote dans une rangee qui rogne. Rendus par les marges :
+   rien ne bouge a l'ecran. La seule rangee de formats, #res-fmt, a sa marge
+   ecrite par son identifiant (plus fort qu'une classe) : c'est la qu'elle est
+   rendue, voir #res-fmt plus bas. */
+.fmt-row{padding-top:12px;padding-bottom:12px}
 
 /* Un seul pas vertical entre les sections de la fiche, au lieu de six valeurs
    reglees une par une. */

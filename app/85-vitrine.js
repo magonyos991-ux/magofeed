@@ -107,9 +107,40 @@ function vtGoutsSynchro(){
   })();
   return _goutsEnCours.then(function(r){_goutsEnCours=null;return r;});
 }
-window.addEventListener("fbAuthChanged",function(){vtGoutsSynchro();});
-window.addEventListener("online",function(){vtGoutsSynchro();});
-if(window._fbUser)vtGoutsSynchro();
+/* ── MES FAVORIS suivent le même chemin (26/12/2026) : ils n'étaient gardés que
+   sur le téléphone. Un cœur touché part au compte une seconde plus tard. ── */
+function persoFavInfo(){return lireJSON("magoFavsInfo",{});}
+function persoFavPropre(l){var vu={};return(Array.isArray(l)?l:[]).filter(function(i){return(typeof i==="number"||typeof i==="string")&&i!==""&&!vu[i]&&(vu[i]=1);}).map(function(i){return isFinite(i)?Number(i):i;});}
+var _favTimer=null,_favEnCours=null,_favVu=null;
+function persoFavorisChanges(){
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  ecrire("magoFavsInfo",{at:Date.now(),uid:uid||persoFavInfo().uid||null,sync:false});
+  clearTimeout(_favTimer);_favTimer=setTimeout(persoFavorisSynchro,1000);
+}
+function persoFavorisSynchro(){
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  if(!uid||!window.fbChargerFavoris)return Promise.resolve(false);
+  if(_favEnCours)return _favEnCours.then(persoFavorisSynchro,persoFavorisSynchro);
+  if(_favVu===uid&&persoFavInfo().sync&&persoFavInfo().uid===uid)return Promise.resolve(true);
+  _favEnCours=(async function(){
+    try{
+      var x=await window.fbChargerFavoris(uid),info=persoFavInfo(),avant=persoFavPropre(favorites);
+      var f=goutsFusion(avant,info,x?{saveurs:x.ids,at:x.at}:null,uid,persoFavPropre);
+      if(f.pousser)await window.fbEnregistrerFavoris(uid,f.saveurs,f.at);
+      if((persoFavInfo().at||0)!==(info.at||0))return false;
+      /* On remplit le MÊME tableau : toute l'app garde sa référence dessus. */
+      favorites.length=0;f.saveurs.forEach(function(i){favorites.push(i);});
+      ecrire("magofavs",favorites);ecrire("magoFavsInfo",{at:f.at,uid:uid,sync:true});_favVu=uid;
+      if(!goutsMemes(avant,f.saveurs)){try{renderFavs();}catch(e){}vtRedessiner();}
+      return true;
+    }catch(e){console.warn("favoris, synchro :",e);return false;}
+  })();
+  return _favEnCours.then(function(r){_favEnCours=null;return r;});
+}
+window.persoFavorisChanges=persoFavorisChanges;window.persoFavorisSynchro=persoFavorisSynchro;
+window.addEventListener("fbAuthChanged",function(){vtGoutsSynchro();persoFavorisSynchro();});
+window.addEventListener("online",function(){vtGoutsSynchro();persoFavorisSynchro();});
+if(window._fbUser){vtGoutsSynchro();persoFavorisSynchro();}
 function vtOuvrirGouts(){
   var garde=goutsPropres(vtGouts()),choix=(_goutsBrouillon||garde).slice(),info=vtGoutsInfo();
   var uid=window.fbCompteReel?window.fbCompteReel():null;
@@ -197,7 +228,9 @@ function vtJourHTML(d){
     '<span class="vt-jour-art" aria-hidden="true" data-zoom-did="'+attr(String(d.id))+'">'+vtArt(d)+'</span>'+
     '<div class="vt-jour-txt">'+
       '<span class="vt-jour-k">'+sanitize(tr("Découverte du jour"))+'</span>'+
-      '<b class="vt-jour-nom" role="button" tabindex="0" data-vt-fiche="'+attr(String(d.id))+'">'+sanitize(desechapper(d.name))+'</b>'+
+      /* Le nom se coupe a deux lignes (overflow:hidden), ce qui rognerait sa
+         propre zone de toucher : elle vit sur une enveloppe (T-024). */
+      '<div class="vt-jour-zone" role="button" tabindex="0" data-vt-fiche="'+attr(String(d.id))+'"><b class="vt-jour-nom">'+sanitize(desechapper(d.name))+'</b></div>'+
       '<span class="vt-jour-sub">'+sanitize(desechapper(d.brand||""))+(sv.length?' · '+sanitize(sv.map(function(s){return tr(POUR_TOI_NOM[s]||s);}).join(", ")):'')+'</span>'+
       '<span class="vt-jour-btns">'+
         '<button class="vt-btn-blanc" data-vt-fiche="'+attr(String(d.id))+'">'+sanitize(tr("Où la trouver"))+'</button>'+
