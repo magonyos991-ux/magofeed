@@ -164,8 +164,10 @@ function pourToiCarteVitrine(c){
       '<b>'+sanitize(nom)+'</b>'+
       '<span class="vt-pt-bas"><span class="vt-pt-pastille" style="background:'+(t==="#ffffff"?"rgba(255,255,255,.22)":"rgba(26,23,20,.12)")+'">'+(c.raison.type==="saveur"?"♥ ":"")+sanitize(pourToiMot(c.raison))+'</span>'+
       (c.proche?'<span class="vt-pt-proche">'+sanitize(trh("Vue à {d}",{d:nearbyDistLabel(c.proche.dist)}))+'</span>':'')+'</span>'+
-      '<button class="vt-pt-plus" aria-label="'+attr(tr("Plus d'options"))+'" data-vt-menu="'+attr(String(d.id))+'" style="color:'+t+'">•••</button>'+
     '</div>'+
+    /* HORS du fond coloré : pendant l'appui, le fond rétrécit (transform) et
+       emportait le bouton SOUS la photo ; le doigt se levait sur la photo. */
+    '<button class="vt-pt-plus" aria-label="'+attr(tr("Plus d'options"))+'" data-vt-menu="'+attr(String(d.id))+'" style="color:'+t+'">•••</button>'+
   '</div>';
 }
 function pourToiCarteHTML(c){
