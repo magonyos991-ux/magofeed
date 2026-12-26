@@ -1189,3 +1189,22 @@ Direction artistique validée, aucun redesign. Ce qui était un vrai défaut et 
 Preuve : outils/essai-finitions-prod.mjs (25 échecs sur main, tout vert ici).
 Au passage, essai-retour (rouge une fois sur trois, production comprise) : il appuyait sur « retour » pendant la transition de
 140 ms. Défaut de l'essai, pas de l'app ; il attend maintenant la fin de la transition.
+
+### 24/12/2026 — le message court ne se pose plus sur le bandeau de la carte (T-039)
+Le toast (96 px du bas) et le bandeau #explore-status (92 px) se chevauchaient : « La carte de fond ne répond pas »
+couvrait le bandeau. placerToast (data/ui.js) le monte au-dessus du bandeau quand celui-ci est à l'écran, et au-dessus
+du bouton « + Magasin » s'il le rencontre ; sans bandeau, rien ne change. Le débordement latéral, lui, était déjà corrigé (sortie Vitrine). Preuve : outils/essai-bandeau-carte.mjs, fr + de (19/27 avant, 27/27 ×3).
+
+### 25/12/2026 — les états vides traduits jusqu'au dernier mot (T-040)
+Recherche sans résultat, carte, fiches boisson et magasin gardaient des morceaux français en anglais et en allemand : des
+phrases absentes de la table, et surtout des phrases recollées (« Enseigne » + « ▾ », nombre + « référencée » + « s »)
+que la passe DOM ne pouvait pas trouver. 22 phrases entières ajoutées (singulier et pluriel, trUn), openLabel traduit à la source.
+Preuve : outils/essai-etats-traduits.mjs (10/37 avant, 51/51 après) ; tour-etats.mjs sait jouer l'allemand.
+
+### 26/12/2026 — « Mes goûts » : choisir plusieurs saveurs, enregistrer, revenir (branche exp/finitions-2, PAS en production)
+Retour d'Ilias : toucher Citron enregistrait aussitôt, les suggestions surgissaient et le choix des saveurs disparaissait.
+On coche dans un brouillon, « Enregistrer mes goûts » décide, et « Mes goûts » à côté de « Pour toi » rouvre les 30 saveurs
+(ajouter, retirer, réinitialiser). La phrase sous le titre ne cite que les sources qui ont vraiment servi. Compte : document
+privé users/{uid}/prive/gouts, règle Firestore existante, jamais le profil public ; même compte = le plus récent gagne, choix
+fait sans compte = réuni, autre compte sur le même téléphone = jamais mélangé. Supprimer son compte efface ce document, et
+aussi le journal de scans, qui restait. Moteur de calcul inchangé. Preuve : outils/essai-gouts.mjs, tests-regles.

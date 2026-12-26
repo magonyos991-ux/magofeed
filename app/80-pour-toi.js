@@ -184,43 +184,103 @@ function pourToiCarteHTML(c){
     '</div>'+
   '</div>';
 }
+/* ══ MES GOÛTS (26/12/2026, demande d'Ilias) ═══════════════════════════════
+   Toucher une saveur l'enregistrait aussitôt : la troisième faisait surgir les
+   suggestions et DISPARAÎTRE le choix, sans retour possible. Désormais on coche
+   dans un brouillon, « Enregistrer mes goûts » décide, et le bouton « Mes
+   goûts » du titre rouvre le choix à tout moment (feuille : app/85-vitrine.js).
+   Le calcul des suggestions n'a pas bougé. */
+var _goutsBrouillon=null;   /* choix en cours sur l'accueil, pas encore enregistré */
+var GOUTS_ACCUEIL=["mangue","fraise","citron","peche","litchi","the","cola","ananas","melon","pasteque","framboise","coco"];
+function goutsMemes(a,b){return a.length===b.length&&a.every(function(x){return b.indexOf(x)>=0;});}
+function goutsPropres(l){var vu={};return(Array.isArray(l)?l:[]).filter(function(k){return typeof k==="string"&&Object.prototype.hasOwnProperty.call(POUR_TOI_NOM,k)&&!vu[k]&&(vu[k]=1);});}
+function goutPuceHTML(k,on){
+  var lib=tr(POUR_TOI_NOM[k]||k);
+  return '<button type="button" class="vt-gout'+(on?" on":"")+'" data-gout="'+attr(k)+'" aria-pressed="'+(on?"true":"false")+'"><i style="background:'+((window.VT_TEINTE&&VT_TEINTE[k])||"#c69a57")+'"></i>'+sanitize(lib.charAt(0).toUpperCase()+lib.slice(1))+'</button>';
+}
+/* Coche ou décoche dans la liste donnée, sur place : rien ne saute sous le doigt. */
+function goutBasculer(b,liste){
+  var k=b.getAttribute("data-gout"),i=liste.indexOf(k);
+  if(i>=0)liste.splice(i,1);else liste.push(k);
+  b.classList.toggle("on",i<0);b.setAttribute("aria-pressed",i<0?"true":"false");
+  try{playSound("pop");}catch(e){}
+}
+/* CE QUI A VRAIMENT SERVI, et rien d'autre : la phrase citait favoris, notes et
+   scans même quand seules des saveurs choisies parlaient. */
+function pourToiSources(ctx){
+  var l=[],connu={};(ctx.drinks||[]).forEach(function(d){connu[String(d.id)]=1;});
+  var a=function(ids){return(ids||[]).some(function(id){return connu[String(id)];});};
+  if((ctx.gouts||[]).length)l.push("saveurs");
+  if(a(ctx.favorites))l.push("favoris");
+  if(a(Object.keys(ctx.ratings||{}).filter(function(id){return Number(ctx.ratings[id])>=1;})))l.push("notes");
+  if(a(ctx.scans))l.push("scans");
+  if(a(ctx.recos))l.push("recos");
+  return l;
+}
+function pourToiSourcesTexte(l){
+  var n={saveurs:tr("tes saveurs préférées"),favoris:tr("tes favoris"),notes:tr("tes notes"),scans:tr("tes scans"),recos:tr("tes recommandations")};
+  var m=l.map(function(k){return n[k];});
+  try{return new Intl.ListFormat(curLang||"fr",{type:"conjunction"}).format(m);}catch(e){return m.join(", ");}
+}
+/* QUI GAGNE, LE TÉLÉPHONE OU LE COMPTE ? Fonction pure (outils/essai-gouts.mjs).
+   info={at,uid} : date du choix local, et compte auquel il appartient.
+   - choix d'un AUTRE compte : on prend celui du compte connecté, on ne mélange pas ;
+   - choix fait sans compte : on réunit les deux, rien n'est perdu ;
+   - même compte : le plus récent gagne, un retrait compris. */
+function goutsFusion(local,info,distant,uid){
+  local=goutsPropres(local);info=info||{};
+  var d=distant?goutsPropres(distant.saveurs):null,da=distant?Number(distant.at)||0:0,la=Number(info.at)||0;
+  if(info.uid&&info.uid!==uid)return{saveurs:d||[],at:da,pousser:false};
+  if(!d)return{saveurs:local,at:la||Date.now(),pousser:local.length>0||la>0};
+  if(!info.uid){var u=goutsPropres(d.concat(local));return goutsMemes(u,d)?{saveurs:d,at:da,pousser:false}:{saveurs:u,at:Date.now(),pousser:true};}
+  return la>da?{saveurs:local,at:la,pousser:true}:{saveurs:d,at:da,pousser:false};
+}
+window.goutsFusion=goutsFusion;window.pourToiSources=pourToiSources;
 function renderPourToi(){
   var host=document.getElementById("pour-toi-card");if(!host)return;
   if(typeof curCat!=="undefined"&&curCat&&curCat!=="Tous"){host.style.display="none";host.innerHTML="";return;}
-  var res=pourToiCalculer(pourToiContexte());
+  var cx=pourToiContexte(),res=pourToiCalculer(cx);
+  /* Un redessin (magasins arrivés, photo chargée) ne doit pas ramener le rail au début. */
+  var anc=host.querySelector(".vt-gouts-ligne"),defil=anc?anc.scrollLeft:0;
   host.style.display="";host.innerHTML="";
   var card=document.createElement("div");
   card.className="zone-card";
   card.style.cssText="background:var(--bg2);border:1.5px solid var(--border);border-radius:18px;padding:14px 16px 12px";
   var titre=document.createElement("div");
   titre.style.cssText="font-size:13px;font-weight:800;color:var(--s1);margin-bottom:"+(res.assez?"10px":"6px");
-  titre.textContent=tr("Pour toi");
+  if(window.MAGO_VITRINE&&window.vtOuvrirGouts){
+    titre.className="pt-titre";
+    var tx=document.createElement("span");tx.textContent=tr("Pour toi");titre.appendChild(tx);
+    var bg=document.createElement("button");bg.type="button";bg.className="pt-gouts";bg.textContent=tr("Mes goûts");
+    bg.setAttribute("aria-haspopup","dialog");bg.onclick=function(){vtOuvrirGouts();};titre.appendChild(bg);
+  }else titre.textContent=tr("Pour toi");
   card.appendChild(titre);
   if(res.assez&&res.liste.length){
     titre.style.marginBottom="2px";
     var st=document.createElement("div");
     st.style.cssText="font-size:12px;font-weight:600;color:var(--s2);margin-bottom:10px";
-    st.textContent=tr("Choisies d'après tes favoris, tes notes et tes scans");
+    st.textContent=trh("Choisies d'après {l}",{l:pourToiSourcesTexte(pourToiSources(cx))});
     card.appendChild(st);
   }
   if(!res.assez&&window.MAGO_VITRINE&&typeof SAVEURS!=="undefined"){
-    /* Nouvel arrivant : il choisit des saveurs, les suggestions suivent tout de suite. */
-    var choix=window.vtGouts?vtGouts():[];
+    /* Nouvel arrivant : il coche ses saveurs, puis il enregistre. */
+    var garde=goutsPropres(vtGouts()),choix=_goutsBrouillon||garde.slice();
     var p0=document.createElement("div");
     p0.style.cssText="font-size:12.5px;font-weight:600;color:var(--s2);line-height:1.35;margin-bottom:8px";
     /* Une ligne, pas un paragraphe : mesuré le 18/12, le choix des saveurs
        prenait 250 px de l'accueil d'un nouvel arrivant. */
-    p0.textContent=tr("Touche les saveurs qui te tentent :");
+    var manque=POUR_TOI_MIN-res.signaux;
+    p0.textContent=res.signaux<=0?tr("Touche les saveurs qui te tentent, puis enregistre :")
+      :(manque===1?tr("Encore 1 saveur ou 1 boisson aimée, et tes suggestions arrivent."):trh("Encore {n} saveurs ou boissons aimées, et tes suggestions arrivent.",{n:manque}));
     card.appendChild(p0);
     var gl=document.createElement("div");gl.className="vt-gouts vt-gouts-ligne";
-    ["mangue","fraise","citron","peche","litchi","the","cola","ananas","melon","pasteque","framboise","coco"].forEach(function(k){
-      var b=document.createElement("button");b.className="vt-gout"+(choix.indexOf(k)>=0?" on":"");
-      b.setAttribute("aria-pressed",choix.indexOf(k)>=0?"true":"false");
-      var lib=tr(POUR_TOI_NOM[k]||k);b.innerHTML='<i style="background:'+((window.VT_TEINTE&&VT_TEINTE[k])||"#c69a57")+'"></i>'+sanitize(lib.charAt(0).toUpperCase()+lib.slice(1));
-      b.onclick=function(){var g=vtGouts(),i=g.indexOf(k);if(i>=0)g.splice(i,1);else g.push(k);ecrire("magoGouts",g);try{playSound("pop");}catch(e){}renderPourToi();};
-      gl.appendChild(b);
-    });
-    card.appendChild(gl);
+    var bs=document.createElement("button");bs.type="button";bs.className="vt-carte-btn";bs.setAttribute("data-gouts-ok","1");
+    bs.textContent=tr("Enregistrer mes goûts");
+    var voir=function(){bs.style.display=goutsMemes(choix,garde)?"none":"";};
+    gl.innerHTML=GOUTS_ACCUEIL.concat(garde.filter(function(k){return GOUTS_ACCUEIL.indexOf(k)<0;})).map(function(k){return goutPuceHTML(k,choix.indexOf(k)>=0);}).join("");
+    gl.onclick=function(ev){var b=ev.target.closest("[data-gout]");if(!b)return;goutBasculer(b,choix);_goutsBrouillon=choix;voir();};
+    bs.onclick=function(){vtGoutsEnregistrer(choix);};
+    card.appendChild(gl);card.appendChild(bs);voir();
   }else if(!res.assez){
     var n=POUR_TOI_MIN-res.signaux;
     var p=document.createElement("div");
@@ -252,6 +312,7 @@ function renderPourToi(){
   if(window.MAGO_VITRINE&&nMasq){var lm=document.createElement("button");lm.className="vt-masquees";lm.setAttribute("data-vt-masquees","1");
     lm.textContent=nMasq===1?tr("1 boisson masquée · gérer"):trh("{n} boissons masquées · gérer",{n:nMasq});card.appendChild(lm);}
   host.appendChild(card);
+  if(defil){var nl=host.querySelector(".vt-gouts-ligne");if(nl)nl.scrollLeft=defil;}
 }
 window.renderPourToi=renderPourToi;
 window.pourToiCalculer=pourToiCalculer;

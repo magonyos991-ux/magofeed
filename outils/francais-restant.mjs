@@ -348,7 +348,9 @@ if (promesses.size) {
    des dix langues. Parmi elles des notifications — « veut devenir ton ami »,
    « a accepte ta demande », « Recherche impossible — verifie ta connexion ».
    Un utilisateur chinois ou arabe les recoit en francais. */
-const CRANS = { horsTable: 95, trSansEntree: 1 };
+/* 92 et 0 le 25/12/2026 (T-040) : « C'est mon magasin », « Tableau de bord »,
+   « {n} magasins ici · zoome… » entrent dans la table. */
+const CRANS = { horsTable: 92, trSansEntree: 0 };
 const etats = [
   ["chaines francaises hors table", vus.length, CRANS.horsTable],
   ["appels tr() sans entree dans la table", promesses.size, CRANS.trSansEntree],

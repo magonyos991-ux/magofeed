@@ -85,8 +85,12 @@ ok("8. nouvel arrivant : un choix de saveurs, aucune carte inventée",r8.choix>=
 const r8h=await pg.evaluate(()=>Math.round(document.getElementById("pour-toi-card").getBoundingClientRect().height));
 ok("8b. le choix des saveurs tient sur une ligne (moins de 130 px)",r8h>0&&r8h<130,r8h+" px");
 for(const k of ["mangue","litchi","fraise"]){await pg.evaluate(k=>{[...document.querySelectorAll("#pour-toi-card .vt-gout")][["mangue","fraise","citron","peche","litchi"].indexOf(k)].click();},k);await pg.waitForTimeout(120);}
+/* 26/12/2026 (Ilias) : cocher ne suffit plus, on enregistre. La troisième saveur
+   faisait surgir les cartes et disparaître le choix. */
+const r9a=await pg.evaluate(()=>{const c=document.getElementById("pour-toi-card");const n=c.querySelectorAll("[data-pour-toi]").length,on=c.querySelectorAll(".vt-gout.on").length;c.querySelector("[data-gouts-ok]").click();return{n,on};});
+ok("9a. trois saveurs cochées : rien ne change avant « Enregistrer mes goûts »",r9a.n===0&&r9a.on===3,JSON.stringify(r9a));
 const r9=await pg.evaluate(()=>[...document.querySelectorAll("#pour-toi-card [data-pour-toi]")].map(e=>e.getAttribute("data-pour-toi")));
-ok("9. trois saveurs choisies : des suggestions apparaissent tout de suite",r9.length>=3,r9.length+" cartes");
+ok("9. trois saveurs enregistrées : des suggestions apparaissent tout de suite",r9.length>=3,r9.length+" cartes");
 const cible=r9[0];
 await pg.evaluate(id=>document.querySelector(`[data-pour-toi="${id}"] [data-vt-menu]`).click(),cible);await pg.waitForTimeout(300);
 const menu=await pg.evaluate(()=>[...document.querySelectorAll(".vt-feuille .vt-act")].map(b=>b.getAttribute("data-vt-geste")));

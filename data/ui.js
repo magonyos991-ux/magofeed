@@ -459,6 +459,49 @@ function texteEchec(e){
 /* ================================
    TOAST
 ================================ */
+/* Le toast et le bandeau du bas de la carte (#explore-status) vivaient a la
+   meme hauteur : 96 px du bas pour l'un, 92 px pour l'autre. « La carte de
+   fond ne répond pas » se posait donc PAR-DESSUS le bandeau, deux messages
+   l'un dans l'autre (T-039, captures du 23/12). Quand le bandeau est a
+   l'ecran, le toast monte au-dessus de lui ; et s'il rencontre alors le
+   bouton « + Magasin » (ou celui de recentrage), il monte encore au-dessus :
+   un message ne cache jamais un bouton. Sans bandeau, rien ne change : la
+   feuille de style garde la main. On mesure a chaque affichage, parce que la
+   hauteur du bandeau change avec son texte (une ligne en francais, trois en
+   allemand pour la meme phrase) et la largeur du toast avec le sien. */
+var TOAST_OBSTACLES=["explore-status","explore-add-fab","explore-recenter-fab"];
+function placerToast(t){
+  if(!t)return;
+  t.style.bottom="";
+  try{
+    var st=document.getElementById("explore-status");
+    if(!st||st.offsetParent===null||st.style.display==="none")return;
+    var H=window.innerHeight,W=window.innerWidth;
+    var rs=st.getBoundingClientRect();
+    if(!rs.height||rs.bottom<=0||rs.top>=H)return;   // carte fermee ou hors champ
+    var h=t.offsetHeight,w=t.offsetWidth,g=(W-w)/2,d=g+w;
+    var bas=H-(parseFloat(getComputedStyle(t).bottom)||0);  // bord bas voulu par la feuille de style
+    var boites=[];
+    for(var i=0;i<TOAST_OBSTACLES.length;i++){
+      var e=document.getElementById(TOAST_OBSTACLES[i]);
+      if(!e||e.offsetParent===null)continue;
+      var cs=getComputedStyle(e);
+      if(cs.display==="none"||cs.visibility==="hidden"||parseFloat(cs.opacity)<0.1)continue;
+      var r=e.getBoundingClientRect();
+      if(r.height&&r.right>g&&r.left<d)boites.push(r);   // seulement ce qui est sous le toast, en largeur
+    }
+    /* On remonte tant que le toast (8 px de marge) touche une des boites. */
+    for(var tour=0;tour<6;tour++){
+      var bouge=false;
+      for(var k=0;k<boites.length;k++){
+        var b=boites[k];
+        if(bas+8>b.top&&bas-h-8<b.bottom){ bas=b.top-8; bouge=true; }
+      }
+      if(!bouge)break;
+    }
+    if(bas<H-(parseFloat(getComputedStyle(t).bottom)||0))t.style.bottom=Math.round(H-bas)+"px";
+  }catch(e){ t.style.bottom=""; }
+}
 function toast(msg){
   var t=document.getElementById("toast");
   /* La traduction se fait ICI, et pas aux 165 endroits qui appellent toast().
@@ -474,6 +517,7 @@ function toast(msg){
     texte+=" \u00b7 "+tr("pas de réseau, envoyé plus tard");duree=4000;
   }
   t.textContent=texte;
+  placerToast(t);
   t.classList.add("show");
   /* Deux toasts rapproches : le minuteur du premier coupait le second au
      bout d'une demi-seconde (audit personas). Un seul minuteur a la fois. */

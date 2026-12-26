@@ -2,6 +2,23 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 25/12/2026 (matin) — les écrans vides parlent la langue choisie jusqu'au bout (T-040)
+- **Changé dans l'app** : en anglais, en allemand (et les huit autres langues), plus de mots français restés sur la
+  recherche sans résultat (« Aucun résultat », « Proposer en photo »), la carte (« Enseigne ▾ », « Distance ▾ » en
+  allemand, « ouvert · 1 boissons » dans la liste), la fiche boisson (« 0 magasin · 0 vue en rayon · voir la fiche ») et
+  la fiche magasin (« Ouvert · », « 1 min à pied », « C'est mon magasin », « 497 référencées »). En français, rien ne change.
+- Les phrases recollées (nombre + mot + « s ») sont devenues des phrases entières de la table, au singulier et au
+  pluriel (nouvelle aide trUn dans data/textes.js) : aucun « (s) » ajouté.
+- Pas fait : le type de magasin brut (« nightshop », « superette ») vient des données, pas d'une phrase ; « (s) » = T-042.
+- Avant : essai-etats-traduits 10/37. Après : 51/51.
+
+## 24/12/2026 (soir) — le message court ne cache plus le bandeau du bas de la carte (T-039)
+- **Changé dans l'app** : sur la carte, quand un petit message apparaît (par exemple « La carte de fond ne répond pas »),
+  il se pose au-dessus du bandeau du bas et du bouton « + Magasin » au lieu de les recouvrir. Quand le bandeau n'est pas là, rien ne change.
+- Le bandeau qui sortait de l'écran des deux côtés était déjà corrigé (arrivé sur main avec la sortie Vitrine) : mesuré
+  ici à 12 → 378 px sur 390, en français et en allemand, phrase la plus longue comprise.
+- Avant : essai-bandeau-carte 19/27 (8 chevauchements). Après : 27/27, trois fois sur trois.
+
 ## 23/12/2026 (soir) — l'accueil ne promet plus « On explore ta zone » pour rien (T-038)
 - **Changé dans l'app** : quand aucun magasin n'est connu autour de toi, la carte « Autour de toi » de l'accueil ne dit
   plus « On explore ta zone… Reviens dans un instant » pour toujours. Elle garde l'onde tant que l'app cherche vraiment,

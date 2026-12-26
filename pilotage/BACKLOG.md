@@ -535,26 +535,26 @@ magasin », « Explorer la carte »). Garder l'onde tant qu'une réponse est vra
 réseau coupé → plus de « On explore » après la fin de l'import ; zone qui se remplit → les magasins apparaissent.
 
 ## T-039 · Carte : le bandeau du bas déborde de l'écran
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E2 (captures fiche-boisson-sans-magasin, carte-zone-vide, 23/12)
-- branche:
-- preuve:
+- branche: auto/t-039
+- preuve: outils/essai-bandeau-carte.mjs rouge avant (19/27 : le toast couvrait le bandeau, fr et de), vert ×3 après (27/27) ; débordement latéral déjà corrigé sur main (sortie Vitrine, 600deac), gardé par l'essai ; porte et contrôle : voir pilotage/etat/
 #explore-status est en white-space:nowrap : les messages longs sortent des deux côtés, coupés. Les laisser passer à la
 ligne dans une largeur bornée (écran − marges), centrés ; et ne pas l'empiler avec le message « La carte de fond ne
 répond pas » (un seul message à la fois, ou l'un au-dessus de l'autre sans chevauchement). Essai : bord gauche ≥ 8 px et
 bord droit ≤ 382 px en 390 px, en français et en allemand (phrases plus longues), aucun chevauchement avec un toast.
 
 ## T-040 · États vides : textes restés en français dans les autres langues
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 2
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E3 (mesuré en anglais le 23/12)
-- branche:
-- preuve:
+- branche: auto/t-040
+- preuve: outils/essai-etats-traduits.mjs — 10/37 avant, 51/51 après (6 états × anglais et allemand + 38 modèles de la table)
 Liste complète dans pilotage/ETATS.md E3 : recherche (« Aucun résultat », « Proposer en photo » — vérifier TOUS les
 appels d'emptyStateHTML), carte et fiche boisson (« Enseigne ▾ », « N magasins ici », « N autour de toi », « 0 magasin · 0 vue
 en rayon · voir la fiche »), fiche magasin (« C'est mon magasin », « Ouvert · », « 1 min à pied », « N référencées »).

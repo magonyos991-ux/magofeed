@@ -50,7 +50,7 @@ function vtActions(id,jour){
   vtFeuille('<div class="vt-act-tete"><span class="vt-act-art" data-zoom-did="'+attr(String(d.id))+'" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b>'+sanitize(desechapper(d.name))+'</b></div>'+
     b("goutee",tr("Déjà goûtée"),tr("Elle ne te sera plus proposée. Note-la pour dire si tu as aimé"))+
     b("trouver",veille?tr("Tu la cherches déjà"):tr("Je veux la trouver"),tr("On te prévient dès qu'elle est vue près de toi"))+
-    b("pas",tr("Pas pour moi"),tr("Elle disparaît de tes suggestions"))+
+    b("pas",tr("Pas pour moi"),tr("Masquée de tes suggestions. Sa marque et ses saveurs compteront moins"))+
     b("fiche",tr("Voir la fiche"),"")+
     /* Le réglage du mystère vit ici, sur la découverte elle-même : visible
        pour qui le cherche, sans encombrer la carte. */
@@ -72,6 +72,77 @@ function vtMasquees(){
   vtFeuille('<b style="display:block;font-size:18px;color:var(--s1);margin-bottom:6px">'+sanitize(tr("Boissons masquées"))+'</b>'+ids.map(function(id){var d=vtDrink(id);if(!d)return"";
     return '<div class="vt-act" style="display:flex;align-items:center;gap:12px"><span class="vt-act-art" data-zoom-did="'+attr(String(d.id))+'" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b style="flex:1;font-size:14.5px">'+sanitize(desechapper(d.name))+'</b><button class="vt-btn-blanc" style="background:var(--bg3);color:var(--s1)" data-vt-geste="remettre" data-id="'+attr(String(d.id))+'">'+sanitize(tr("Remettre"))+'</button></div>';}).join(""));
 }
+/* ══ MES GOÛTS : la feuille, l'enregistrement, le compte (26/12/2026) ══
+   Rien ne change avant « Enregistrer mes goûts » ; fermer la feuille abandonne.
+   L'état écrit en bas est VRAI : « dans ton compte » n'apparaît qu'une fois
+   l'écriture confirmée par le serveur. */
+function vtGoutsInfo(){return lireJSON("magoGoutsInfo",{});}
+function vtGoutsEcrire(l,at,uid,sync){ecrire("magoGouts",l);ecrire("magoGoutsInfo",{at:at,uid:uid||null,sync:!!sync});}
+function vtGoutsEnregistrer(liste){
+  var l=goutsPropres(liste),info=vtGoutsInfo(),uid=window.fbCompteReel?window.fbCompteReel():null;
+  _goutsBrouillon=null;
+  vtGoutsEcrire(l,Date.now(),uid||info.uid,false);
+  try{playSound("pop");}catch(e){}
+  vtFermerFeuille();vtRedessiner();
+  toast(l.length?tr("Goûts enregistrés"):tr("Tes saveurs sont remises à zéro"));
+  vtGoutsSynchro();
+}
+var _goutsVus=null,_goutsEnCours=null;
+function vtGoutsSynchro(){
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  if(!uid||!window.fbChargerGouts)return Promise.resolve(false);
+  if(_goutsEnCours)return _goutsEnCours.then(vtGoutsSynchro,vtGoutsSynchro);
+  if(_goutsVus===uid&&vtGoutsInfo().sync&&vtGoutsInfo().uid===uid)return Promise.resolve(true);
+  _goutsEnCours=(async function(){
+    try{
+      var distant=await window.fbChargerGouts(uid),info=vtGoutsInfo(),avant=goutsPropres(vtGouts());
+      var f=goutsFusion(avant,info,distant,uid);
+      if(f.pousser)await window.fbEnregistrerGouts(uid,f.saveurs,f.at);
+      /* Quelqu'un a enregistré pendant l'attente : son choix est plus récent. */
+      if((vtGoutsInfo().at||0)!==(info.at||0))return false;
+      vtGoutsEcrire(f.saveurs,f.at,uid,true);_goutsVus=uid;
+      if(!goutsMemes(avant,f.saveurs))vtRedessiner();
+      return true;
+    }catch(e){console.warn("goûts, synchro :",e);return false;}
+  })();
+  return _goutsEnCours.then(function(r){_goutsEnCours=null;return r;});
+}
+window.addEventListener("fbAuthChanged",function(){vtGoutsSynchro();});
+window.addEventListener("online",function(){vtGoutsSynchro();});
+if(window._fbUser)vtGoutsSynchro();
+function vtOuvrirGouts(){
+  var garde=goutsPropres(vtGouts()),choix=(_goutsBrouillon||garde).slice(),info=vtGoutsInfo();
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  var toutes=GOUTS_ACCUEIL.concat(Object.keys(POUR_TOI_NOM).filter(function(k){return GOUTS_ACCUEIL.indexOf(k)<0;}));
+  var autres=pourToiSources(pourToiContexte()).filter(function(x){return x!=="saveurs";});
+  var ou=!uid?tr("Gardées sur ce téléphone. Connecte-toi pour les retrouver ailleurs."):
+    (info.sync&&info.uid===uid?tr("Gardées sur ce téléphone et dans ton compte."):tr("Gardées sur ce téléphone. Elles rejoindront ton compte dès que possible."));
+  var sh=vtFeuille('<div class="gouts-tete"><b>'+sanitize(tr("Mes goûts"))+'</b><button type="button" class="gouts-x" data-gouts="fermer" aria-label="'+attr(tr("Fermer"))+'">✕</button></div>'+
+    '<div class="gouts-note">'+sanitize(tr("Choisis autant de saveurs que tu veux, puis enregistre."))+'</div>'+
+    '<div class="vt-gouts gouts-toutes">'+toutes.map(function(k){return goutPuceHTML(k,choix.indexOf(k)>=0);}).join("")+'</div>'+
+    (autres.length?'<div class="gouts-note" style="margin-top:14px">'+sanitize(trh("Tes suggestions tiennent aussi compte de : {l}",{l:pourToiSourcesTexte(autres)}))+'</div>':'')+
+    '<div class="gouts-note" style="margin-top:'+(autres.length?"6":"14")+'px">'+sanitize(ou)+'</div>'+
+    '<div class="gouts-bas"><div class="gouts-ligne"><span role="status" data-gouts-n="1"></span><button type="button" data-gouts="zero">'+sanitize(tr("Réinitialiser"))+'</button></div>'+
+    '<button type="button" class="vt-carte-btn" data-gouts="ok">'+sanitize(tr("Enregistrer mes goûts"))+'</button></div>',"gouts-feuille");
+  sh.setAttribute("aria-label",tr("Mes goûts"));
+  var maj=function(){
+    var n=choix.length;
+    sh.querySelector("[data-gouts-n]").textContent=!n?tr("Aucune saveur choisie"):(n===1?tr("1 saveur choisie"):trh("{n} saveurs choisies",{n:n}));
+    sh.querySelector('[data-gouts="zero"]').disabled=!n;
+    sh.querySelector('[data-gouts="ok"]').disabled=goutsMemes(choix,garde);
+  };
+  sh.addEventListener("click",function(ev){
+    var b=ev.target.closest("[data-gout]"),a=ev.target.closest("[data-gouts]");
+    if(b){goutBasculer(b,choix);maj();return;}
+    if(!a)return;
+    var q=a.getAttribute("data-gouts");
+    if(q==="fermer")vtFermerFeuille();
+    else if(q==="ok")vtGoutsEnregistrer(choix);
+    else if(q==="zero"){choix=[];sh.querySelectorAll("[data-gout]").forEach(function(e){e.classList.remove("on");e.setAttribute("aria-pressed","false");});maj();}
+  });
+  maj();
+}
+window.vtOuvrirGouts=vtOuvrirGouts;window.vtGoutsSynchro=vtGoutsSynchro;window.vtGoutsEnregistrer=vtGoutsEnregistrer;
 /* ── feuille du bas (actions et Radar) ── */
 function vtFeuille(html,cls){
   vtFermerFeuille();

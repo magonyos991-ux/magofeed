@@ -60,6 +60,13 @@ await env.withSecurityRulesDisabled(async (c)=>{
    profil ne porte plus que ce que son proprietaire a le droit de decider. */
 await doit('legitime : Alice met a jour son profil',
   ()=>assertSucceeds(setDoc(doc(a,'users',ALICE),{pseudo:'Alice',streak:3},{merge:true})));
+/* « Mes gouts » (26/12/2026) : range SOUS le profil, qui, lui, est public. */
+await doit("Alice ecrit et relit ses gouts",
+  async ()=>{ await assertSucceeds(setDoc(doc(a,'users',ALICE,'prive','gouts'),{saveurs:['citron'],at:1}));
+              await assertSucceeds(getDoc(doc(a,'users',ALICE,'prive','gouts'))); });
+await doit("Mallory ne lit ni n'ecrit les gouts d'Alice",
+  async ()=>{ await assertFails(getDoc(doc(m,'users',ALICE,'prive','gouts')));
+              await assertFails(setDoc(doc(m,'users',ALICE,'prive','gouts'),{saveurs:[],at:2})); });
 await doit('bloque : s ecrire 999999 points',
   ()=>assertFails(setDoc(doc(a,'users',ALICE),{points:999999},{merge:true})));
 await doit('bloque : se donner des points de parrainage',

@@ -2058,6 +2058,8 @@ async function recordGoogleLink(user) {
       await setDoc(userDocRef(user.uid), { provider: (g && mp) ? "google+password" : (g ? "google" : "password") }, { merge: true });
     }
   } catch (e) { console.warn("recordGoogleLink:", e); }
+  /* Lier un compte ne declenche pas onAuthStateChanged : on le dit aux gouts. */
+  try { if (window.vtGoutsSynchro) window.vtGoutsSynchro(); } catch (e2) {}
   return user;
 }
 /* La fenetre surgissante est bloquee par iOS et par les navigateurs internes
@@ -2180,7 +2182,11 @@ window.fbDeleteAccount = async function(motDePasse) {
   /* On releve les references AVANT de supprimer le compte : une fois le compte
      parti, les regles refusent la lecture, et il ne resterait aucun moyen
      d'effacer le nom et le telephone du dossier de certification. */
-  var refsAEffacer = [doc(db, "users", uid)];
+  var refsAEffacer = [doc(db, "users", uid), doc(db, "users", uid, "prive", "gouts")];
+  /* Le journal de scans vit SOUS le profil : effacer le profil ne l'efface pas. */
+  try {
+    (await getDocs(collection(db, "users", uid, "scans"))).docs.forEach(function(d) { refsAEffacer.push(d.ref); });
+  } catch (e) { console.warn("lecture scans:", e); }
   try {
     var mesDemandes = await getDocs(query(collection(db, "shopClaims"), where("by", "==", uid)));
     mesDemandes.docs.forEach(function(d) { refsAEffacer.push(d.ref); });
@@ -7072,6 +7078,7 @@ window.fbSignOut = async function() {
      le reseau passe (4 s au plus), et il n'en reste rien pour le suivant. */
   try { await Promise.race([window.envoisVider(), new Promise(function(r) { setTimeout(r, 4000); })]); } catch (e3) {}
   try { localStorage.removeItem("magoEnvois"); } catch (e4) {}
+  try { if (window.vtGoutsSynchro) await Promise.race([window.vtGoutsSynchro(), new Promise(function(r) { setTimeout(r, 3000); })]); } catch (e5) {}
   await signOut(auth);
   return true;
 };
@@ -8056,6 +8063,20 @@ window.fbChargerScans = async function() {
     try { if (typeof window.renderProfileScans === "function") window.renderProfileScans(); } catch (e) {}
     return ajouts;
   } catch (e) { console.warn("scan load:", e); return 0; }
+};
+/* MES GOUTS, DANS MON COMPTE (26/12/2026). Meme sous-collection privee que les
+   scans (regle existante users/{uid}/{col}/{doc}, lisible par son seul
+   proprietaire) : surtout PAS users/{uid}, qui est public. Un compte anonyme
+   n'ecrit rien, son uid ne survit pas a une reinstallation.
+   fbChargerGouts LEVE si le reseau echoue : « pas de reponse » ne doit jamais
+   passer pour « ce compte n'a aucun gout ». */
+window.fbCompteReel = function() { var u = auth.currentUser; return u && !u.isAnonymous ? u.uid : null; };
+window.fbChargerGouts = async function(uid) {
+  var snap = await getDoc(doc(db, "users", uid, "prive", "gouts"));
+  return snap.exists() ? snap.data() : null;
+};
+window.fbEnregistrerGouts = async function(uid, saveurs, at) {
+  await setDoc(doc(db, "users", uid, "prive", "gouts"), { saveurs: saveurs.slice(0, 40), at: Number(at) || Date.now() });
 };
 /* UNE TENDANCE A UNE DATE (24/12/2026). stats/scanCounts est un total depuis le
    lancement : il ne peut pas dire ce qui monte cette semaine. On tient donc, a
@@ -18275,8 +18296,13 @@ function renderList(){
   if(!f.length&&!matchingDiscoveries.length){
     var empty=document.createElement("div");
     empty.innerHTML=curBrandFilter
-      ?emptyStateHTML("search","Aucune boisson "+sanitize(curBrandFilter)+" ici","Essaie une autre cat\u00E9gorie \u2014 ou propose-la en photo, l'IA la reconna\u00EEt.","Proposer en photo","openProposeForm()")
-      :emptyStateHTML("search","Aucun r\u00E9sultat","Pas encore dans Magofeed ? Prends-la en photo : l'IA la reconna\u00EEt et peut l'ajouter directement.","Proposer en photo","openProposeForm()");
+      /* « Aucune boisson » + la marque + « ici » etait recolle : aucune cle ne
+         pouvait le trouver, le titre restait francais dans les dix langues. Le
+         modele a trous est une phrase entiere de la table (T-040). Le titre et
+         le bouton sans trou passent aussi par tr() : la page les traduirait
+         apres coup, mais le texte pose doit deja etre le bon. */
+      ?emptyStateHTML("search",sanitize(trh("Aucune boisson {b} ici",{b:curBrandFilter})),tr("Essaie une autre cat\u00E9gorie \u2014 ou propose-la en photo, l'IA la reconna\u00EEt."),tr("Proposer en photo"),"openProposeForm()")
+      :emptyStateHTML("search",tr("Aucun r\u00E9sultat"),tr("Pas encore dans Magofeed ? Prends-la en photo : l'IA la reconna\u00EEt et peut l'ajouter directement."),tr("Proposer en photo"),"openProposeForm()");
     el.appendChild(empty);return;
   }
   if(isFuzzy){
@@ -23852,7 +23878,7 @@ function renderStoreList(){
   var brandBar=brandsAvailable.length>1?(
     '<div style="padding:4px 20px 4px">'+
       '<button onclick="openBrandFilterSheet()" style="display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:12.5px;font-weight:600;cursor:pointer;font-family:\'Space Grotesk\',sans-serif">'+
-        '<span>Enseigne : '+(curBrandFilter||"Toutes")+'</span><span style="font-size:10px;color:var(--s3)">▾</span>'+
+        '<span>'+sanitize(trh("Enseigne : {b}",{b:curBrandFilter||tr("Toutes")}))+'</span><span style="font-size:10px;color:var(--s3)">▾</span>'+
       '</button>'+
     '</div>'
   ):"";
@@ -24243,7 +24269,7 @@ function openStoreSheet(storeId){
       '</div>'+
       '<span onclick="closeStoreSheet()" style="font-size:22px;cursor:pointer;flex-shrink:0" class="c3" role="button" tabindex="0" aria-label="Fermer" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();closeStoreSheet();}">✕</span>'+
     '</div>'+
-    '<div style="font-size:12.5px;color:var(--s2);margin-bottom:16px">'+(s._pins?tr("Lecture du rayon\u2026"):(drinkCount+' boisson'+(drinkCount>1?"s":"")+' référencée'+(drinkCount>1?"s":"")+' dans ce magasin'))+'</div>'+
+    '<div style="font-size:12.5px;color:var(--s2);margin-bottom:16px">'+(s._pins?tr("Lecture du rayon\u2026"):sanitize(trUn(drinkCount)?trh("{n} boisson référencée dans ce magasin",{n:drinkCount}):trh("{n} boissons référencées dans ce magasin",{n:drinkCount})))+'</div>'+
     '<div style="display:flex;gap:10px">'+
       '<button onclick="openAddDrinksSheet()" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:13px;font-weight:700;cursor:pointer;font-family:\'Space Grotesk\',sans-serif">Boissons</button>'+
       '<button onclick="showStoreOnMap('+s.lat+','+s.lng+')" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:13px;font-weight:700;cursor:pointer;font-family:\'Space Grotesk\',sans-serif">Carte</button>'+
@@ -24714,13 +24740,13 @@ function renderStoreAcces(s, nbBoissons){
   var vers=[];
   if(nbBoissons)vers.push({ id:"sd-ancre-boissons", txt:"Boissons", n:nbBoissons });
   var board=document.getElementById("sd-board");
-  if(board&&board.innerHTML)vers.push({ id:"sd-board", txt:"Tableau de bord" });
+  if(board&&board.innerHTML)vers.push({ id:"sd-board", txt:tr("Tableau de bord") });
   var vit=document.getElementById("sd-vitrine");
-  if(vit&&vit.innerHTML)vers.push({ id:"sd-vitrine", txt:"En rayon" });
+  if(vit&&vit.innerHTML)vers.push({ id:"sd-vitrine", txt:tr("En rayon") });
   var march=document.getElementById("sd-merchant");
-  if(march&&march.innerHTML&&!(board&&board.innerHTML))vers.push({ id:"sd-merchant", txt:"Mode commer\u00E7ant" });
+  if(march&&march.innerHTML&&!(board&&board.innerHTML))vers.push({ id:"sd-merchant", txt:tr("Mode commer\u00E7ant") });
   var claim=document.getElementById("sd-claim");
-  if(claim&&claim.style.display!=="none")vers.push({ id:"sd-claim", txt:"C'est mon magasin" });
+  if(claim&&claim.style.display!=="none")vers.push({ id:"sd-claim", txt:tr("C'est mon magasin") });
   /* Une seule entree, c'est un raccourci vers l'ecran qu'on regarde deja : on
      n'affiche rien plutot qu'un bouton qui ne sert a rien. */
   if(vers.length<2){ el.style.display="none"; el.innerHTML=""; return; }
@@ -25003,9 +25029,13 @@ function renderStoreDetail(){
     listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Lecture du rayon\u2026")+'</div>';
     return;
   }
-  document.getElementById("sd-drink-count").textContent=drinks.length+" référencée"+(drinks.length>1?"s":"")+(drinks.length!==allDrinks.length?" / "+allDrinks.length:"");
-  if(!allDrinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">Aucune boisson répertoriée pour ce magasin</div>';return;}
-  if(!drinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">Aucun résultat pour ce filtre </div>';return;}
+    /* « 497 référencées » etait recolle (nombre + mot + « s ») : francais dans
+     les dix langues (T-040). Modele entier, accorde au nombre. */
+  document.getElementById("sd-drink-count").textContent=(drinks.length!==allDrinks.length
+    ?(trUn(drinks.length)?trh("{n} référencée",{n:drinks.length}):trh("{n} référencées",{n:drinks.length}))+" / "+allDrinks.length
+    :(trUn(drinks.length)?trh("{n} référencée",{n:drinks.length}):trh("{n} référencées",{n:drinks.length})));
+  if(!allDrinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Aucune boisson répertoriée pour ce magasin")+'</div>';return;}
+  if(!drinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Aucun résultat pour ce filtre")+'</div>';return;}
   listEl.innerHTML="";
   var storeIdStr=String(s.id);
   /* PAR LOTS, PARCE QU'UN AUCHAN EN PORTE 1 170.
@@ -28393,7 +28423,7 @@ function exploreShowCard(s){
          donnee existe (seenAt / confirmedAt) et vuParTexte sait deja la dire.
          La couleur d'ouverture suit la meme regle qu'ailleurs : ambre quand
          l'horaire est une deduction et non un fait. */
-      '<div style="font-size:11.5px;font-weight:600;color:var(--s2);margin-top:2px">'+(dist!=null?""+fmtDist(dist)+" \u00B7 ":"")+nDrinks+" boisson"+(nDrinks>1?"s":"")+" r\u00E9f\u00E9renc\u00E9e"+(nDrinks>1?"s":"")+(openLabel(s)?' \u00B7 <span style="color:'+(openSur(s)?(storeOpenState(s)?"#15803d":"#b91c1c"):"#b45309")+';font-weight:800">'+openLabel(s)+"</span>":"")+_vuCarte+'</div>'+
+      '<div style="font-size:11.5px;font-weight:600;color:var(--s2);margin-top:2px">'+(dist!=null?""+fmtDist(dist)+" \u00B7 ":"")+sanitize(trUn(nDrinks)?trh("{n} boisson r\u00E9f\u00E9renc\u00E9e",{n:nDrinks}):trh("{n} boissons r\u00E9f\u00E9renc\u00E9es",{n:nDrinks}))+(openLabel(s)?' \u00B7 <span style="color:'+(openSur(s)?(storeOpenState(s)?"#15803d":"#b91c1c"):"#b45309")+';font-weight:800">'+openLabel(s)+"</span>":"")+_vuCarte+'</div>'+
     '</div>'+
     '<span style="font-size:15px;color:var(--s3)">\u203A</span>';
   card.style.display="flex";
@@ -28914,11 +28944,11 @@ function renderExploreChips(){
   var nearKm=Number(c.near)||0;
   var nearOn=nearKm>0;
   var nearSt=nearOn?"background:var(--s1);color:var(--app-bg);border:1px solid var(--s1)":"background:var(--bg2);color:var(--s2);border:1px solid var(--border)";
-  html+='<div onclick="exploreCycleNear()" role="button" tabindex="0" aria-label="Filtrer par distance" onkeydown="if(event.key===\'Enter\'){exploreCycleNear();}" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;'+nearSt+'">'+(nearOn?("≤ "+nearKm+" km"):"Distance")+' ▾</div>';
+  html+='<div onclick="exploreCycleNear()" role="button" tabindex="0" aria-label="Filtrer par distance" onkeydown="if(event.key===\'Enter\'){exploreCycleNear();}" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;'+nearSt+'">'+(nearOn?("≤ "+nearKm+" km"):sanitize(tr("Distance")))+' ▾</div>';
   // Filtre enseigne : ouvre un selecteur des enseignes presentes autour.
   var brand=window._exploreBrand||window._exploreBrandQuery||"";
   var bst=brand?"background:var(--s1);color:var(--app-bg);border:1px solid var(--s1)":"background:var(--bg2);color:var(--s2);border:1px solid var(--border)";
-  html+='<div onclick="openExploreBrandPicker()" role="button" tabindex="0" aria-label="Filtrer par enseigne" onkeydown="if(event.key===\'Enter\'){openExploreBrandPicker();}" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;'+bst+'">'+(brand?sanitize(brand):"Enseigne")+' ▾</div>';
+  html+='<div onclick="openExploreBrandPicker()" role="button" tabindex="0" aria-label="Filtrer par enseigne" onkeydown="if(event.key===\'Enter\'){openExploreBrandPicker();}" style="flex-shrink:0;display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;'+bst+'">'+(brand?sanitize(brand):sanitize(tr("Enseigne")))+' ▾</div>';
   if(exploreFilter){
     var cheapOn=window._exploreSortPrice;
     var cst=cheapOn?"background:var(--s1);color:var(--app-bg);border:1px solid var(--s1)":"background:var(--bg2);color:var(--s2);border:1px solid var(--border)";
@@ -29261,9 +29291,13 @@ function exploreSetHeader(shown,sure){
              ? trh("Personne ne l'a confirmée · {n} magasin(s) où la chercher",{n:window._exploreHorsBoisson.length})
            :sure===0&&shown>0
              ? trh("{n} magasin(s) la r\u00e9f\u00e9rencent \u00b7 aucune vue en rayon",{n:shown})
-             : (shown+" magasin"+(shown>1?"s":"")
-                +(typeof sure==="number"?" \u00b7 "+sure+" vue"+(sure>1?"s":"")+" en rayon":"")
-                +" \u00b7 voir la fiche")));
+             /* Recolle morceau par morceau (nombre + « magasin » + « s »...), cet
+                en-tete restait francais dans les dix langues (T-040, mesure en
+                anglais et en allemand). Chaque morceau est maintenant une phrase entiere de la table, accordee
+                a son nombre ; seul le point median les relie. */
+             : ((trUn(shown)?trh("{n} magasin",{n:shown}):trh("{n} magasins",{n:shown}))
+                +(typeof sure==="number"?" \u00b7 "+(trUn(sure)?trh("{n} vue en rayon",{n:sure}):trh("{n} vues en rayon",{n:sure})):"")
+                +" \u00b7 "+tr("voir la fiche"))));
     /* LA VIGNETTE MONTRE LA BOISSON DU FILTRE, pas « curSel ». Après un scan
        (B'lue Litchi, capture d'Ilias du 23/12/2026), la carte s'ouvrait sur la
        boisson scannée alors que curSel était vide ou désignait une autre
@@ -29486,12 +29520,13 @@ function renderExploreSheet(list){
        pas un fait, on le dit, et la couleur passe en ambre. */
     var _openSur=openSur(s);
     var _openCol=open===false?(_openSur?"#dc6b6b":"#b45309"):(_openSur?"#16a34a":"#b45309");
-    var openTxt=(open===null)?(s._horaireInconnu&&window._exploreChips&&window._exploreChips.open?'<span style="color:#b45309;font-weight:700">'+sanitize(tr("horaires inconnus"))+'</span>':""):'<span style="color:'+_openCol+';font-weight:700">'+(_openSur?(open?"ouvert":"fermé"):(open?"sans doute ouvert":"sans doute fermé"))+'</span>';
+    var openTxt=(open===null)?(s._horaireInconnu&&window._exploreChips&&window._exploreChips.open?'<span style="color:#b45309;font-weight:700">'+sanitize(tr("horaires inconnus"))+'</span>':""):'<span style="color:'+_openCol+';font-weight:700">'+sanitize(tr(_openSur?(open?"ouvert":"fermé"):(open?"sans doute ouvert":"sans doute fermé")))+'</span>';
     var nb=(s.drinks||[]).length;
+    /* « 1 boissons » : recolle, et faux au singulier. Modele entier (T-040). */
     /* La precision passe en premier : c'est elle qui dit lequel. La marque ne se
        repete pas quand elle est deja le nom. */
     var prec=precisionMagasin(s);
-    var sub=[prec?'<b style="font-weight:800;color:var(--s1)">'+sanitize(prec)+'</b>':"",_cleNom(s.brand)===_cleNom(s.name)?"":(s.brand||""),openTxt,nb?nb+" boissons":""].filter(Boolean).join(" · ");
+    var sub=[prec?'<b style="font-weight:800;color:var(--s1)">'+sanitize(prec)+'</b>':"",_cleNom(s.brand)===_cleNom(s.name)?"":(s.brand||""),openTxt,nb?sanitize(trUn(nb)?trh("{n} boisson",{n:nb}):trh("{n} boissons",{n:nb})):""].filter(Boolean).join(" · ");
     var idEsc=String(s.id).replace(/'/g,"\\'");
     var pr=_did?getStorePrice(s,_did):null;
     var _prT=_did?prixVuLe(s,_did):null;
@@ -33140,10 +33175,12 @@ function storeHasCoords(s){
    qu'une promesse vague. ~80 m/min, la vitesse de marche courante. */
 function navSubLabel(s){
   if(typeof s.dist==="number"&&isFinite(s.dist)){
-    if(s.dist<2000)return "Google Maps · "+Math.max(1,Math.round(s.dist/80))+" min à pied";
-    return "Google Maps · "+(s.dist/1000).toFixed(1)+" km";
+    /* Modeles entiers : « min à pied » recolle a un nombre restait francais
+       dans les dix langues, la table n'ayant jamais la phrase affichee (T-040). */
+    if(s.dist<2000)return trh("Google Maps · {n} min à pied",{n:Math.max(1,Math.round(s.dist/80))});
+    return trh("Google Maps · {k} km",{k:(s.dist/1000).toFixed(1)});
   }
-  return "Itinéraire dans Google Maps";
+  return tr("Itinéraire dans Google Maps");
 }
 function goToStore(lat,lng){
   // "Y aller" trace desormais sur la carte des RESULTATS (deja dimensionnee, donc
@@ -35132,8 +35169,12 @@ function openLabel(s){
   var i=openInfo(s);
   if(i.open===null)return"";
   var sur=(i.src==="saisi"||i.src==="osm");
-  if(i.open===true)return sur?"Ouvert":"Sans doute ouvert";
-  return sur?"Ferm\u00E9":"Sans doute ferm\u00E9";
+  /* Traduit ICI, une fois pour tous les appelants : la fiche magasin collait
+     ce mot a l'horaire (« Ouvert · Mo-Su… »), et la phrase recollee
+     n'etait jamais trouvee par la table (T-040). Aucun appelant ne compare
+     ce texte : ils l'affichent, ou le mettent en minuscules. */
+  if(i.open===true)return tr(sur?"Ouvert":"Sans doute ouvert");
+  return tr(sur?"Ferm\u00E9":"Sans doute ferm\u00E9");
 }
 /* \u2550\u2550 \u00AB OUVERT MAINTENANT \u00BB, ET SEULEMENT SUR DES FAITS \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
    Trois tas, jamais deux. OUVERTS et FERMES n'acceptent qu'un horaire qui est
@@ -39019,6 +39060,8 @@ function registerServiceWorker(){
        toast() (le texte francais est la cle, data/textes.js). */
     var texte=(typeof tr==="function")?tr(MSG_MAJ_PRETE):MSG_MAJ_PRETE;
     t.textContent=texte;
+    /* Meme placement que toast() : au-dessus du bandeau de la carte s'il est la (T-039). */
+    try{ if(typeof placerToast==="function")placerToast(t); }catch(e){}
     t.classList.add("show");
     t.style.pointerEvents="auto";
     t.onclick=function(){
