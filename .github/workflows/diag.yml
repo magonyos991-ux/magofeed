@@ -1,0 +1,32 @@
+# Lecture seule sur le site de TEST (moteur de Safari) + banc des regles sur emulateur.
+name: Verification Mes gouts
+on:
+  push:
+    branches: [diag/gouts]
+permissions:
+  contents: write
+jobs:
+  regles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: cd functions-a-deployer/tests-regles && npm install --no-audit --no-fund && npm test
+  voir:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.0-noble
+    env: { HOME: /root }
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --no-audit --no-fund playwright@1.56.0
+      - run: node outils/voir-gouts.mjs
+      - if: always()
+        run: |
+          mkdir -p /tmp/b && cd /tmp/b && git init -q && cp /tmp/vues/* . && git add -A
+          git -c user.name=diag -c user.email=diag@users.noreply.github.com commit -qm "Captures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/diag/gouts-vues

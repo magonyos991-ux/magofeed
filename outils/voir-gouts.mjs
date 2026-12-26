@@ -1,0 +1,13 @@
+import { webkit, devices } from "playwright"; import { mkdirSync, writeFileSync } from "node:fs";
+mkdirSync("/tmp/vues", { recursive: true }); const m = {}, err = [], nav = await webkit.launch();
+const ctx = await nav.newContext({ ...devices["iPhone 15 Pro"], locale: "fr-BE" }); let pg = await ctx.newPage(); pg.on("pageerror", e => err.push(String(e.message).slice(0, 160)));
+await pg.addInitScript(() => ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")));
+const va = async () => { await pg.goto("https://magofeed-test.web.app/", { waitUntil: "load", timeout: 60000 }); await pg.waitForFunction(() => window.vtOuvrirGouts && window.DRINKS, null, { timeout: 40000 }); await pg.waitForTimeout(8000); };
+const vue = async n => { await pg.waitForTimeout(700); await pg.screenshot({ path: `/tmp/vues/${n}.jpg`, type: "jpeg", quality: 70, scale: "css" }); };
+const etat = () => pg.evaluate(() => ({ v: (document.getElementById("mago-bandeau-test") || {}).textContent, g: localStorage.getItem("magoGouts"), cartes: document.querySelectorAll("#pour-toi-card [data-pour-toi]").length, phrase: document.getElementById("pour-toi-card").textContent.slice(0, 90) }));
+await va(); await pg.locator("#pour-toi-card").scrollIntoViewIfNeeded();
+for (const k of ["mangue", "fraise", "citron"]) await pg.locator(`#pour-toi-card [data-gout=${k}]`).tap(); m.coche = await etat(); await vue("1");
+await pg.locator("#pour-toi-card [data-gouts-ok]").tap(); await pg.waitForTimeout(3500); m.enregistre = await etat(); await vue("2");
+await pg.locator(".pt-gouts").tap(); await pg.waitForTimeout(500); await pg.locator(".gouts-feuille [data-gout=citron]").tap(); await pg.locator(".gouts-feuille [data-gout=litchi]").tap(); await vue("3"); await pg.locator(".gouts-feuille [data-gouts=ok]").tap(); await pg.waitForTimeout(500); m.modifie = await etat();
+await va(); m.rouvert = await etat(); await pg.locator("#pour-toi-card .vt-pt-plus").first().tap(); await vue("4"); await pg.locator('.vt-feuille [data-vt-geste=pas]').tap(); await pg.waitForTimeout(400); m.masquees = await pg.evaluate(() => ({ n: Object.keys(vtPas()).length, lien: !!document.querySelector("[data-vt-masquees]") })); await vue("5");
+m.err = err; writeFileSync("/tmp/vues/m.json", JSON.stringify(m, null, 1)); console.log(JSON.stringify(m)); await nav.close();
