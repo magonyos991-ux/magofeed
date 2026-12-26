@@ -16,7 +16,9 @@ try {
   const A = await tel();
   await A.evaluate(() => { vtGoutsEnregistrer(["mangue", "litchi"]); [DRINKS[3].id, DRINKS[4].id].forEach(i => { const e = document.createElement("div"); toggleFav(i, e); }); recordScan("5449000000996", "Essai A", "X", "Soda", "catalog", DRINKS[3].id); recordScan("5449000054227", "Essai B", "X", "Soda", "catalog", DRINKS[4].id); userStats.signals = 2; userStats.confirms = 1; fbSyncUserStats(userStats); }); await A.waitForTimeout(3500);
   const a0 = await etat(A); ok("0. anonyme : 2 gouts, 2 favoris, 2 scans", !a0.reel && a0.gouts.length === 2 && a0.fav.length === 2 && a0.scans.length === 2, a0);
-  const e1 = await entrer(A, "up"), a1 = await etat(A);
+  const e1 = await entrer(A, "up"); const t0 = Date.now(); let vu = null;
+  for (let i = 0; i < 40; i++) { const x = await A.evaluate(async () => { const u = fbCompteReel(); return { i: localStorage.getItem("magoGoutsInfo"), g: !!(await fbChargerGouts(u)), f: !!(await fbChargerFavoris(u)) }; }); if (i === 0) console.log("ETAPE info  debut — " + JSON.stringify(x)); if (x.g && x.f) { vu = Date.now() - t0 + 6000; break; } await A.waitForTimeout(1000); }
+  console.log("ETAPE info  dans le compte apres " + vu + " ms"); const a1 = await etat(A);
   ok("1. creation du compte Magofeed : MEME uid, donc memes points", !e1 && a1.reel && a1.uid === a0.uid, { e1, avant: a0.uid, apres: a1.uid });
   ok("2. gouts et favoris sont dans le compte", a1.srv && a1.srv.gouts?.length === 2 && a1.srv.fav?.length === 2, a1);
   await A.evaluate(() => fbSignOut()); await ouvrir(A); const a2 = await etat(A); ok("3. deconnecte : session anonyme neuve", !a2.reel && a2.uid !== a0.uid, a2);
