@@ -229,12 +229,12 @@ function pourToiSourcesTexte(l){
    - choix d'un AUTRE compte : on prend celui du compte connecté, on ne mélange pas ;
    - choix fait sans compte : on réunit les deux, rien n'est perdu ;
    - même compte : le plus récent gagne, un retrait compris. */
-function goutsFusion(local,info,distant,uid){
-  local=goutsPropres(local);info=info||{};
-  var d=distant?goutsPropres(distant.saveurs):null,da=distant?Number(distant.at)||0:0,la=Number(info.at)||0;
+function goutsFusion(local,info,distant,uid,propre){
+  var P=propre||goutsPropres;local=P(local);info=info||{};   /* propre : le même arbitrage sert aux favoris */
+  var d=distant?P(distant.saveurs):null,da=distant?Number(distant.at)||0:0,la=Number(info.at)||0;
   if(info.uid&&info.uid!==uid)return{saveurs:d||[],at:da,pousser:false};
   if(!d)return{saveurs:local,at:la||Date.now(),pousser:local.length>0||la>0};
-  if(!info.uid){var u=goutsPropres(d.concat(local));return goutsMemes(u,d)?{saveurs:d,at:da,pousser:false}:{saveurs:u,at:Date.now(),pousser:true};}
+  if(!info.uid){var u=P(d.concat(local));return goutsMemes(u,d)?{saveurs:d,at:da,pousser:false}:{saveurs:u,at:Date.now(),pousser:true};}
   return la>da?{saveurs:local,at:la,pousser:true}:{saveurs:d,at:da,pousser:false};
 }
 window.goutsFusion=goutsFusion;window.pourToiSources=pourToiSources;

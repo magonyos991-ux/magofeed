@@ -40,6 +40,7 @@ import zlib from "node:zlib";
 import { RACINE } from "./racine.mjs";
 import { lireLeaflet } from "./leaflet-local.mjs";
 import { ouvrirNavigateur } from "./navigateur.mjs";
+import { mesurerCibles } from "./cibles-doigt.mjs";
 
 const R = RACINE;
 const M = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
@@ -116,18 +117,10 @@ const etat = () => pg.evaluate(() => {
   const e = document.querySelector(".screen.on"), h = document.getElementById("explore-map-host");
   return { ecran: e ? e.id.replace(/^s-/, "") : "(aucun)", carte: !!(h && getComputedStyle(h).display !== "none") };
 });
-/* Elements cliquables visibles plus petits que 44 px (la taille de doigt
-   d'Apple) dans l'ecran affiche. On compte, on garde les cinq pires. */
-const petitesCibles = (ou) => pg.evaluate((ou) => {
-  const racine = document.querySelector(ou) || document.body, vus = [];
-  racine.querySelectorAll("button,a[href],[role=button],[onclick],input,select").forEach(el => {
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight || getComputedStyle(el).visibility === "hidden") return;
-    if (r.width < 44 || r.height < 44) vus.push([Math.round(Math.min(r.width, r.height)), (el.getAttribute("aria-label") || el.innerText || el.id || el.className || el.tagName).replace(/\s+/g, " ").trim().slice(0, 30)]);
-  });
-  vus.sort((a, b) => a[0] - b[0]);
-  return { n: vus.length, pires: vus.slice(0, 5).map(x => x[1] + " (" + x[0] + " px)") };
-}, ou);
+/* Cibles qu'un doigt atteint sur moins de 44 px (la taille de doigt
+   d'Apple) dans l'ecran affiche. La mesure (zone reellement touchee, et non
+   plus la boite de l'element) est dans outils/cibles-doigt.mjs (T-024). */
+const petitesCibles = (ou) => pg.evaluate(mesurerCibles, ou);
 
 try {
   /* ─── 1. Cache vide, reseau coupe ─────────────────────────────────────── */
@@ -188,6 +181,11 @@ try {
   await pg.keyboard.type("Rockstar Punch", { delay: 30 });
   const sug = await attendre((n) => { const r = document.querySelector("#sug .sug-row"); return !!(r && (r.getAttribute("aria-label") || "").indexOf(n) !== -1); }, boisson.name);
   v("recherche : la suggestion propose la boisson tapee", sug, boisson.name);
+  /* Le panneau de suggestions ARRIVE : il glisse de 8 px vers le bas pendant
+     0,22 s (sugEntre), puis ses lignes en cascade. Mesure en plein glissement,
+     il mord 8 px de trop sur la zone de la boite (vu : « arretee par sug »).
+     On mesure l'ecran que le doigt rencontre, une fois pose. */
+  await pg.waitForTimeout(600);
   const recherche = await petitesCibles("#s-search");
   await pg.click("#sug .sug-row");
   const carte = await attendre(() => { const h = document.getElementById("explore-map-host"); return !!(h && getComputedStyle(h).display !== "none"); });
@@ -280,8 +278,14 @@ try {
   /* ─── 8. Bilan transversal ────────────────────────────────────────────── */
   v("aucune erreur JavaScript sur tout le trajet", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
   const tot = accueil.n + recherche.n + ficheCibles.n;
-  mesure("cibles < 44 px (accueil / recherche / fiche)", accueil.n + " / " + recherche.n + " / " + ficheCibles.n);
-  accroc("T-024", "cibles plus petites que 44 px", tot > 0, [].concat(accueil.pires.slice(0, 2), recherche.pires.slice(0, 2), ficheCibles.pires.slice(0, 2)).join(" ; "));
+  mesure("cibles < 44 px (accueil / recherche / fiche)", accueil.n + " / " + recherche.n + " / " + ficheCibles.n + " sur " + (accueil.mesurees + recherche.mesurees + ficheCibles.mesurees) + " mesurees");
+  /* T-024 corrige : ex-accroc devenu bloquant. Chaque cible des trois ecrans
+     du trajet doit offrir 44 px au doigt dans les deux sens, sans etre
+     recouverte. La carte (pins, bande) est comptee a part : voir T-044. */
+  v("cibles : toutes atteignables sur 44 px au moins (accueil, recherche, fiche) (T-024)", tot === 0,
+    [].concat(accueil.tous, recherche.tous, ficheCibles.tous, accueil.couvertes, recherche.couvertes, ficheCibles.couvertes).slice(0, 8).join(" ; ") || "aucune sous 44 px");
+  mesure("posees sur la carte, hors T-024 (T-044)", [].concat(accueil.carte, recherche.carte, ficheCibles.carte).join(" ; ") || "aucune");
+  if (process.env.MAGO_CIBLES_DETAIL) console.log(JSON.stringify({ accueil: accueil.noms, recherche: recherche.noms, fiche: ficheCibles.noms }));
   mesure("sorties reseau refusees", Object.entries(refus).map(([h, n]) => h + " ×" + n).join(", ") || "aucune");
   mesure("reponses fabriquees (tuiles, chemin)", sortiesFabriquees);
 } catch (e) {
