@@ -1230,3 +1230,5 @@ Limite connue : se connecter à un compte EXISTANT depuis une session anonyme la
 Pastille de Paramètres : initiale claire sur fond clair, réparée.
 Suppression de compte : elle restait figée et les données restaient en ligne (deleteDoc après deleteUser n'aboutit jamais, la
 session a changé). Les effacements passent par l'API REST avec le jeton pris avant. Mesuré sur le site de test.
+Régression du 24/12 corrigée avant toute mise en production : le plafond de slimStores, devenu effectif, retirait les magasins
+au-delà de 4 000 dans une zone dense (4 000 affichés sur 4 628). Attrapée par essai-demarrage-leger (1e, 2a, 2f).

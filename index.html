@@ -3062,20 +3062,15 @@ async function queryNearbyStores(lat, lng, radiusKm) {
 }
 
 /* Anti-crash memoire : Safari tue la page quand la RAM explose ("l'app se
-   relance toute seule"). Deux mesures : (1) on ne garde en memoire que les
-   ~4000 magasins les plus proches (1400 ecrit d'abord, mais jamais applique : la
-   liste brute repassait derriere) — largement assez pour l'usage, le reste se
-   recharge a la demande ; (2) on retire des objets les champs jamais utilises
-   par l'interface. */
+   relance toute seule") : on retire des objets les champs jamais utilises par
+   l'interface. PAS DE PLAFOND : un « 1400 » etait ecrit ici mais jamais applique
+   (la liste brute repassait derriere). Rendu effectif a 4000 le 24/12/2026, il
+   faisait disparaitre 628 magasins sur 4 628 d'une zone dense. Retire le 26. */
 function slimStores(stores) {
   stores.forEach(function(s) {
     delete s.reports; delete s.createdAt; delete s.updatedAt;
     delete s.osmImport; delete s.source;
   });
-  if (stores.length > 4000) {
-    stores.sort(function(a, b) { return (a.dist == null ? 9e9 : a.dist) - (b.dist == null ? 9e9 : b.dist); });
-    stores.length = 4000;
-  }
   return stores;
 }
 /* RAYON D'ENSEIGNE APPLIQUE A LA LECTURE.
@@ -3104,8 +3099,6 @@ function fusionnerRayonEnseigne(stores) {
   return stores;
 }
 function applyStores(stores, banner, fromCache) {
-  /* Apres slimStores : inutile de fusionner le rayon de magasins qui seront
-     jetes dans la foulee (la liste est plafonnee a 1400 par distance). */
   /* fusionnerDoublons AVANT le plafonnement : sans lui, le chemin principal
      laissait passer les paires manuel/import (deux « Sweet Shop » a 14 m
      dans « Ou l'as-tu trouve ? »), alors que la carte explore, elle,
