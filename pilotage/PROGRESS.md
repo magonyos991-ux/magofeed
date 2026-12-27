@@ -2,6 +2,14 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 27/12/2026 — deux essais de plus gardent chaque mise en ligne (T-037)
+- **Changé dans l'app** : rien à l'écran. Deux contrôles de plus tournent avant chaque mise en ligne : la carte qui se
+  met à jour toute seule ne fausse pas le nombre de magasins, et revenir d'une fiche ne fait pas perdre sa place dans la liste.
+- Mesure : carte-fond 3/3 vert, recherche-rendu 3/3 vert ; chacun rouge contre une app sabotée exprès.
+- Pas fait : essai-firestore-reseau, rouge 3/3 (il cherche un nom que l'accueil Vitrine n'affiche plus) → T-045 ;
+  une partie de carte-fond ne voit pas le défaut qu'elle garde → T-046 ; carte-demontee / carte-boisson → runner, T-047.
+- Premier run GitHub avec ces deux essais : vu au déploiement de ce cycle (voir journal).
+
 ## 26/12/2026 — T-024 repris et mis en ligne
 - Porte PASSE sur la branche reprise, contrôle indépendant ACCEPTE, livré par livrer.mjs.
 - Réserve du contrôle : la zone de la croix « Effacer » mord 5,6 px au bout du champ de recherche → T-044.

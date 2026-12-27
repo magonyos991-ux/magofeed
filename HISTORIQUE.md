@@ -1188,3 +1188,8 @@ Preuve : outils/cibles-doigt.mjs (mesure au doigt, point par point), essai-parco
 Recherches de la fiche magasin, des amis et de l'ajout de boisson passées en <label> aussi ; la croix « Effacer » laisse le curseur dans le champ vide.
 captures-ecrans.mjs capture enfin la vraie fiche boisson (#s-results) : avant, « fiche-boisson » montrait la carte d'exploration.
 26/12 : mis en ligne après reprise (porte PASSE, contrôle ACCEPTE). Réserve : la zone de la croix mord 5,6 px au bout du champ, notée en T-044.
+
+27/12/2026 — T-037 : deux essais remis au vert par T-010 entrent au déploiement (pages.yml) : essai-carte-fond (la carte qui se repeint
+en arrière-plan ne fausse pas les comptes) et essai-recherche-rendu (le retour d'une fiche ne reconstruit pas la liste). Verts 3/3, et
+rouges chacun contre une app sabotée exprès. essai-firestore-reseau reste dehors : rouge 3/3, il cherche encore le nom du magasin sur
+l'accueil Vitrine qui ne l'affiche plus (T-045). Contre-épreuve : le scénario A de carte-fond ne rougit pas sans sa garde (T-046).

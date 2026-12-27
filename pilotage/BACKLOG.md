@@ -522,14 +522,14 @@ Lecture `d.domaine||"boisson"`, point d'entrée unique, aucune migration. Essai 
 
 ## T-037 · Faire entrer au déploiement les essais remis au vert par T-010
 <!-- Créée par le moteur sous le numéro T-031, déjà pris par une tâche réservée à Ilias (vision sociale) : renumérotée T-037 le 22/12/2026 à la fusion de la Vitrine. -->
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - depend: T-010
 - source: T-010 (22/12)
-- branche:
-- preuve:
+- branche: auto/t-037
+- preuve: trois passages sur main 1a82ee7 (27/12) : carte-fond 3/3 vert (45 s), recherche-rendu 3/3 vert (22 s), firestore-reseau ROUGE 3/3 (essai en retard sur l'accueil Vitrine → T-045, reste dehors). Contre-épreuves sur app sabotée : carte-fond rouge (2) quand la liste compte un magasin de moins que le bandeau, recherche-rendu rouge (2) quand le retour reconstruit la liste ; mais carte-fond reste VERT quand on retire la garde du défaut A → T-046. Les deux entrent dans pages.yml (étape « Deux essais remis au vert ») ; essai-essais-deployes 75 lancés / 17 dehors. carte-demontee et carte-boisson ne se mesurent que sur un runner → T-047.
 firestore-reseau, carte-fond, recherche-rendu sont verts ici depuis T-010 ; carte-demontee y sort en 2 (chargeur non éprouvé sans cdnjs) : vérifier sur un runner qu'une adresse Leaflet cassée le rend rouge, mais dehors dans pages.yml.
 Les passer trois fois, puis les brancher un par un et regarder le premier run GitHub (réseau ouvert, cdnjs et gstatic joignables).
 carte-boisson sort en 2 ici (Leaflet de cdnjs introuvable) : sa section 7 ne se mesure que sur un runner.
@@ -627,3 +627,44 @@ La bande d'information (.map-barre) défile, donc elle rogne toute zone de touch
 interdit de lui ajouter du remplissage visible. Piste : une enveloppe transparente qui défile à l'intérieur de la pastille
 (remplissage rendu par ses marges, pointer-events:none sur l'enveloppe), en gardant rafraichirLegende (replaceChild) et le
 garde de clic de la carte (20718). Pour les pins : d'abord décider s'ils doivent grandir (densité) ; ne pas manger le voisin.
+
+## T-045 · essai-firestore-reseau en retard sur l'accueil Vitrine
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: T-037 (27/12) — rouge 3 fois sur 3 sur main 1a82ee7
+- branche:
+- preuve:
+Seul contrôle rouge : « accueil peuplé : un magasin témoin visible ». Il cherche « Magasin Temoin » dans #nearby-card,
+qui affiche désormais « 3 magasins près de toi · le plus proche à 130 m » (Radar de la Vitrine, e83a17b). L'accueil est
+bien peuplé. Mettre l'essai à jour SANS l'affaiblir : vérifier le compte et la distance du plus proche (calculée), ou ouvrir
+la feuille du Radar et y lire les noms ; contre-épreuve : cache vidé → rouge. Puis trois verts et entrée dans pages.yml.
+(Une première tentative de réécrire ce contrôle a été refusée par le garde-fou de la session le 27/12 : faire valider le
+nouveau contrôle par le contrôle indépendant AVANT de le commiter, contre-épreuve à l'appui.)
+
+## T-046 · essai-carte-fond : le scénario A ne rougit plus quand on retire sa garde
+- statut: a-faire
+- autonomie: auto
+- priorite: 3
+- tentatives: 0
+- source: contre-épreuve de T-037 (27/12)
+- branche:
+- preuve:
+App sabotée (garde « un chargement réseau en vol n'est pas jeté par un repeint en cache » retirée dans exploreLoadStores,
+deux lignes) : carte-fond reste TOUT VERT (A : 175 magasins gardés). Soit l'arrivée des horaires ne déclenche plus le
+repeint pendant le vol, soit une autre garde couvre le cas. Prouver lequel ; si l'essai ne provoque plus la course, le
+réparer pour qu'il la provoque (contre-épreuve rouge exigée).
+
+## T-047 · carte-demontee et carte-boisson : mesurer sur un runner
+- statut: a-faire
+- autonomie: auto
+- priorite: 4
+- tentatives: 0
+- depend: T-037
+- source: T-037 (reste de la tâche)
+- branche:
+- preuve:
+Les deux sortent en 2 ici (cdnjs injoignable). Les brancher sur un run GitHub (réseau ouvert) pour voir s'ils sont verts,
+et vérifier qu'une adresse Leaflet cassée rend carte-demontee rouge. Trois verts sur un runner avant d'entrer dans pages.yml.
+
