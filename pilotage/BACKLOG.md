@@ -575,7 +575,7 @@ Commencer par inventorier les phrases recollées (morceau traduit + nombre ou sy
 partout, dans les dix langues ; l'essai joue chaque état en anglais ET dans une autre langue.
 
 ## T-041 · Fiche boisson sans fond de carte : message en double et liste « Chargement… »
-- statut: a-faire
+- statut: en-cours
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
