@@ -1170,6 +1170,26 @@ L'import redessine l'accueil à son échec et à sa fin. Preuve : outils/essai-a
 23/12/2026 — Retours d'Ilias sur le site de test (branche sortie/vitrine, pas en production).
 Toute image de boisson s'agrandit au toucher, avec pincement à deux doigts et glissement vers le bas pour fermer ; la vignette de la carte n'est plus un carré blanc après un scan. Le bandeau ne dit plus « Personne ne vend » (on compte des signalements, pas des ventes). Quand personne n'a signalé une boisson, la liste montre les magasins autour et chaque magasin demande « Tu la vois en rayon ? », même sans position. Base de test : 3 110 fiches de lieux copiées (Bruxelles + Liège, champs publics seulement, aucun avis ni prix). Parcours réel vérifié sur le site de test dans WebKit et Chromium (diag/parcours-scan), chaque signalement refusé à la relecture : rien n'a été écrit.
 
+### 24/12/2026 — finitions demandées par Ilias après essai de la Vitrine dans la PWA (branche exp/finitions-2, PAS en production)
+Direction artistique validée, aucun redesign. Ce qui était un vrai défaut et ce qui ne l'était pas :
+- Radar : il comptait les DOUBLONS (sonde Bockstael, 5 km : 1 164 annoncés, 854 réels). applyStores envoyait la liste brute
+  à l'accueil. La carte, elle, compte ce qui est à l'écran : l'écart restant est normal, et désormais écrit.
+- Chasses : la liste demandait toutes les chasses et les titrait « près de toi ». Trois groupes : les miennes, celles de ma
+  zone, les lointaines repliées. Les positions restent arrondies (vie privée) : une chasse à moins de 7 km est dite locale.
+- Tendances : « les plus consultées » était un total depuis le lancement, sans date. Compteurs journaliers ajoutés
+  (stats/vuesJ-AAAA-MM-JJ, sans identifiant, règle existante) ; le classement de la semaine part donc de zéro.
+- Magasins homonymes : adresse si on l'a, sinon voisin ou position. On n'invente pas de porte d'aéroport.
+- Photos : cadrerPhoto donne la même taille de produit partout. 4 007 photos passées au détecteur : 124 dos ou mauvaises
+  vues remplacés par la face du même produit, 28 sans meilleure photo passent au dessin (sansPhoto). Le détecteur lit des
+  vignettes de 400 px : il peut en avoir manqué.
+- Dessin de secours : il sortait en carré BLANC dès que la même boisson était dessinée sur un écran caché (même « id » de
+  dégradé deux fois dans la page), et dans Safari parce que le dessin n'avait pas de dimensions (0 pixel de large). Vu dans le moteur de Safari sur le site de test. Chaque dessin a désormais les siens.
+- Recommandation : rien n'est écrit avant « Confirmer ma recommandation » ; modifier et retirer ensuite.
+- Barre basse, halo du scanner, catégories dans l'en-tête fixe. Partage et « Y aller » pour un magasin connu de la carte seule.
+Preuve : outils/essai-finitions-prod.mjs (25 échecs sur main, tout vert ici).
+Au passage, essai-retour (rouge une fois sur trois, production comprise) : il appuyait sur « retour » pendant la transition de
+140 ms. Défaut de l'essai, pas de l'app ; il attend maintenant la fin de la transition.
+
 ### 24/12/2026 — le message court ne se pose plus sur le bandeau de la carte (T-039)
 Le toast (96 px du bas) et le bandeau #explore-status (92 px) se chevauchaient : « La carte de fond ne répond pas »
 couvrait le bandeau. placerToast (data/ui.js) le monte au-dessus du bandeau quand celui-ci est à l'écran, et au-dessus
@@ -1181,6 +1201,16 @@ phrases absentes de la table, et surtout des phrases recollées (« Enseigne » 
 que la passe DOM ne pouvait pas trouver. 22 phrases entières ajoutées (singulier et pluriel, trUn), openLabel traduit à la source.
 Preuve : outils/essai-etats-traduits.mjs (10/37 avant, 51/51 après) ; tour-etats.mjs sait jouer l'allemand.
 
+### 26/12/2026 — « Mes goûts » : choisir plusieurs saveurs, enregistrer, revenir (branche exp/finitions-2, PAS en production)
+Retour d'Ilias : toucher Citron enregistrait aussitôt, les suggestions surgissaient et le choix des saveurs disparaissait.
+On coche dans un brouillon, « Enregistrer mes goûts » décide, et « Mes goûts » à côté de « Pour toi » rouvre les 30 saveurs
+(ajouter, retirer, réinitialiser). La phrase sous le titre ne cite que les sources qui ont vraiment servi. Compte : document
+privé users/{uid}/prive/gouts, règle Firestore existante, jamais le profil public ; même compte = le plus récent gagne, choix
+fait sans compte = réuni, autre compte sur le même téléphone = jamais mélangé. Supprimer son compte efface ce document, et
+aussi le journal de scans, qui restait. Moteur de calcul inchangé. Preuve : outils/essai-gouts.mjs, tests-regles.
+Trois points des cartes : pendant l'appui, la photo passait devant le bouton et avalait le toucher (vu dans le moteur de Safari
+sur le site de test). Le bouton est sorti du fond qui rétrécit, et fait 44 px.
+
 ### 25/12/2026 — 44 px au doigt, sans changer le dessin (T-024)
 Pastilles 34 px, coeurs 26 px, croix « Effacer » 13 px : on les ratait au pouce. Un ::before transparent de 44 × 44 au moins
 (app.css, en tête) agrandit la zone ; rangées qui défilent remplies par leurs marges ; boîte de recherche en <label>.
@@ -1188,6 +1218,20 @@ Preuve : outils/cibles-doigt.mjs (mesure au doigt, point par point), essai-parco
 Recherches de la fiche magasin, des amis et de l'ajout de boisson passées en <label> aussi ; la croix « Effacer » laisse le curseur dans le champ vide.
 captures-ecrans.mjs capture enfin la vraie fiche boisson (#s-results) : avant, « fiche-boisson » montrait la carte d'exploration.
 26/12 : mis en ligne après reprise (porte PASSE, contrôle ACCEPTE). Réserve : la zone de la croix mord 5,6 px au bout du champ, notée en T-044.
+
+### 26/12/2026 — connexion sur le site de test, et ce qui suit vraiment le compte (branche exp/finitions-2, PAS en production)
+Ilias : « Cette connexion n'est pas encore activée côté Firebase ». Mesuré : le projet de TEST n'avait que l'anonyme.
+L'e-mail y est activé par l'API d'administration (compte de service du test) ; Google demande un geste d'Ilias en console.
+Trouvé en chemin : les favoris n'étaient sauvés dans AUCUN compte (dix montrés sur le profil, jamais relus) et les scans
+faits avant de créer un compte ne partaient pas. Les deux rejoignent users/{uid}/prive/favoris et users/{uid}/scans, à la
+connexion comme à la liaison ; deux comptes sur un même téléphone ne se mélangent pas. Les points officiels viennent des
+Cloud Functions, absentes du projet de test : leur conservation ne se vérifie là-bas que par l'uid et les compteurs.
+Limite connue : se connecter à un compte EXISTANT depuis une session anonyme laisse les points anonymes sur l'ancien uid.
+Pastille de Paramètres : initiale claire sur fond clair, réparée.
+Suppression de compte : elle restait figée et les données restaient en ligne (deleteDoc après deleteUser n'aboutit jamais, la
+session a changé). Les effacements passent par l'API REST avec le jeton pris avant. Mesuré sur le site de test.
+Régression du 24/12 corrigée avant toute mise en production : le plafond de slimStores, devenu effectif, retirait les magasins
+au-delà de 4 000 dans une zone dense (4 000 affichés sur 4 628). Attrapée par essai-demarrage-leger (1e, 2a, 2f).
 
 27/12/2026 — T-037 : deux essais remis au vert par T-010 entrent au déploiement (pages.yml) : essai-carte-fond (la carte qui se repeint
 en arrière-plan ne fausse pas les comptes) et essai-recherche-rendu (le retour d'une fiche ne reconstruit pas la liste). Verts 3/3, et

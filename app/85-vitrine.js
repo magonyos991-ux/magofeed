@@ -50,7 +50,7 @@ function vtActions(id,jour){
   vtFeuille('<div class="vt-act-tete"><span class="vt-act-art" data-zoom-did="'+attr(String(d.id))+'" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b>'+sanitize(desechapper(d.name))+'</b></div>'+
     b("goutee",tr("Déjà goûtée"),tr("Elle ne te sera plus proposée. Note-la pour dire si tu as aimé"))+
     b("trouver",veille?tr("Tu la cherches déjà"):tr("Je veux la trouver"),tr("On te prévient dès qu'elle est vue près de toi"))+
-    b("pas",tr("Pas pour moi"),tr("Elle disparaît de tes suggestions"))+
+    b("pas",tr("Pas pour moi"),tr("Masquée de tes suggestions. Sa marque et ses saveurs compteront moins"))+
     b("fiche",tr("Voir la fiche"),"")+
     /* Le réglage du mystère vit ici, sur la découverte elle-même : visible
        pour qui le cherche, sans encombrer la carte. */
@@ -72,6 +72,119 @@ function vtMasquees(){
   vtFeuille('<b style="display:block;font-size:18px;color:var(--s1);margin-bottom:6px">'+sanitize(tr("Boissons masquées"))+'</b>'+ids.map(function(id){var d=vtDrink(id);if(!d)return"";
     return '<div class="vt-act" style="display:flex;align-items:center;gap:12px"><span class="vt-act-art" data-zoom-did="'+attr(String(d.id))+'" style="background:'+(d.light||"var(--bg3)")+'">'+vtArt(d)+'</span><b style="flex:1;font-size:14.5px">'+sanitize(desechapper(d.name))+'</b><button class="vt-btn-blanc" style="background:var(--bg3);color:var(--s1)" data-vt-geste="remettre" data-id="'+attr(String(d.id))+'">'+sanitize(tr("Remettre"))+'</button></div>';}).join(""));
 }
+/* ══ MES GOÛTS : la feuille, l'enregistrement, le compte (26/12/2026) ══
+   Rien ne change avant « Enregistrer mes goûts » ; fermer la feuille abandonne.
+   L'état écrit en bas est VRAI : « dans ton compte » n'apparaît qu'une fois
+   l'écriture confirmée par le serveur. */
+function vtGoutsInfo(){return lireJSON("magoGoutsInfo",{});}
+function vtGoutsEcrire(l,at,uid,sync){ecrire("magoGouts",l);ecrire("magoGoutsInfo",{at:at,uid:uid||null,sync:!!sync});}
+function vtGoutsEnregistrer(liste){
+  var l=goutsPropres(liste),info=vtGoutsInfo(),uid=window.fbCompteReel?window.fbCompteReel():null;
+  _goutsBrouillon=null;
+  vtGoutsEcrire(l,Date.now(),uid||info.uid,false);
+  try{playSound("pop");}catch(e){}
+  vtFermerFeuille();vtRedessiner();
+  toast(l.length?tr("Goûts enregistrés"):tr("Tes saveurs sont remises à zéro"));
+  vtGoutsSynchro();
+}
+var _goutsVus=null,_goutsEnCours=null;
+function vtGoutsSynchro(){
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  if(!uid||!window.fbChargerGouts)return Promise.resolve(false);
+  if(_goutsEnCours)return _goutsEnCours.then(vtGoutsSynchro,vtGoutsSynchro);
+  if(_goutsVus===uid&&vtGoutsInfo().sync&&vtGoutsInfo().uid===uid)return Promise.resolve(true);
+  _goutsEnCours=(async function(){
+    try{
+      var distant=await window.fbChargerGouts(uid),info=vtGoutsInfo(),avant=goutsPropres(vtGouts());
+      var f=goutsFusion(avant,info,distant,uid);
+      /* Quelqu'un a enregistré pendant l'attente : son choix est plus récent. */
+      if((vtGoutsInfo().at||0)!==(info.at||0)||window.fbCompteReel()!==uid)return false;
+      /* À l'écran d'abord ; « dans ton compte » seulement après l'envoi. */
+      vtGoutsEcrire(f.saveurs,f.at,uid,!f.pousser);
+      if(!goutsMemes(avant,f.saveurs))vtRedessiner();
+      if(f.pousser){
+        await window.fbEnregistrerGouts(uid,f.saveurs,f.at);
+        if(vtGoutsInfo().at!==f.at)return false;
+        vtGoutsEcrire(f.saveurs,f.at,uid,true);
+      }
+      _goutsVus=uid;
+      return true;
+    }catch(e){console.warn("goûts, synchro :",e);return false;}
+  })();
+  return _goutsEnCours.then(function(r){_goutsEnCours=null;return r;});
+}
+/* ── MES FAVORIS suivent le même chemin (26/12/2026) : ils n'étaient gardés que
+   sur le téléphone. Un cœur touché part au compte une seconde plus tard. ── */
+function persoFavInfo(){return lireJSON("magoFavsInfo",{});}
+function persoFavPropre(l){var vu={};return(Array.isArray(l)?l:[]).filter(function(i){return(typeof i==="number"||typeof i==="string")&&i!==""&&!vu[i]&&(vu[i]=1);}).map(function(i){return isFinite(i)?Number(i):i;});}
+var _favTimer=null,_favEnCours=null,_favVu=null;
+function persoFavorisChanges(){
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  ecrire("magoFavsInfo",{at:Date.now(),uid:uid||persoFavInfo().uid||null,sync:false});
+  clearTimeout(_favTimer);_favTimer=setTimeout(persoFavorisSynchro,1000);
+}
+function persoFavorisSynchro(){
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  if(!uid||!window.fbChargerFavoris)return Promise.resolve(false);
+  if(_favEnCours)return _favEnCours.then(persoFavorisSynchro,persoFavorisSynchro);
+  if(_favVu===uid&&persoFavInfo().sync&&persoFavInfo().uid===uid)return Promise.resolve(true);
+  _favEnCours=(async function(){
+    try{
+      var x=await window.fbChargerFavoris(uid),info=persoFavInfo(),avant=persoFavPropre(favorites);
+      var f=goutsFusion(avant,info,x?{saveurs:x.ids,at:x.at}:null,uid,persoFavPropre);
+      if((persoFavInfo().at||0)!==(info.at||0)||window.fbCompteReel()!==uid)return false;
+      /* On remplit le MÊME tableau : toute l'app garde sa référence dessus. */
+      favorites.length=0;f.saveurs.forEach(function(i){favorites.push(i);});
+      ecrire("magofavs",favorites);ecrire("magoFavsInfo",{at:f.at,uid:uid,sync:!f.pousser});
+      if(!goutsMemes(avant,f.saveurs)){try{renderFavs();}catch(e){}vtRedessiner();}
+      if(f.pousser){
+        await window.fbEnregistrerFavoris(uid,f.saveurs,f.at);
+        if(persoFavInfo().at!==f.at)return false;
+        ecrire("magoFavsInfo",{at:f.at,uid:uid,sync:true});
+      }
+      _favVu=uid;
+      return true;
+    }catch(e){console.warn("favoris, synchro :",e);return false;}
+  })();
+  return _favEnCours.then(function(r){_favEnCours=null;return r;});
+}
+window.persoFavorisChanges=persoFavorisChanges;window.persoFavorisSynchro=persoFavorisSynchro;
+window.addEventListener("fbAuthChanged",function(){vtGoutsSynchro();persoFavorisSynchro();});
+window.addEventListener("online",function(){vtGoutsSynchro();persoFavorisSynchro();});
+if(window._fbUser){vtGoutsSynchro();persoFavorisSynchro();}
+function vtOuvrirGouts(){
+  var garde=goutsPropres(vtGouts()),choix=(_goutsBrouillon||garde).slice(),info=vtGoutsInfo();
+  var uid=window.fbCompteReel?window.fbCompteReel():null;
+  var toutes=GOUTS_ACCUEIL.concat(Object.keys(POUR_TOI_NOM).filter(function(k){return GOUTS_ACCUEIL.indexOf(k)<0;}));
+  var autres=pourToiSources(pourToiContexte()).filter(function(x){return x!=="saveurs";});
+  var ou=!uid?tr("Gardées sur ce téléphone. Connecte-toi pour les retrouver ailleurs."):
+    (info.sync&&info.uid===uid?tr("Gardées sur ce téléphone et dans ton compte."):tr("Gardées sur ce téléphone. Elles rejoindront ton compte dès que possible."));
+  var sh=vtFeuille('<div class="gouts-tete"><b>'+sanitize(tr("Mes goûts"))+'</b><button type="button" class="gouts-x" data-gouts="fermer" aria-label="'+attr(tr("Fermer"))+'">✕</button></div>'+
+    '<div class="gouts-note">'+sanitize(tr("Choisis autant de saveurs que tu veux, puis enregistre."))+'</div>'+
+    '<div class="vt-gouts gouts-toutes">'+toutes.map(function(k){return goutPuceHTML(k,choix.indexOf(k)>=0);}).join("")+'</div>'+
+    (autres.length?'<div class="gouts-note" style="margin-top:14px">'+sanitize(trh("Tes suggestions tiennent aussi compte de : {l}",{l:pourToiSourcesTexte(autres)}))+'</div>':'')+
+    '<div class="gouts-note" style="margin-top:'+(autres.length?"6":"14")+'px">'+sanitize(ou)+'</div>'+
+    '<div class="gouts-bas"><div class="gouts-ligne"><span role="status" data-gouts-n="1"></span><button type="button" data-gouts="zero">'+sanitize(tr("Réinitialiser"))+'</button></div>'+
+    '<button type="button" class="vt-carte-btn" data-gouts="ok">'+sanitize(tr("Enregistrer mes goûts"))+'</button></div>',"gouts-feuille");
+  sh.setAttribute("aria-label",tr("Mes goûts"));
+  var maj=function(){
+    var n=choix.length;
+    sh.querySelector("[data-gouts-n]").textContent=!n?tr("Aucune saveur choisie"):(n===1?tr("1 saveur choisie"):trh("{n} saveurs choisies",{n:n}));
+    sh.querySelector('[data-gouts="zero"]').disabled=!n;
+    sh.querySelector('[data-gouts="ok"]').disabled=goutsMemes(choix,garde);
+  };
+  sh.addEventListener("click",function(ev){
+    var b=ev.target.closest("[data-gout]"),a=ev.target.closest("[data-gouts]");
+    if(b){goutBasculer(b,choix);maj();return;}
+    if(!a)return;
+    var q=a.getAttribute("data-gouts");
+    if(q==="fermer")vtFermerFeuille();
+    else if(q==="ok")vtGoutsEnregistrer(choix);
+    else if(q==="zero"){choix=[];sh.querySelectorAll("[data-gout]").forEach(function(e){e.classList.remove("on");e.setAttribute("aria-pressed","false");});maj();}
+  });
+  maj();
+}
+window.vtOuvrirGouts=vtOuvrirGouts;window.vtGoutsSynchro=vtGoutsSynchro;window.vtGoutsEnregistrer=vtGoutsEnregistrer;
 /* ── feuille du bas (actions et Radar) ── */
 function vtFeuille(html,cls){
   vtFermerFeuille();
@@ -84,15 +197,14 @@ function vtFeuille(html,cls){
 }
 function vtFermerFeuille(){document.querySelectorAll(".vt-voile,.vt-feuille").forEach(function(e){e.remove();});}
 
-/* ── l'illustration maison d'abord : elle fait partie de l'identité ── */
-/* L'ordre : 1) un gabarit DE MARQUE (Ramune, Arizona, Fanta…) — c'est
-   l'identité Magofeed ; 2) sinon la vraie photo si elle est connue ;
-   3) sinon le dessin générique. La photo est demandée au passage
-   (queueImageFetch), elle remplacera le générique à l'affichage suivant. */
-function vtArt(d){
-  var marque=String(d.brand||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-  var gabarit=!!(window.ART&&(ART[marque]||marque==="hata kosen"||marque==="sangaria"));
-  if(!gabarit){try{queueImageFetch(d);}catch(e){}if(getCachedDrinkImage(d))return drinkIconHTML(d);}
+/* ── LA MEME BOISSON, LA MEME IMAGE PARTOUT (24/12/2026) ──
+   La Vitrine montrait un DESSIN de marque (Fanta, Ramune, Arizona…) la ou la
+   recherche et la chasse montraient la photo du meme produit. La vraie photo
+   passe maintenant devant, partout ; le dessin ne sert plus que de remplacant,
+   quand il n'y a pas de photo. Seules les tuiles de saveur restent dessinees :
+   elles representent un gout, pas un produit. */
+function vtArt(d,dessin){
+  if(!dessin){try{queueImageFetch(d);}catch(e){}if(getCachedDrinkImage(d))return drinkIconHTML(d);}
   var s=null;try{s=window.artPourBoisson?artPourBoisson(d):null;}catch(e){s=null;}return s||drinkIconHTML(d);
 }
 function vtLum(c){c=String(c||"#888").replace("#","");if(c.length===3)c=c.replace(/(.)/g,"$1$1");var r=parseInt(c.substr(0,2),16),g=parseInt(c.substr(2,2),16),b=parseInt(c.substr(4,2),16);return isNaN(r)?0.5:(0.299*r+0.587*g+0.114*b)/255;}
@@ -179,7 +291,7 @@ function vtSaveurs(){
       var nomFr=POUR_TOI_NOM[x.k]||x.k,lib=tr(nomFr);lib=lib.charAt(0).toUpperCase()+lib.slice(1);
       var c=VT_TEINTE[x.k]||"#c69a57";if(dark)c=vtMix("#151210",c,0.88);var t=vtTexte(c);
       return '<button role="listitem" class="vt-saveur" data-vt-saveur="'+attr(nomFr)+'" style="background:'+c+';color:'+t+'" aria-label="'+attr(lib+", "+trh("{n} boissons",{n:x.n}))+'">'+
-        '<b>'+sanitize(lib)+'</b><small>'+sanitize(trh("{n} boissons",{n:x.n}))+'</small><span class="vt-saveur-art" aria-hidden="true">'+vtArt(x.d)+'</span></button>';
+        '<b>'+sanitize(lib)+'</b><small>'+sanitize(trh("{n} boissons",{n:x.n}))+'</small><span class="vt-saveur-art" aria-hidden="true">'+vtArt(x.d,true)+'</span></button>';
     }).join("")+'</div>';
 }
 function vtChercherSaveur(mot){
@@ -213,7 +325,9 @@ function vitrinePoserRadar(host,card,etat,info){
     ligne.setAttribute("aria-label",tr("Explorer la carte"));
   }else{
     var n=info.n,ouv=info.ouverts;
-    titre=n>1?trh("{n} magasins près de toi",{n:n}):tr("1 magasin près de toi");
+    /* Le perimetre est ECRIT : la carte, elle, compte ce qui est a l'ecran, et
+       les deux nombres semblaient se contredire (24/12/2026). */
+    titre=n>1?trh("{n} magasins à moins de 5 km",{n:n}):tr("1 magasin à moins de 5 km");
     sous=(ouv!=null?trh("{o} ouverts",{o:ouv})+" · ":"")+trh("le plus proche à {d}",{d:info.proche});
     droite=(info.pres||[]).slice(0,3).map(function(e,i){return '<span class="vt-radar-can" data-zoom-did="'+attr(String(e.d.id))+'" style="background:'+(e.d.light||"var(--bg3)")+';margin-left:'+(i?"-10px":"0")+'">'+vtArt(e.d)+'</span>';}).join("");
     ligne.onclick=function(){try{playSound("pop");}catch(e){}vtOuvrirRadar();};
@@ -231,7 +345,9 @@ function vitrinePoserRadar(host,card,etat,info){
 function vtOuvrirRadar(){
   if(!_vtCarteRadar)return;
   var w=document.createElement("div");
-  w.innerHTML='<div class="vt-radar-corps"></div><button class="vt-carte-btn">'+sanitize(tr("Ouvrir la carte"))+'</button>';
+  w.innerHTML='<div class="vt-radar-corps"></div>'+
+    '<div style="font-size:12px;font-weight:600;color:var(--s2);line-height:1.4;margin:12px 2px 0">'+sanitize(tr("Ici, on compte à 5 km autour de toi. La carte compte ce que tu vois à l'écran : son nombre change quand tu zoomes ou te déplaces."))+'</div>'+
+    '<button class="vt-carte-btn">'+sanitize(tr("Ouvrir la carte"))+'</button>';
   w.firstChild.appendChild(_vtCarteRadar);
   w.lastChild.onclick=function(){vtFermerFeuille();try{openExploreMap();}catch(e){}};
   vtFeuille(w,"vt-feuille-radar");

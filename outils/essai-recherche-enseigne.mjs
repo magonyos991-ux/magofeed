@@ -161,15 +161,17 @@ const etapes = await pg.evaluate(() => {
   try { window.exploreFilter = null; } catch (e) {}
   window._explorePlace = null; window._exploreFreeMove = false;
   const t1 = window._titreFeuilleExplore(14);
-  ok("sans lieu : « autour de toi »", /autour de toi/.test(t1) && /14/.test(t1), t1);
+  /* 24/12/2026 : « autour de toi » laissait croire au même périmètre que le Radar
+     (5 km). La carte compte ce qui est à l'écran, et le dit. */
+  ok("sans lieu : « à l'écran »", /à l'écran/.test(t1) && /14/.test(t1), t1);
   window._explorePlace = "Paris";
   const t2 = window._titreFeuilleExplore(31);
-  ok("apres une recherche : le lieu est nomme", /Paris/.test(t2) && /31/.test(t2) && !/autour de toi/.test(t2), t2);
+  ok("apres une recherche : le lieu est nomme", /Paris/.test(t2) && /31/.test(t2) && !/autour de toi|à l'écran/.test(t2), t2);
   /* « window.TEXTES ? … : true » rendait VRAI sans rien mesurer des que la
      table manquait : un controle qui ne pouvait pas echouer. data/textes.js la
      pose en « var TEXTES » (ligne 38) et index.html la charge ligne 8177 ;
      absente, c'est un echec, pas un succes. */
-  ok("plus de « magasin » colle a la main", !!(window.TEXTES && window.TEXTES["{n} magasin(s) autour de toi"]), "la cle existe dans la table");
+  ok("plus de « magasin » colle a la main", !!(window.TEXTES && window.TEXTES["{n} magasin(s) à l'écran"]), "la cle existe dans la table");
   window._explorePlace = avantPlace; try { window.exploreFilter = avantFiltre; } catch (e) {}
 
   /* ── 4. LE FILTRE DE DISTANCE SE LEVE QUAND LA DESTINATION EST LOIN ── */
