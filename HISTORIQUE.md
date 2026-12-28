@@ -1243,3 +1243,7 @@ ne savait la charger qu'à partir des bords de la carte. Même requête et même
 « Carte indisponible » de la mini-carte se tait quand la carte Explorer dit déjà l'échec, et la bulle « Chargement… » reste
 éteinte. Base injoignable aussi : magasins déjà connus, sinon « Pas de réseau pour l'instant ». Preuve :
 outils/essai-fiche-sans-carte.mjs (rouge 9/19 sur main, 19/19 ×3 après), branché dans pages.yml.
+
+### 28/12/2026 — première publication des finitions refusée par essai-dessin-generique
+Deux des 28 boissons passées au dessin (photo de dos retirée) avaient deux lignes de parfum qui se touchaient, seulement avec
+le rendu de texte du serveur GitHub. Interligne du parfum 1,24 -> 1,38. L'ancienne version était restée en ligne.

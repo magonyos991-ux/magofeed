@@ -743,7 +743,9 @@ ART["generique"]=function(d){
   /* Hauteurs de ligne prises sur la boite reelle d'un texte (jambages et
      accents compris : « PASTÈQUE », « AÇAÏ »), pas sur la taille nominale :
      a 1,02 em, deux lignes de marque se chevauchaient. */
-  var LH=1.24, hTot=12+bl.length*bfs*LH+4+3.5+6+fll.length*ffs*LH+4+vfs*LH+8;
+  /* LS : interligne du parfum. A 1,24, « ICED TEA » / « SAVEUR PÊCHE » se
+     touchaient sur la machine de publication (accents), qui l'a refuse. */
+  var LH=1.24, LS=1.38, hTot=12+bl.length*bfs*LH+4+3.5+6+fll.length*ffs*LS+4+vfs*LH+8;
   /* Centree dans la bande que la carte de boisson montre (y 92..268). */
   var eY0=Math.round(180-hTot/2);
   function txt(t,y,fs,poids,fill,ls){
@@ -755,7 +757,7 @@ ART["generique"]=function(d){
   y+=4;
   et+='<rect x="104" y="'+y.toFixed(1)+'" width="32" height="3.5" rx="1.75" fill="'+c+'"/>';
   y+=3.5+6;
-  for(var k=0;k<fll.length;k++){et+=txt(fll[k],y+ffs*0.94,ffs,600,parfumCol,0.6);y+=ffs*LH;}
+  for(var k=0;k<fll.length;k++){et+=txt(fll[k],y+ffs*0.94,ffs,600,parfumCol,0.6);y+=ffs*LS;}
   y+=4;
   et+=txt(volume,y+vfs*0.94,vfs,500,'#5c5650',0.4);
   var etiquette='<rect data-etiquette="1" x="'+eX0+'" y="'+eY0+'" width="'+eW+'" height="'+Math.round(hTot)+'" rx="12" fill="#ffffff" stroke="'+shade(c,-0.25)+'" stroke-width="1.2"/>'+et;
