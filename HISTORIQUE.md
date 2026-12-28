@@ -1247,3 +1247,10 @@ outils/essai-fiche-sans-carte.mjs (rouge 9/19 sur main, 19/19 ×3 après), branc
 ### 28/12/2026 — première publication des finitions refusée par essai-dessin-generique
 Deux des 28 boissons passées au dessin (photo de dos retirée) avaient deux lignes de parfum qui se touchaient, seulement avec
 le rendu de texte du serveur GitHub. Interligne du parfum 1,24 -> 1,38. L'ancienne version était restée en ligne.
+
+### 28/12/2026 — se connecter sur un appareil neuf écrasait le profil
+Ilias, après connexion dans Safari : 663 points, mais 1 signalement, 0 confirmation et un pseudo tiré au sort. Les points,
+calculés par le serveur, étaient justes. Un geste fait avant l'arrivée du profil envoyait les zéros et le pseudo de
+l'appareil par-dessus le compte (reproduit : outils/essai-profil-connexion.mjs, 3 rouges avant). Désormais on n'écrit pas un
+profil qu'on n'a pas lu. « Magonyos » attend aussi le verdict admin au lieu d'être remplacé. Les compteurs déjà perdus ne
+reviennent pas seuls.

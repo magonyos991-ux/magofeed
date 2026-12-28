@@ -1876,7 +1876,22 @@ window.fbSyncUserStats = function(stats) {
     return;
   }
   clearTimeout(_statsSyncTimer);
-  _statsSyncTimer = setTimeout(function() {
+  _statsSyncTimer = setTimeout(async function() {
+    /* ON N'ECRIT PAS UN PROFIL QU'ON N'A PAS LU (28/12/2026). Sur un appareil
+       neuf, un geste fait dans les secondes qui suivent la connexion envoyait
+       les zeros et le pseudo tire au sort de CET appareil par-dessus ceux du
+       compte. On lit d'abord ; si la lecture echoue, on n'ecrit rien et le
+       prochain geste reessaiera. */
+    if (window._profilLu !== user.uid) {
+      try {
+        var dejaLa = await getDoc(userDocRef(user.uid));
+        if (dejaLa.exists()) window.dispatchEvent(new CustomEvent("fbUserStatsLoaded", { detail: dejaLa.data() }));
+        window._profilLu = user.uid;
+      } catch (e) { console.warn("Profil illisible, rien n'est ecrit :", e); return; }
+      stats = window.userStats || stats;
+    }
+    /* Le compte a change pendant l'attente : ces chiffres ne sont pas les siens. */
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     // Streak lu depuis localStorage (source de verite locale, ecrite par bumpStreak)
     var st = {};
     try { st = JSON.parse(localStorage.getItem("magoStreak") || "{}"); } catch(e) {}
@@ -1913,7 +1928,7 @@ window.fbSyncUserStats = function(stats) {
         });
       });
     } catch (e) { recent = []; }
-    setDoc(userDocRef(user.uid), {
+    var envoi = {
       pseudo: String(localStorage.getItem("magopseudo") || "Explorateur").slice(0, 24),
       /* Le pseudo en minuscules, pour que la recherche de joueurs ignore la
          casse : « zdoudex » doit trouver Zdoudex. Firestore compare au
@@ -1928,7 +1943,11 @@ window.fbSyncUserStats = function(stats) {
       streak: st.streak || 0,
       bestStreak: st.best || 0,
       updatedAt: serverTimestamp()
-    }, { merge: true }).catch(function(e) { console.warn("Firestore stats sync error:", e); });
+    };
+    /* « Magonyos » attend le verdict admin (app/90-demarrage.js) : d'ici la, le
+       pseudo de cet appareil ne remplace pas celui du compte. */
+    if (window._pseudoEnAttente) { delete envoi.pseudo; delete envoi.pseudoLower; }
+    setDoc(userDocRef(user.uid), envoi, { merge: true }).catch(function(e) { console.warn("Firestore stats sync error:", e); });
   }, 800);
 };
 
@@ -2439,6 +2458,7 @@ onAuthStateChanged(auth, async function(user) {
     var snap = await getDoc(userDocRef(user.uid));
     if (snap.exists()) {
       window.dispatchEvent(new CustomEvent("fbUserStatsLoaded", { detail: snap.data() }));
+      window._profilLu = user.uid;
       // MENAGE : les anciennes versions ecrivaient l'adresse e-mail sur le
       // profil PUBLIC (users/ est lisible par tous, c'est ce qui fait marcher
       // le classement) — soit un annuaire d'adresses ouvert. On l'efface au
