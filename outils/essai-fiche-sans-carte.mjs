@@ -23,7 +23,10 @@
      5. « Voir la liste des magasins » ouvre bien cette liste ;
      6. sans filtre (openExploreMap({})), la liste montre les douze magasins ;
      7. la mini-carte de la fiche, ouverte SEULE (carte Explorer fermee),
-        previent toujours par le toast : la on n'a pas d'autre message.
+        previent toujours par le toast : la on n'a pas d'autre message ;
+     8-10. sans reseau du tout (la base echoue, ou ne repond jamais) : les
+        magasins deja connus, ou « Pas de reseau pour l'instant » si l'app
+        n'en connait aucun — jamais « Aucun magasin ici ».
    Rien n'est lu ni ecrit dans la vraie base : tout ce qui n'est pas le
    serveur local est refuse. */
 import { createServer } from "node:http";
@@ -166,18 +169,58 @@ try {
     verifier("6c. aucune erreur JavaScript", !erreurs.length, erreurs[0]);
     await ctx.close();
   }
-  /* ── 7 : la mini-carte seule previent toujours ────────────────────────── */
+  /* ── 7 : la mini-carte de la fiche, seule, previent toujours ─────────── */
   {
     const { ctx, pg } = await page();
     const t = await pg.evaluate(async () => {
+      pick(window.__essaiBoisson);
+      await new Promise(r => setTimeout(r, 1500));
+      closeExploreMap();
+      await new Promise(r => setTimeout(r, 500));
       window.__toasts = [];
-      /* ensurePickerMap n'a que le toast pour dire l'echec : il doit rester. */
-      try { ensurePickerMap(function () {}); } catch (e) { window.__toasts.push("ERREUR " + e.message); }
-      await new Promise(r => setTimeout(r, 9500));
+      /* renderMap (la mini-carte de la fiche) : carte Explorer fermee, le
+         toast est son seul moyen de dire l'echec, il doit rester. */
+      try { renderMap(); } catch (e) { window.__toasts.push("ERREUR " + e.message); }
+      await new Promise(r => setTimeout(r, 1500));
       return window.__toasts;
     });
-    verifier("7. sans carte Explorer ouverte, la mini-carte previent par le toast", t.some(m => /Carte indisponible/.test(m)), JSON.stringify(t));
+    verifier("7. sans carte Explorer ouverte, la mini-carte de la fiche previent par le toast", t.some(m => /Carte indisponible/.test(m)), JSON.stringify(t));
     await ctx.close();
+  }
+  /* ── 8 à 10 : SANS RESEAU DU TOUT, la base ne repond pas non plus ─────
+     Le cas reel de la tache (premiere ouverture sans reseau). Le controle
+     independant l'a demande : avec une base qui repond, on n'eprouvait que
+     « Leaflet bloque », pas « hors ligne ». */
+  async function sansBase(mode, vider) {
+    const { ctx, pg, erreurs } = await page();
+    await pg.evaluate(({ mode, vider }) => {
+      window.fbQueryZone = mode === "erreur"
+        ? function () { return Promise.reject(new Error("horsLigne")); }
+        : function () { return new Promise(function () { /* ne repond jamais */ }); };
+      if (vider) window.STORES.length = 0;
+      openExploreMap({ drinkId: window.__essaiBoisson.id, name: window.__essaiBoisson.name });
+    }, { mode, vider });
+    await pg.waitForTimeout(mode === "erreur" ? 2500 : 9500);
+    const e = await pg.evaluate(lire);
+    const liste = await pg.evaluate(() => (document.getElementById("explore-sheet-list") || {}).textContent || "");
+    await ctx.close();
+    return { e, liste, erreurs };
+  }
+  {
+    const { e, erreurs } = await sansBase("erreur", false);
+    verifier("8. base en erreur : la liste montre les magasins deja connus (12)", e.magasins === 12, e.magasins + " ligne(s) ; titre « " + e.titreListe + " »");
+    verifier("8b. jamais « Aucun magasin ici » quand on n'a pas pu demander", !/Aucun magasin/.test(e.titreListe), e.titreListe);
+    verifier("8c. aucune erreur JavaScript", !erreurs.length, erreurs[0]);
+  }
+  {
+    const { e } = await sansBase("muette", false);
+    verifier("9. base muette : au bout de 8 s, les magasins deja connus (12)", e.magasins === 12, e.magasins + " ligne(s) ; titre « " + e.titreListe + " »");
+    verifier("9b. plus de « Chargement… » visible", e.chargement === 0, e.chargement + " element(s)");
+  }
+  {
+    const { e, liste } = await sansBase("erreur", true);
+    verifier("10. rien de connu et pas de reseau : on le dit", /Pas de r.seau/.test(e.titreListe) && /connexion reviendra/.test(liste), "titre « " + e.titreListe + " » ; liste « " + liste.slice(0, 80) + " »");
+    verifier("10b. et pas « Aucun magasin ici »", !/Aucun magasin/.test(e.titreListe + liste), e.titreListe);
   }
 } finally { await nav.close(); srv.close(); }
 

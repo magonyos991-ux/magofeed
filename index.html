@@ -29909,19 +29909,18 @@ function exploreShowMapFailure(){
    la passe aux memes filtres et a la meme liste que la carte. Sans position
    ni centre : les magasins deja connus (STORES), plutot que rien. */
 var MAGO_RAYON_SANS_CARTE=5;   // km : un quartier large, la carte s'ouvrait a l'echelle de la rue
+/* La base peut ne pas repondre du tout (reseau mort, requete suspendue) : on
+   n'attend pas plus que la garde de Leaflet avant de montrer ce qu'on sait. */
+var MAGO_ATTENTE_SANS_CARTE=8000;
 function exploreListeSansCarte(){
   var _seq=(window._exploreSansCarteSeq=(window._exploreSansCarteSeq||0)+1);
   var f=window._exploreFocus;
   var lat=(f&&isFinite(f.lat))?f.lat:((typeof userLat==="number"&&userLat)?userLat:null);
   var lng=(f&&isFinite(f.lng))?f.lng:((typeof userLng==="number"&&userLat)?userLng:null);
   var did=exploreFilter?exploreFilter.drinkId:null;
-  var q;
-  try{
-    q=(lat!=null&&lng!=null&&window.fbQueryZone)
-      ?magoAttendre(window.fbQueryZone(lat,lng,MAGO_RAYON_SANS_CARTE,did))
-      :Promise.resolve((STORES||[]).slice());
-  }catch(e){ q=Promise.resolve((STORES||[]).slice()); }
-  q.then(function(list){
+  var fini=false;
+  function montrer(list,horsLigne){
+    if(fini)return; fini=true;
     /* Une autre ouverture (ou un Reessayer qui a reussi) a pris la main. */
     if(_seq!==window._exploreSansCarteSeq||!window._exploreMapFailed)return;
     list=(list||[]).slice();
@@ -29936,19 +29935,42 @@ function exploreListeSansCarte(){
       list.forEach(function(s){ try{ s._hasDrink=magasinALaBoisson(s,_did); }catch(e){ s._hasDrink=false; } });
     }
     window._exploreRawList=list;
+    /* Un compte laisse par une ouverture precedente ne doit pas parler de
+       celle-ci : exploreApplyChips le recalcule, mais seulement s'il passe. */
+    window._exploreHorsBoisson=[];
     var vue=list;
     try{ vue=exploreApplyChips(list); }catch(e){}
     try{ renderExploreChips(); }catch(e){}
-    try{ renderExploreSheet(exploreFilter?vue.filter(function(s){return s._hasDrink;}):vue); }catch(e){}
+    var el=document.getElementById("explore-sheet-list");
+    if(horsLigne&&!list.length&&el){
+      /* RIEN DE CONNU ET PAS DE RESEAU : « Aucun magasin ici » serait faux
+         (on n'a pas pu demander). On dit ce qui se passe, avec les memes
+         phrases que l'accueil hors ligne. */
+      var tt=document.getElementById("explore-sheet-title");
+      if(tt)tt.textContent=tr("Pas de r\u00e9seau pour l'instant");
+      el.innerHTML='<div style="padding:26px 18px;text-align:center;font-size:13px;color:var(--txt2);line-height:1.5">'+
+        sanitize(tr("Les magasins autour de toi s'afficheront quand la connexion reviendra."))+'</div>';
+    }else{
+      try{ renderExploreSheet(exploreFilter?vue.filter(function(s){return s._hasDrink;}):vue); }catch(e){}
+    }
     /* L'en-tete garde « Carte indisponible — la liste reste accessible » :
        exploreSetHeader le tranche tant que _exploreMapFailed est vrai. */
     try{ exploreSetHeader(null,null); }catch(e){}
     var st2=document.getElementById("explore-status");
     if(st2)st2.style.display="none";
-  },function(){
-    if(_seq!==window._exploreSansCarteSeq)return;
-    try{ renderExploreSheet([]); }catch(e){}
-  });
+  }
+  /* Base injoignable (erreur, ou pas de reponse a temps) : les magasins deja
+     connus de l'app (STORES), par le meme traitement. C'est le repli promis,
+     pas une liste vide qui dirait « aucun magasin ». */
+  function repli(){ montrer((STORES||[]).slice(),true); }
+  var q;
+  try{
+    q=(lat!=null&&lng!=null&&window.fbQueryZone)
+      ?magoAttendre(window.fbQueryZone(lat,lng,MAGO_RAYON_SANS_CARTE,did))
+      :Promise.resolve((STORES||[]).slice());
+  }catch(e){ q=Promise.reject(e); }
+  setTimeout(repli,MAGO_ATTENTE_SANS_CARTE);
+  q.then(function(list){ montrer(list,false); },repli);
 }
 function exploreOpenSheetFull(){
   try{ setExploreSheet("max"); }catch(e){}

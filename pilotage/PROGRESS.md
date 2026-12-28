@@ -6,7 +6,8 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - **Changé dans l'app** : quand la carte ne peut pas se charger (pas de réseau à la première ouverture), la liste des
   magasins sous la carte se remplit vraiment, comme l'en-tête le promet ; avant, elle restait vide pour toujours.
   Un seul message d'échec au lieu de deux, et plus de bulle « Chargement… » qui ne finit jamais.
-- Mesure : essai-fiche-sans-carte rouge avant (6/11), vert ×3 après (12/12) ; branché au déploiement.
+- Sans réseau du tout : les magasins déjà connus, sinon « Pas de réseau pour l'instant » (jamais « Aucun magasin »).
+- Mesure : essai-fiche-sans-carte rouge sur main (9/19), vert ×3 après (19/19) ; branché au déploiement.
 - Pas fait : en revenant à la fiche, la petite carte reste un rectangle vide sans message (non mesuré).
 
 ## 27/12/2026 — deux essais de plus gardent chaque mise en ligne (T-037)
