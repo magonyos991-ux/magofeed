@@ -18,8 +18,8 @@
      2. un seul message d'echec visible (pas de toast « Carte indisponible »
         en plus de la boite) ;
      3. plus de « Chargement… » visible au bout de 3 s ;
-     4. la feuille liste les magasins qui referencent la boisson (6), tries,
-        nommes ;
+     4. la feuille liste les magasins ou chercher la boisson (meme regle que
+        la carte, magasinALaBoisson), ceux ou on l'a vue en tete ;
      5. « Voir la liste des magasins » ouvre bien cette liste ;
      6. sans filtre (openExploreMap({})), la liste montre les douze magasins ;
      7. la mini-carte de la fiche, ouverte SEULE (carte Explorer fermee),
@@ -90,12 +90,14 @@ function lire() {
   };
   const toasts = (window.__toasts || []).slice();
   const boite = document.getElementById("explore-map-fail");
-  const chargement = Array.from(document.querySelectorAll("#explore-map-host *")).filter(el => el.children.length === 0 && /Chargement/.test(el.textContent) && vis(el)).length;
+  const elsCh = Array.from(document.querySelectorAll("#explore-map-host *")).filter(el => el.children.length === 0 && /Chargement/.test(el.textContent) && vis(el));
+  const chargement = elsCh.length;
+  const ouCh = elsCh.map(el => (el.parentElement && el.parentElement.id) || el.className || el.tagName).join(",");
   const lignes = Array.from(document.querySelectorAll("#explore-sheet-list .exsheet-row[onclick^='exploreSheetPick']"));
   return {
     toasts,
     boite: vis(boite),
-    chargement,
+    chargement, ouCh,
     magasins: lignes.length,
     noms: lignes.map(l => l.textContent.replace(/\s+/g, " ").slice(0, 60)),
     sousTitre: (document.getElementById("explore-subtitle") || {}).textContent || "",
@@ -128,11 +130,17 @@ try {
     const tot = await pg.evaluate(lire);
     await pg.waitForTimeout(2400);
     const e = await pg.evaluate(lire);
-    console.log("  (mesure) a 0,6 s : chargement=" + tot.chargement + " magasins=" + tot.magasins + " ; a 3 s : chargement=" + e.chargement + " magasins=" + e.magasins + " toasts=" + JSON.stringify(e.toasts));
+    console.log("  (mesure) a 0,6 s : chargement=" + tot.chargement + " magasins=" + tot.magasins + " ; a 3 s : chargement=" + e.chargement + " magasins=" + e.magasins + " ou=" + e.ouCh + " toasts=" + JSON.stringify(e.toasts));
     verifier("1. la carte Explorer dit son echec", e.boite, "boite d'echec invisible");
     verifier("2. un seul message d'echec (aucun toast « Carte indisponible » en plus)", !e.toasts.some(t => /Carte indisponible/.test(t)), "toast : " + e.toasts.join(" / "));
     verifier("3. plus de « Chargement… » visible a 3 s", e.chargement === 0, e.chargement + " element(s)");
-    verifier("4. la liste montre les 6 magasins qui referencent la boisson", e.magasins === 6, e.magasins + " ligne(s) ; titre « " + e.titreListe + " »");
+    /* Combien la carte en aurait garde : la regle de l'app elle-meme
+       (referencee, rayon probable de l'enseigne ou du type, declaration de
+       marque), pas un chiffre ecrit ici. Pour un cola dans douze superettes,
+       c'est les douze : le rayon probable d'une superette contient le cola. */
+    const attendu = await pg.evaluate(() => STORES.filter(s => magasinALaBoisson(s, window.__essaiBoisson.id)).length);
+    verifier("4. la liste montre les magasins ou chercher la boisson (" + attendu + ")", attendu > 0 && e.magasins === attendu, e.magasins + " ligne(s) ; titre « " + e.titreListe + " »");
+    verifier("4c. ceux ou on l'a vue viennent en tete", /Magasin essai [012]\b/.test(e.noms[0] || ""), "premier : « " + (e.noms[0] || "") + " »");
     verifier("4b. l'en-tete dit que la liste reste accessible", /liste reste accessible/.test(e.sousTitre), "« " + e.sousTitre + " »");
     await pg.evaluate(() => { const b = Array.from(document.querySelectorAll("#explore-map-fail button")).find(x => /Voir la liste/.test(x.textContent)); if (b) b.click(); });
     await pg.waitForTimeout(700);

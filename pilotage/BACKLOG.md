@@ -575,13 +575,18 @@ Commencer par inventorier les phrases recollées (morceau traduit + nombre ou sy
 partout, dans les dix langues ; l'essai joue chaque état en anglais ET dans une autre langue.
 
 ## T-041 · Fiche boisson sans fond de carte : message en double et liste « Chargement… »
-- statut: en-cours
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E4 (capture fiche-boisson sans Leaflet, 23/12)
-- branche:
-- preuve:
+- branche: auto/t-041
+- preuve: outils/essai-fiche-sans-carte.mjs rouge avant (6/11 : feuille vide 0 magasin, toast en double), vert ×3 après (12/12) ; branché dans pages.yml
+Mesure (28/12) : la liste ne se remplissait JAMAIS (exploreLoadStores part des bords de la carte, absente) ; la bulle
+« Chargement… » revenait parfois parce que la feuille, posée après l'échec, la rallumait. Corrigé : liste chargée sans
+carte (exploreListeSansCarte, même requête, mêmes filtres, rayon 5 km), bulle tenue éteinte, toast de la mini-carte tu
+quand la carte Explorer est ouverte (elle dit déjà l'échec). Reste : la mini-carte de la fiche, une fois revenu, est un
+rectangle vide sans message (non mesuré, hors de cette tâche).
 Leaflet injoignable (première ouverture sans réseau) : « La carte n'a pas pu se charger » au centre ET « Carte
 indisponible — vérifie ta connexion » en bas ; la feuille « Magasins autour de toi » dit « Chargement… ». Mesurer d'abord
 combien de temps « Chargement… » reste ; attendu : un seul message, et la liste des magasins réellement montrée,

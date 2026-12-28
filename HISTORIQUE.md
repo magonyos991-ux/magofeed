@@ -1193,3 +1193,8 @@ captures-ecrans.mjs capture enfin la vraie fiche boisson (#s-results) : avant, �
 en arrière-plan ne fausse pas les comptes) et essai-recherche-rendu (le retour d'une fiche ne reconstruit pas la liste). Verts 3/3, et
 rouges chacun contre une app sabotée exprès. essai-firestore-reseau reste dehors : rouge 3/3, il cherche encore le nom du magasin sur
 l'accueil Vitrine qui ne l'affiche plus (T-045). Contre-épreuve : le scénario A de carte-fond ne rougit pas sans sa garde (T-046).
+
+28/12/2026 — T-041 : sans fond de carte (Leaflet injoignable), la carte Explorer remplit enfin sa liste de magasins : elle
+ne savait la charger qu'à partir des bords de la carte. Même requête et mêmes filtres, autour de la position. Le toast
+« Carte indisponible » de la mini-carte se tait quand la carte Explorer dit déjà l'échec, et la bulle « Chargement… » reste
+éteinte. Preuve : outils/essai-fiche-sans-carte.mjs (rouge 6/11 avant, 12/12 ×3 après), branché dans pages.yml.

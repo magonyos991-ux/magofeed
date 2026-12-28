@@ -36,6 +36,7 @@ magasin brut (« nightshop », « superette », une donnée, pas une phrase) et 
 État : `fiche-boisson-*` quand Leaflet n'arrive pas (première ouverture sans réseau). Au centre « La carte n'a pas pu
 se charger », en bas le message « Carte indisponible — vérifie ta connexion » (deux fois la même chose), et la feuille
 « Magasins autour de toi » affiche « Chargement… » (mesuré à 1,8 s) alors que l'en-tête dit « la liste reste accessible ».
+**Corrigé le 28/12/2026 (T-041)** : liste remplie sans carte, un seul message, bulle éteinte.
 
 ### E5 — « (s) » et « autour de toi » sans position → T-042
 « 12 magasin(s) autour de toi » (liste de la carte), « 0 découverte(s) acceptée(s) · 0 confirmation(s) »

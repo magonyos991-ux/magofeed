@@ -18427,7 +18427,17 @@ function renderMap(){
        apres une attente infinie (voir sa definition). */
     ensureCluster(function(){ initLeafletMap(lat,lng); });
   }, function(){
-    try{ toast("Carte indisponible \u2014 v\u00e9rifie ta connexion"); }catch(e){}
+    /* UN SEUL MESSAGE POUR UNE SEULE PANNE (T-041). Toucher une boisson ouvre
+       la fiche ET, 60 ms plus tard, la carte Explorer par-dessus. Sans fond
+       de carte, les deux le disaient : la carte Explorer au centre (« La
+       carte n'a pas pu se charger », avec Reessayer), et ce toast en bas pour
+       une mini-carte cachee DERRIERE elle. On attend que la carte Explorer
+       ait eu le temps de s'ouvrir : si elle est la, c'est elle qui parle. */
+    setTimeout(function(){
+      var _ex=document.getElementById("explore-map-host");
+      if(_ex&&_ex.style.display!=="none")return;
+      try{ toast("Carte indisponible \u2014 v\u00e9rifie ta connexion"); }catch(e){}
+    },400);
   });
   var bar=document.getElementById("gps-bar");if(bar)bar.style.display=userLat?"flex":"none";
 }
@@ -28377,7 +28387,7 @@ function exploreHideCard(){
   var card=document.getElementById("explore-store-card");
   if(card){card.classList.remove("in");card.style.display="none";}
   var status=document.getElementById("explore-status");
-  if(status)status.style.display="block";
+  if(status)status.style.display=window._exploreMapFailed?"none":"block";   // voir setExploreSheet (T-041)
   // Pas de fiche ni d'itineraire ouvert -> on peut reafficher "+ Magasin".
   if(!document.getElementById("route-banner"))setExploreFab(true);
 }
@@ -28415,7 +28425,10 @@ function setExploreSheet(state,silent){
   var chev=document.getElementById("explore-sheet-chev");
   if(chev)chev.textContent=state==="max"?"Réduire ▼":(state==="mid"?"Tout voir ▲":"Voir la liste ▲");
   var status=document.getElementById("explore-status");
-  if(status)status.style.display=opened?"none":"block";
+  /* Carte en echec : la bulle ne dit que « Chargement… », et rien ne charge
+     plus (T-041). La feuille se pose a l'apercu APRES l'echec quand Leaflet
+     tombe en quelques millisecondes : elle ne doit pas la rallumer. */
+  if(status)status.style.display=(opened||window._exploreMapFailed)?"none":"block";
   if(typeof setExploreFab==="function")setExploreFab(!opened);
   try{renderInStockArrows();}catch(e){} // masque/affiche les flèches selon l'état de la liste
   if(!silent){try{playSound("pop");}catch(e){}}
@@ -29883,6 +29896,59 @@ function exploreShowMapFailure(){
   try{ exploreSetHeader(null,null); }catch(e){}
   var st=document.getElementById("explore-status");
   if(st)st.style.display="none";
+  exploreListeSansCarte();
+}
+/* LA LISTE TIENT LA PROMESSE DE L'EN-TETE (T-041). L'en-tete dit « Carte
+   indisponible — la liste reste accessible », et le bouton « Voir la liste
+   des magasins » y mene. Mais la liste ne se remplissait QUE dans
+   exploreLoadStores, qui part des bords de la carte (exploreMap.getBounds) :
+   sans Leaflet, pas de carte, pas de bords, et la feuille restait vide pour
+   toujours (tour des etats du 23/12, pilotage/ETATS.md E4). On demande donc
+   la zone autour du meme centre que la carte aurait pris (position partagee,
+   sinon la mienne), par le meme chemin (fbQueryZone, boisson designee), et on
+   la passe aux memes filtres et a la meme liste que la carte. Sans position
+   ni centre : les magasins deja connus (STORES), plutot que rien. */
+var MAGO_RAYON_SANS_CARTE=5;   // km : un quartier large, la carte s'ouvrait a l'echelle de la rue
+function exploreListeSansCarte(){
+  var _seq=(window._exploreSansCarteSeq=(window._exploreSansCarteSeq||0)+1);
+  var f=window._exploreFocus;
+  var lat=(f&&isFinite(f.lat))?f.lat:((typeof userLat==="number"&&userLat)?userLat:null);
+  var lng=(f&&isFinite(f.lng))?f.lng:((typeof userLng==="number"&&userLat)?userLng:null);
+  var did=exploreFilter?exploreFilter.drinkId:null;
+  var q;
+  try{
+    q=(lat!=null&&lng!=null&&window.fbQueryZone)
+      ?magoAttendre(window.fbQueryZone(lat,lng,MAGO_RAYON_SANS_CARTE,did))
+      :Promise.resolve((STORES||[]).slice());
+  }catch(e){ q=Promise.resolve((STORES||[]).slice()); }
+  q.then(function(list){
+    /* Une autre ouverture (ou un Reessayer qui a reussi) a pris la main. */
+    if(_seq!==window._exploreSansCarteSeq||!window._exploreMapFailed)return;
+    list=(list||[]).slice();
+    try{list.forEach(_stripAutoDrinks);}catch(e){}
+    if(typeof userLat==="number"&&userLat&&typeof _distM==="function"){
+      list.forEach(function(s){
+        if(typeof s.lat==="number"&&typeof s.lng==="number")s.dist=Math.round(_distM(userLat,userLng,s.lat,s.lng));
+      });
+    }
+    if(exploreFilter){
+      var _did=exploreFilter.drinkId;
+      list.forEach(function(s){ try{ s._hasDrink=magasinALaBoisson(s,_did); }catch(e){ s._hasDrink=false; } });
+    }
+    window._exploreRawList=list;
+    var vue=list;
+    try{ vue=exploreApplyChips(list); }catch(e){}
+    try{ renderExploreChips(); }catch(e){}
+    try{ renderExploreSheet(exploreFilter?vue.filter(function(s){return s._hasDrink;}):vue); }catch(e){}
+    /* L'en-tete garde « Carte indisponible — la liste reste accessible » :
+       exploreSetHeader le tranche tant que _exploreMapFailed est vrai. */
+    try{ exploreSetHeader(null,null); }catch(e){}
+    var st2=document.getElementById("explore-status");
+    if(st2)st2.style.display="none";
+  },function(){
+    if(_seq!==window._exploreSansCarteSeq)return;
+    try{ renderExploreSheet([]); }catch(e){}
+  });
 }
 function exploreOpenSheetFull(){
   try{ setExploreSheet("max"); }catch(e){}
