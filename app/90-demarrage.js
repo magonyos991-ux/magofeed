@@ -174,7 +174,7 @@ try{
        est la derniere de index.html), donc la fonction est la. */
     var incomingPseudo=d.pseudo?pseudoPropre(d.pseudo):null;
     if(!incomingPseudo)incomingPseudo=null;
-    if(incomingPseudo==="Magonyos"&&localStorage.getItem("magoFounder")!=="1")incomingPseudo=null; // heritage de l'ancien defaut : on n'adopte pas
+    if(incomingPseudo==="Magonyos"&&localStorage.getItem("magoFounder")!=="1"){incomingPseudo=null;window._pseudoEnAttente="Magonyos";} // heritage de l'ancien defaut : on n'adopte pas
     if(incomingPseudo&&incomingPseudo!==userPseudo){
       userPseudo=incomingPseudo;
       try{localStorage.setItem("magopseudo",userPseudo);}catch(err){}
@@ -359,6 +359,11 @@ try{
     // pour le fondateur dans les notifs et le classement. Le fondateur (admin)
     // recoit un marqueur et garde son pseudo ; les autres sont regeneres.
     try{
+      /* Le fondateur, sur un telephone neuf : son profil arrive souvent AVANT ce
+         verdict, « Magonyos » etait alors refuse et le pseudo tire au sort
+         prenait sa place dans son propre compte. */
+      if(isAdmin&&window._pseudoEnAttente){userPseudo=window._pseudoEnAttente;localStorage.setItem("magopseudo",userPseudo);applyPseudoDisplays();}
+      window._pseudoEnAttente=null;
       if(isAdmin){localStorage.setItem("magoFounder","1");setTimeout(maybeFounderRecap,3500);}
       else if(userPseudo==="Magonyos"&&localStorage.getItem("magoFounder")!=="1"){
         userPseudo=generatePseudo();
