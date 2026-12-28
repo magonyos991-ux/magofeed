@@ -1232,3 +1232,8 @@ Suppression de compte : elle restait figée et les données restaient en ligne (
 session a changé). Les effacements passent par l'API REST avec le jeton pris avant. Mesuré sur le site de test.
 Régression du 24/12 corrigée avant toute mise en production : le plafond de slimStores, devenu effectif, retirait les magasins
 au-delà de 4 000 dans une zone dense (4 000 affichés sur 4 628). Attrapée par essai-demarrage-leger (1e, 2a, 2f).
+
+27/12/2026 — T-037 : deux essais remis au vert par T-010 entrent au déploiement (pages.yml) : essai-carte-fond (la carte qui se repeint
+en arrière-plan ne fausse pas les comptes) et essai-recherche-rendu (le retour d'une fiche ne reconstruit pas la liste). Verts 3/3, et
+rouges chacun contre une app sabotée exprès. essai-firestore-reseau reste dehors : rouge 3/3, il cherche encore le nom du magasin sur
+l'accueil Vitrine qui ne l'affiche plus (T-045). Contre-épreuve : le scénario A de carte-fond ne rougit pas sans sa garde (T-046).
