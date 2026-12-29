@@ -264,6 +264,33 @@ const mesure=(pg)=>pg.evaluate(()=>{
   verifier("C : temoin sans rechargement",res.temoin.menu&&res.temoin.tap1===1,JSON.stringify(res.temoin));
   await pg.context().close();
 }
+/* ── D : les deux gestes d'Ilias sur son iPhone (29/12/2026), et ce que ses captures montraient ── */
+{
+  const {pg}=await page(nav,{overpassDelai:100});
+  await pg.route(/overpass|maps\.mail\.ru|kumi\.systems/,r=>r.abort());
+  await pg.route(/route\/v1/,r=>{const c=r.request().url().match(/(-?[\d.]+),(-?[\d.]+);(-?[\d.]+),(-?[\d.]+)/).slice(1).map(Number);
+    r.fulfill({contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({code:"Ok",routes:[{distance:640,duration:480,geometry:{type:"LineString",coordinates:[[c[0],c[1]],[c[2],c[3]]]},legs:[{steps:[]}]}]})});});
+  const c=await pg.evaluate(async()=>{const d=ms=>new Promise(r=>setTimeout(r,ms));document.body.classList.add("dark");openExploreMap({});await d(2200);exploreMap.setView([48.857,2.351],17,{animate:false});await d(2500);
+    const r=[...document.querySelectorAll("#explore-map .leaflet-marker-icon")].filter(e=>e.querySelector(".mago-dot,.mago-pin-head")).map(e=>e.getBoundingClientRect()).filter(r=>r.top>300&&r.top<520&&r.left>90&&r.left<300)[0];return r&&{x:r.left+r.width/2,y:r.top+r.height/2};});
+  if(!c)verifier("D : un magasin sous le doigt",false);
+  else{
+    await pg.mouse.move(c.x,c.y);await pg.mouse.down();await pg.waitForTimeout(1000);
+    const m=await pg.evaluate(()=>{const e=[...document.querySelectorAll("#pin-menu [data-cle]")];const lum=x=>{const v=x.match(/[\d.]+/g).slice(0,3).map(n=>{n/=255;return n<=.03928?n/12.92:Math.pow((n+.055)/1.055,2.4);});return .2126*v[0]+.7152*v[1]+.0722*v[2];};
+      const s=e[0]&&getComputedStyle(e[0]),a=s&&lum(s.color),b=s&&lum(s.backgroundColor);return {n:e.length,contraste:s?(Math.max(a,b)+.05)/(Math.min(a,b)+.05):0};});
+    await pg.mouse.up();await pg.waitForTimeout(900);
+    verifier("D : appui long, quatre actions",m.n===4,"n="+m.n);
+    verifier("D : icones bien lisibles en sombre (7:1)",m.contraste>=7,m.contraste.toFixed(1)+":1");
+    await pg.mouse.click(c.x,c.y);await pg.waitForTimeout(3500);
+    const t=await pg.evaluate(()=>{const b=[...document.querySelectorAll("[role=button]")].find(e=>/^GPS/.test(e.textContent)&&e.offsetWidth);const q=document.getElementById("explore-city-q"),s=getComputedStyle(q),x=document.createElement("canvas").getContext("2d");x.font="16px "+s.fontFamily;
+      return {gps:b&&b.textContent,fleche:!!(b&&b.querySelector("svg")),duree:/640 m.*8 min/.test(document.body.textContent),texte:Math.round(x.measureText(q.placeholder).width),place:Math.round(q.offsetWidth-3-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight))};});
+    verifier("D : appui simple, distance et duree",t.duree);
+    verifier("D : fleche GPS dessinee, jamais un emoji",t.gps==="GPS"&&t.fleche,JSON.stringify(t.gps));
+    verifier("D : le texte de recherche tient en entier",t.texte<=t.place,t.texte+" px pour "+t.place);
+    const f=await pg.evaluate(async()=>{msgAmisPourPartage=()=>[{}];msgAutreDe=()=>"V";msgMe=()=>"U";partagerMagasinAmis(STORES[0]);await new Promise(r=>setTimeout(r,500));const w=s=>Math.round(document.querySelector("#share-store "+s).getBoundingClientRect().width);return [w(".msg-intro"),w(".msg-opt")];});
+    verifier("D : l'encadre du magasin a la largeur de la liste",f[0]===f[1],f.join(" / "));
+  }
+  await pg.context().close();
+}
 console.log("\n  UN REPEINT DE FOND ABIME-T-IL CE QU'ON REGARDE ?\n");
 let ko=0;
 for(const [nom,ok,det] of etapes){
