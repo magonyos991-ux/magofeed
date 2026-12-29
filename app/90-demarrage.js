@@ -198,6 +198,7 @@ try{
     // fier à eux (fête un niveau gagné pendant que l'app était fermée).
     window._statsReady=true;
     updateProfileStats();
+    try{rattraperDecouvertes();}catch(err){}
   });
   window.addEventListener("fbAuthChanged", function(e) {
     updateAccountUI(e.detail);
@@ -216,7 +217,9 @@ try{
     promoted.forEach(function(n){
       if(awardOnce("promo:"+(n.docId||n.drinkId||n.barcode||n.title),FOREVER)){
         userStats.pts+=PROMO_REWARD;
-        userStats.discAccepted=(userStats.discAccepted||0)+1;
+        /* Deja comptee sur la liste elle-meme ? Alors la notification n'ajoute rien. */
+        var acc=decouvertesAcceptees();
+        userStats.discAccepted=acc>=0?Math.max(userStats.discAccepted||0,acc):(userStats.discAccepted||0)+1;
         earned+=PROMO_REWARD;
       }
     });
@@ -256,6 +259,8 @@ try{
     /* On FUSIONNE au lieu de remplacer : sinon une trouvaille ajoutee il y a
        trente secondes disparait de l'ecran des que le serveur repond. */
     if(e.detail && e.detail.length) DISCOVERIES=fusionnerDecouvertes(e.detail);
+    window._decouvertesLues=true;
+    try{rattraperDecouvertes();}catch(err){}
     renderDiscoveries();
   });
   window.addEventListener("fbScanCountsLoaded", function(e) {

@@ -1254,3 +1254,5 @@ calculés par le serveur, étaient justes. Un geste fait avant l'arrivée du pro
 l'appareil par-dessus le compte (reproduit : outils/essai-profil-connexion.mjs, 3 rouges avant). Désormais on n'écrit pas un
 profil qu'on n'a pas lu. « Magonyos » attend aussi le verdict admin au lieu d'être remplacé. Les compteurs déjà perdus ne
 reviennent pas seuls.
+
+- **29/12/2026 — Compte d'Ilias réparé, et deux compteurs du profil qui mentaient.** Sur son accord (« oui tout »), après sauvegarde relue dans `_meta/` : pseudo « Magofeed Admin », 84 confirmations et 9 signalements remis sur son compte Gmail (points intacts, 663) ; l'ancien compte anonyme du même nom supprimé. Ensuite, « Scans » et « Découvertes » affichaient 0 alors que le compte en contient 32 et 26 : la base des scans se figeait avant le retour du journal, et les découvertes comptaient les notifications lues. Le profil compte désormais le journal et les découvertes elles-mêmes. Preuve : `outils/essai-profil-connexion.mjs`, épreuves 5 à 8.

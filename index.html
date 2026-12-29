@@ -8113,6 +8113,7 @@ window.fbChargerScans = async function() {
     await Promise.all(envois);
     try { if (typeof window.renderScanHistory === "function") window.renderScanHistory(); } catch (e) {}
     try { if (typeof window.renderProfileScans === "function") window.renderProfileScans(); } catch (e) {}
+    try { if (window._statsReady && typeof window.updateProfileStats === "function") window.updateProfileStats(); } catch (e) {}
     return ajouts;
   } catch (e) { console.warn("scan load:", e); return 0; }
 };
@@ -33692,7 +33693,27 @@ function noterScanReel(cle){try{var s=lireJSON("magoScansReels",{});s[cle]=(s[cl
 function scansAcquis(){
   var base=null;try{base=localStorage.getItem("magoScanBase");}catch(e){}
   if(base===null){base=String(Object.keys(scanCounts||{}).length);try{localStorage.setItem("magoScanBase",base);}catch(e){}}
-  return (Number(base)||0)+Object.keys(lireJSON("magoScansReels",{})).length;
+  /* LE JOURNAL REVENU DU COMPTE COMPTE AUSSI (29/12/2026). La base se fige au
+     premier affichage, avant que les scans du compte soient rapatries : sur un
+     telephone neuf, 32 scans retrouves et « 0 » affiche. Jamais moins que les
+     codes differents du journal ; un maximum, pas une somme, car un scan fait
+     ici est deja dans les deux. */
+  var codes={};(window.scanHist||[]).forEach(function(e){if(e&&e.code!=null)codes[codeNu(e.code)]=1;});
+  return Math.max((Number(base)||0)+Object.keys(lireJSON("magoScansReels",{})).length,Object.keys(codes).length);
+}
+/* TES DECOUVERTES ACCEPTEES SE COMPTENT SUR LES DECOUVERTES (29/12/2026).
+   Le chiffre montait d'un a chaque notification lue : une notification jamais
+   ouverte ici, ou un profil ecrase, et 26 boissons acceptees affichaient « 0 ».
+   Rend -1 tant qu'on ne sait pas (pas de compte, liste pas encore la). */
+function decouvertesAcceptees(){
+  var u=window.fbCompteReel?window.fbCompteReel():null;
+  if(!u||!window._decouvertesLues)return -1;
+  return (DISCOVERIES||[]).filter(function(x){return x&&x.by===u&&x.promoted===true;}).length;
+}
+function rattraperDecouvertes(){
+  var n=decouvertesAcceptees();
+  if(!window._statsReady||n<=(userStats.discAccepted||0))return;
+  userStats.discAccepted=n;updateProfileStats();
 }
 /* Une ligne du classement. « x » ne disait pas quoi : on ecrit « vues ». */
 function _ligneTendance(d,i,n){
