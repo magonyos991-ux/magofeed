@@ -13153,24 +13153,47 @@ function normFamilyTxt(s){
   t=t.replace(/\b(?:sans sucres?|zero sucres?|no sugar|sugar ?free|zero)\b/g," zero ");
   return t.replace(/\s+/g," ").trim();
 }
+/* ══ « UN NOUVEAU FORMAT DE… » : SEULEMENT SI C'EST VRAIMENT LA MEME (29/12/2026) ══
+   L'app acceptait une fiche des que tous ses mots se trouvaient QUELQUE PART
+   dans le nom scanne, et la marque comme un morceau de texte. « Pago Nectar Bio
+   Abricot » devenait « Pago Abricot », et la marque « U » allait avec toute
+   marque contenant un u (« Auchan Cola zero » -> « U Cola zero »). Mesure :
+   chaque boisson du catalogue cachee tour a tour puis « scannee » avec un code
+   inconnu, 841 sur 4 450 recevaient une autre boisson.
+   Desormais : meme marque, en mots entiers, et les MEMES mots une fois retires
+   la marque, le contenant et les mots qui ne distinguent rien. Un mot de plus
+   ou de moins, et l'app demande (renderBrandKinChoice) au lieu d'affirmer. */
+var MOTS_NEUTRES={};["cl","ml","l","litre","litres","canette","canettes","can","cans","bouteille","bouteilles","bottle","pet","verre","pack","brique","boite","lot","x","format","gout","saveur","flavour","flavor","flavored","flavoured","taste","boisson","drink","gazeuse","gazeux","rafraichissante","original","classic","classique","regular","le","la","les","de","du","des","d","au","aux","a","the","with","avec","et","and","of","en","in"].forEach(function(m){MOTS_NEUTRES[m]=1;});
+function _motsFamille(nom,marque){
+  var t=" "+normFamilyTxt(nom).replace(/(\d+)\s*[.,]\s*(\d+)/g,"$1$2").replace(/[^a-z0-9\u0080-\uffff]+/g," ").replace(/\s+/g," ").trim()+" ";
+  t=t.replace(/ (?:energisante?|energetique|energizing) /g," energy ");   // « Coca-Cola Energy » n'est pas un Coca-Cola : ce mot-la compte
+  t=t.replace(/ \d+ ?x(?= ?\d)/g," ").replace(/ \d+ ?(?:cl|ml|l|litres?)(?= )/g," ");
+  if(marque){
+    t=t.split(" "+marque+" ").join("  ");
+    var colle=marque.replace(/ /g,"");if(colle!==marque)t=t.split(" "+colle+" ").join("  ");
+  }
+  var vus={};
+  t.split(" ").forEach(function(m){if(m&&!MOTS_NEUTRES[m])vus[m.length>3?m.replace(/s$/,""):m]=1;});
+  return Object.keys(vus).sort().join(" ");
+}
 function findFamilyDrink(offName,offBrand){
   var n=normFamilyTxt(offName||""),b=normFamilyTxt(offBrand||"");
   if(!n)return null;
-  var best=null,bestScore=0;
+  /* La marque la plus precise : « coca cola », pas « cola ». */
+  var marque="";
+  if(b)DRINKS.forEach(function(d){
+    var db=normFamilyTxt(d.brand||"");
+    if(db&&db.length>marque.length&&(" "+b+" ").indexOf(" "+db+" ")!==-1)marque=db;
+  });
+  if(b&&!marque)return null;
+  var best=null,bestScore=0,lus={};
   DRINKS.forEach(function(d){
-    var dn=normFamilyTxt(d.name),db=normFamilyTxt(d.brand||"");
-    if(db&&b&&b.indexOf(db)===-1&&db.indexOf(b)===-1)return; // marques etrangeres
-    // tous les mots significatifs du nom catalogue doivent etre dans la fiche
-    var toks=dn.split(" ").filter(function(t){return t.length>1;});
-    if(!toks.length)return;
-    var hit=toks.every(function(t){return n.indexOf(t)!==-1;});
-    if(!hit)return;
-    // Garde-fou variantes : "Fanta Mangue SANS SUCRES" n'est PAS un format
-    // du Fanta Mangue — un mot de variante en trop = produit different
-    var extras=n.split(" ").filter(function(t){return t.length>1&&toks.indexOf(t)===-1;});
-    var hasVariantExtra=extras.some(function(t){return OFF_VARIANT_WORDS.indexOf(t)!==-1;});
-    if(hasVariantExtra)return;
-    var score=toks.length+(db&&(b.indexOf(db)!==-1||db.indexOf(b)!==-1)?2:0);
+    var db=normFamilyTxt(d.brand||"");
+    if(marque&&db!==marque)return;
+    if(!marque&&db&&(" "+n+" ").indexOf(" "+db+" ")===-1)return;   // marque inconnue : le nom doit la dire
+    var lu=lus[db]!==undefined?lus[db]:(lus[db]=_motsFamille(offName,db));
+    if(_motsFamille(d.name,db)!==lu)return;
+    var score=normFamilyTxt(d.name)===n?1000:1+db.length;
     if(score>bestScore){bestScore=score;best=d;}
   });
   return best;
@@ -13211,12 +13234,6 @@ function confirmFamilyFormat(family,barcode,fmt){
   playSound("win");
   toast(trh("Format ajouté à {n} · merci",{n:family.name}));
 }
-function hasVariantExtras(offName,candidate){
-  var n=normFamilyTxt(offName||"");
-  var toks=normFamilyTxt(candidate.name).split(" ").filter(function(t){return t.length>1;});
-  var extras=n.split(" ").filter(function(t){return t.length>1&&toks.indexOf(t)===-1;});
-  return extras.some(function(t){return OFF_VARIANT_WORDS.indexOf(t)!==-1;});
-}
 /* ══ LE GARDE-FOU SE TAISAIT SUR 57 FICHES, ET POUR RIEN ════════════════
    Cette fonction cherchait chaque marque du catalogue comme un simple MORCEAU
    de texte dans « marque + nom ». Un morceau, pas un mot. Elle trouvait donc :
@@ -13251,7 +13268,7 @@ function findBrandFamily(offBrand,offName){
        « KA », « Nu » ne correspondent plus qu'a un mot isole. Mesure : le
        plancher a deux lettres fait passer la couverture de 98 a 99 %, et
        REDUIT le nombre de listes qui proposent la mauvaise marque (5 -> 3). */
-    if(db.length<2)return;
+    if(db.length<2&&db!==marqueProduit)return;
     if(cadre.indexOf(" "+db+" ")===-1)return;   // mots entiers, pas un morceau
     (parMarque[db]=parMarque[db]||[]).push(d);
   });
@@ -14042,8 +14059,9 @@ function onBarcodeDetected(r){
             // Le piege Red Bull Peche Blanche : marque connue + UN seul candidat
             // MAIS des mots de variante (peche, blanche, edition...) -> ce n'est
             // PAS un format, c'est une autre boisson. On demande, jamais en silence.
-            if(brandKin.length===1&&!hasVariantExtras(best.name,brandKin[0])){family=brandKin[0];}
-            else if(brandKin.length>=1){
+            // Un seul candidat ne prouve rien non plus : « Reign Melon Mania »
+            // recevait « Reign Orange Dreamsicle ». On demande toujours.
+            if(brandKin.length>=1){
               /* Il y avait ici un plafond a 10 : au-dela, aucun ecran ne
                  s'affichait. Or ce sont justement les grandes marques qui
                  depassent 10 (Fanta 24, Monster 22, Red Bull 20) — 224 boissons
@@ -26938,12 +26956,6 @@ function addDiscovery(name,brand,barcode,cat){
   } else {
     // Anti-doublon : le nom tape correspond a une boisson du catalogue ?
     var kin=findFamilyDrink(name,brand);
-    if(!kin){
-      var bkList=findBrandFamily(brand,name)||[];
-      // uniquement si la marque n'a QU'UNE boisson au catalogue : a plusieurs,
-      // le choix est ambigu, on laisse creer la decouverte
-      if(bkList.length===1&&!hasVariantExtras(name,bkList[0]))kin=bkList[0];
-    }
     /* Si la personne vient justement de dire « ce n'est pas ce produit », lui
        reposer la question — avec OK comme bouton par defaut — annulerait son
        desaveu d'un tap. On ne repropose jamais une fusion refusee. */
