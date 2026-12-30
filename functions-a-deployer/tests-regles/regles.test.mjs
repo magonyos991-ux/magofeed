@@ -1224,6 +1224,45 @@ await doit('legitime : la boisson y est bien',
 await doit('bloque : sur ce magasin aussi, on ne retire pas',
   ()=>assertFails(updateDoc(doc(m,'stores','o111'),{drinks:arrayRemove(42)})));
 
+/* ── IDENTITE : nom libre, @identifiant unique, comptes durables (30/12/2026) ── */
+{
+  const fan=env.authenticatedContext('fan',{firebase:{sign_in_provider:'anonymous',identities:{}}}).firestore();
+  const lie=env.authenticatedContext('lie',{email:'lie@essai.test',firebase:{sign_in_provider:'anonymous',identities:{email:['lie@essai.test']}}}).firestore();
+  const u1=env.authenticatedContext('u1').firestore(), u2=env.authenticatedContext('u2').firestore();
+  const prendre=(db,uid,h,plus={})=>{ const b=writeBatch(db); b.set(doc(db,'identifiants',h),{uid,at:serverTimestamp()});
+    b.set(doc(db,'users',uid),{pseudo:'Nom '+uid,identifiant:h,identifiantLe:serverTimestamp(),...plus},{merge:true}); return b.commit(); };
+  await doit('legitime : prendre un identifiant libre', ()=>assertSucceeds(prendre(u1,'u1','papa_test')));
+  await doit('bloque : prendre celui d un autre', ()=>assertFails(prendre(u2,'u2','papa_test')));
+  await doit('bloque : l afficher sans le posseder', ()=>assertFails(setDoc(doc(u2,'users','u2'),{pseudo:'X',identifiant:'papa_test',identifiantLe:serverTimestamp()})));
+  await doit('bloque : en reserver un sans le porter', ()=>assertFails(setDoc(doc(u2,'identifiants','reserve1'),{uid:'u2',at:serverTimestamp()})));
+  await doit('bloque : en creer un au nom d un autre', ()=>assertFails(setDoc(doc(u2,'identifiants','autre1'),{uid:'u1',at:serverTimestamp()})));
+  for(const h of ['Papa','ab','1papa','a-b','a'.repeat(21)]) await doit('bloque : forme invalide '+h.slice(0,8), ()=>assertFails(prendre(u2,'u2',h)));
+  for(const h of ['magofeed','magofeed_admin','mag0f33d','admin','support_fr','magonyos']) await doit('bloque : identifiant officiel '+h, ()=>assertFails(prendre(u2,'u2',h)));
+  await doit('legitime : l administrateur prend magofeed', ()=>assertSucceeds(prendre(ad,ADMIN,'magofeed',{pseudo:'Magofeed Admin'})));
+  await doit('bloque : en changer avant trente jours', ()=>assertFails(prendre(u1,'u1','papa_deux')));
+  await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'users','u1'),{identifiantLe:Timestamp.fromMillis(Date.now()-31*864e5)}));
+  await doit('legitime : en changer apres trente jours', ()=>assertSucceeds(prendre(u1,'u1','papa_deux')));
+  await doit('bloque : reprendre l ancien identifiant de quelqu un', ()=>assertFails(prendre(u2,'u2','papa_test')));
+  await doit('bloque : effacer son identifiant en gardant son profil', ()=>assertFails(deleteDoc(doc(u1,'identifiants','papa_deux'))));
+  await doit('legitime : lire a qui est un identifiant', ()=>assertSucceeds(getDoc(doc(anon,'identifiants','papa_deux'))));
+  await doit('bloque : aspirer l annuaire', ()=>assertFails(getDocs(collection(u2,'identifiants'))));
+  for(const n of ['Magofeed Admin','magofeed','M@go feed','Admin','Support Magofeed','Magonyos']) await doit('bloque : nom officiel '+n, ()=>assertFails(setDoc(doc(u2,'users','u2'),{pseudo:n})));
+  for(const n of ['Papa','Administre','Supporter du Nord','Zoé 🍹']) await doit('legitime : nom libre '+n, ()=>assertSucceeds(setDoc(doc(u2,'users','u2'),{pseudo:n},{merge:true})));
+  await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'users','vieux'),{pseudo:'Magofeed Admin',confirms:1}));
+  const v=env.authenticatedContext('vieux').firestore();
+  await doit('legitime : un ancien profil au nom devenu reserve ecrit toujours', ()=>assertSucceeds(setDoc(doc(v,'users','vieux'),{pseudo:'Magofeed Admin',confirms:2},{merge:true})));
+  await doit('bloque : se declarer compte officiel', ()=>assertFails(setDoc(doc(u2,'users','u2'),{officiel:true},{merge:true})));
+  await doit('legitime : un anonyme garde un profil', ()=>assertSucceeds(setDoc(doc(fan,'users','fan'),{pseudo:'Invite'})));
+  await doit('bloque : un anonyme prend un identifiant', ()=>assertFails(prendre(fan,'fan','fantome')));
+  const dem=(x,y)=>({members:[x,y].sort(),requestBy:x,state:'request',createdAt:serverTimestamp(),at:serverTimestamp()}), pid=(x,y)=>[x,y].sort().join('_');
+  await doit('bloque : un anonyme demande un ami', ()=>assertFails(setDoc(doc(fan,'amis',pid('fan','u1')),dem('fan','u1'))));
+  await doit('legitime : un compte lie apres coup demande un ami', ()=>assertSucceeds(setDoc(doc(lie,'amis',pid('lie','u1')),dem('lie','u1'))));
+  await doit('legitime : et prend un identifiant', ()=>assertSucceeds(prendre(lie,'lie','lie_ok')));
+  const conv=(x,y)=>({members:[x,y].sort(),createdBy:x,createdAt:serverTimestamp(),state:'request',requestBy:x,reqCount:0,lastAt:serverTimestamp(),unread:{[x]:0,[y]:0}});
+  await doit('bloque : un anonyme ouvre une conversation', ()=>assertFails(setDoc(doc(fan,'conversations',pid('fan','u1')),conv('fan','u1'))));
+  await doit('legitime : supprimer son compte libere l identifiant', async()=>{ await assertSucceeds(deleteDoc(doc(lie,'users','lie'))); await assertSucceeds(deleteDoc(doc(lie,'identifiants','lie_ok'))); });
+}
+
 R.forEach(r=>console.log(r[0],'|',r[1]));
 console.log('\n'+(R.length-ko)+'/'+R.length+' conformes');
 await env.cleanup();

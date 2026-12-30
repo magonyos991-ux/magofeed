@@ -40,6 +40,21 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
     function isSelf(uid) { return isSignedIn() && request.auth.uid == uid; }
+    /* UN COMPTE QU'ON RETROUVE. Une session anonyme ne vit que dans la memoire
+       d'une icone : la reinstaller, c'est changer d'identite (mesure le
+       30/12/2026 avec le pere du fondateur). Un compte lie apres coup porte une
+       adresse dans son jeton, meme si le fournisseur y reste « anonymous ». */
+    function compteReel() {
+      return isSignedIn() && ('email' in request.auth.token
+        || request.auth.token.firebase.sign_in_provider != 'anonymous');
+    }
+    /* Les noms que seule l'equipe porte. Neuf inconnus s'appelaient « Magofeed
+       Admin » dans la vraie base. */
+    function nomOfficiel(n) {
+      return n.lower().matches('.*m[a4@]g[o0][^a-z0-9]*f[e3][^a-z0-9]*[e3][^a-z0-9]*d.*')
+        || n.lower().matches('.*magonyos.*')
+        || n.lower().matches('(admin|administrateur|administrator|moderateur|modérateur|moderator|support|officiel|official)([^a-z].*)?');
+    }
     // Clés modifiées par une mise à jour
     function changed() {
       return request.resource.data.diff(resource.data).affectedKeys();
@@ -95,6 +110,8 @@ service cloud.firestore {
                  du navigateur. Inoffensif tant que rien ne le lisait ; une
                  porte ouverte sur le classement des l'instant ou on le lit. */
               'pts',
+              /* La marque « compte officiel » : posee par le serveur seul. */
+              'officiel',
               'refPoints','refCount','refAt','refCode'];
     }
     /* Le langage des regles ne sait pas boucler : on verifie chaque case a la
@@ -180,11 +197,48 @@ service cloud.firestore {
           || (d.verre == 'myrtille'  && pts >= 1200)
           || (d.verre == 'legende'   && pts >= 2500)));
     }
+    /* L'@IDENTIFIANT UNIQUE (30/12/2026). Le NOM DU DOCUMENT est l'identifiant :
+       deux personnes ne peuvent pas creer le meme document, l'unicite ne repose
+       donc sur aucune verification du client. Il ne change jamais de main : un
+       ancien identifiant reste a son proprietaire, sinon n'importe qui pourrait
+       le reprendre et recevoir ses invitations. L'uid reste la seule reference
+       des amis, messages et points ; ceci n'est qu'un annuaire. */
+    match /identifiants/{h} {
+      allow get: if true;
+      allow list: if false;                 // un annuaire, pas une liste a aspirer
+      allow create: if compteReel()
+        && h.matches('[a-z][a-z0-9_]{2,19}')
+        && (!nomOfficiel(h) || isAdmin())
+        && request.resource.data.keys().hasOnly(['uid','at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        /* Pose dans le MEME lot que le profil : personne n'en met de cote. */
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.identifiant == h;
+      allow update: if false;
+      /* A la suppression du compte seulement, quand le profil n'est plus la. */
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)));
+    }
+
     match /users/{uid} {
+      function sien(h) {
+        return h is string
+          && getAfter(/databases/$(database)/documents/identifiants/$(h)).data.uid == uid;
+      }
+      function identifiantPose() {
+        let d = request.resource.data;
+        return compteReel() && sien(d.identifiant) && d.identifiantLe == request.time;
+      }
+      function nomPermis() {
+        return !('pseudo' in request.resource.data)
+          || !nomOfficiel(request.resource.data.pseudo) || isAdmin();
+      }
       allow read: if true;
       /* Les memes interdictions qu'en modification : sinon il suffisait
          d'effacer son profil et de le recreer pour repartir sans penalite. */
       allow create: if isSelf(uid) && profilValide()
+        && nomPermis()
+        && (!request.resource.data.keys().hasAny(['identifiant','identifiantLe']) || identifiantPose())
         && !request.resource.data.keys().hasAny(champsServeur())
         /* A la creation il n'y a pas de document existant, donc pas de points :
            seules les deux teintes ouvertes a tous sont acceptees. */
@@ -212,6 +266,14 @@ service cloud.firestore {
       allow update: if isSelf(uid)
         && profilValide()
         && !changed().hasAny(champsServeur())
+        /* Un nom deja la reste valable : on ne juge que le changement, sinon les
+           profils existants ne pourraient plus rien ecrire. */
+        && (!changed().hasAny(['pseudo']) || nomPermis())
+        /* Un changement d'identifiant par mois. */
+        && (!changed().hasAny(['identifiant','identifiantLe'])
+            || (identifiantPose()
+                && (!('identifiantLe' in resource.data)
+                    || request.time > resource.data.identifiantLe + duration.value(30, 'd'))))
         && verreValide();
       allow delete: if isSelf(uid) || isAdmin();
       /* Sous-collections eventuelles (favoris, etc.) : reservees au proprietaire.
@@ -592,6 +654,7 @@ service cloud.firestore {
         && apres().requestBy == request.auth.uid
         && apres().createdAt == request.time
         && apres().at == request.time
+        && compteReel()                       // une amitie doit survivre a l'icone
         && !bloqueParLautre();
       /* Seuls l'etat et sa date bougent. members et requestBy sont figes : sans
          ca, on acceptait une demande puis on remplacait le demandeur. */
@@ -666,7 +729,7 @@ service cloud.firestore {
           || (apres().lastAt == request.time && lastMsgValide());
       }
       allow read: if estMembre();
-      allow create: if isSignedIn()
+      allow create: if compteReel()
         && apres().keys().hasOnly(['members','createdBy','createdAt','state',
                                    'requestBy','reqCount','lastAt','lastMsg','unread'])
         && apres().members is list
