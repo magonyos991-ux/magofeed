@@ -40342,6 +40342,8 @@ window.addEventListener("fbAmisChanged",function(e){
   try{ amisDetecterNouveaux((e && e.detail) || amisListe()); }catch(err){}
   amisRerendre();
   try{ majPastilleAmis(); }catch(err){}
+  /* Les noms d'avance : la feuille d'envoi s'ouvre une fois, elle ne se repeint pas. */
+  try{ (amisListe()||[]).forEach(function(l){ var o=amisAutre(l); if(o)msgUser(o); }); }catch(err){}
 });
 
 function renderMessages(){
@@ -40948,12 +40950,23 @@ function msgEnvoyerA(uid,msg){
 function msgAmisPourPartage(){
   var me=msgMe();
   if(!me)return [];
-  return (MSG.rows||[]).filter(function(c){
-    if(c.state==="declined")return false;
-    if(c.state==="request"&&c.requestBy!==me)return false;
+  var vus={};
+  var gens=(MSG.rows||[]).filter(function(c){
     var o=msgAutreDe(c);
-    return !!o&&MSG.blocs.indexOf(String(o))===-1;
+    if(o&&c.state==="declined")vus[o]=true;
+    if(c.state==="declined"||(c.state==="request"&&c.requestBy!==me))return false;
+    if(!o||MSG.blocs.indexOf(String(o))!==-1)return false;
+    vus[o]=true;return true;
   });
+  /* UN AMI A QUI ON N'A JAMAIS ECRIT EST UN AMI (30/12/2026). La liste ne
+     montrait que les conversations : Ilias et son pere, amis depuis une minute,
+     devaient d'abord s'envoyer un message pour pouvoir s'envoyer un magasin. */
+  (amisListe()||[]).forEach(function(l){
+    var o=l.state==="ok"?String(amisAutre(l)||""):"";
+    if(!o||vus[o]||MSG.blocs.indexOf(o)!==-1)return;
+    vus[o]=true;gens.push({members:[me,o].sort(),state:"open"});
+  });
+  return gens;
 }
 /* Le partage par le systeme (iMessage, Telegram…) : c'est ce que faisait le
    bouton avant, et ca reste utile pour quelqu'un qui n'est pas sur Magofeed. */
