@@ -3747,6 +3747,8 @@ window.fbDemanderAmi = async function(uid) {
   uid = String(uid || "");
   if (!me) return { ok: false, reason: "auth" };
   if (!uid || uid === me) return { ok: false, reason: "invalid" };
+  /* Une demande doit arriver avec un nom : la fiche publique part avec elle. */
+  if (window.userStats) window.fbSyncUserStats(window.userStats);
   var pid = window.fbConvId(me, uid);
   /* LE MEME BOUTON, QUEL QUE SOIT L'ETAT DU LIEN. Un lien existe deja ? On ne
      peut pas le recreer, les regles le refusent — et l'ecran afficherait une
@@ -7245,11 +7247,7 @@ window.fbChercherJoueurs = async function(q) {
     } catch (e) {}
     if (out.length) return out;
   }
-  try {
-    var snap = await getDocs(query(collection(db, "users"),
-      orderBy("pseudo"), startAt(t), endAt(t + "\uf8ff"), limit(10)));
-    snap.forEach(function(d) { out.push(Object.assign({ uid: d.id }, d.data())); });
-  } catch (e) { console.warn("recherche joueurs:", e && e.message); }
+  out = (await window.fbSearchUsers(t)) || [];
   return out;
 };
 window.fbOffrirPoints = async function(uid, montant, motif) {
@@ -7738,29 +7736,51 @@ window.fbDeletePhotoSuggestion = async function(docId) {
    compare au caractere pres. On interroge donc pseudoLower (les profils
    synchronises depuis cette version) ET, pour les profils plus anciens, les
    graphies les plus probables du pseudo : tel quel, minuscules, Initiale. */
+/* SANS LES ACCENTS NON PLUS (30/12/2026). Ilias tapait « Phenix » et l'app
+   repondait « Aucun joueur » : seul « Phénix » marchait. Firestore ne sait pas
+   ignorer un accent ; on lui demande donc les graphies possibles du premier mot
+   (phen, phén, phèn...), puis on compare ici sans accents. Les mots suivants
+   peuvent sauter : « phenix 120 » trouve « Phénix Magnétique 120 ». */
+function _sansAccent(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
+function _graphies(mot) {
+  var V = { a: ["a", "à", "â"], e: ["e", "é", "è", "ê", "ë"], i: ["i", "î", "ï"], o: ["o", "ô", "ö"], u: ["u", "ù", "û", "ü"] }, out = [""];
+  for (var i = 0; i < mot.length; i++) {
+    var v = V[mot[i]] || [mot[i]];
+    if (out.length * v.length > 10) break;      // au-dela, le tri se fait ici
+    out = [].concat.apply([], out.map(function(p) { return v.map(function(c) { return p + c; }); }));
+  }
+  return out;
+}
 window.fbSearchUsers = async function(prefix) {
-  var p = String(prefix || "").trim();
-  if (!p) return [];
-  var low = p.toLowerCase(), cap = low.charAt(0).toUpperCase() + low.slice(1);
-  var variantes = [p, low, cap, p.toUpperCase()].filter(function(v, i, a) { return a.indexOf(v) === i; });
-  var users = collection(db, "users");
-  var requetes = [query(users, orderBy("pseudoLower"), startAt(low), endAt(low + "\uf8ff"), limit(12))]
-    .concat(variantes.map(function(v) { return query(users, orderBy("pseudo"), startAt(v), endAt(v + "\uf8ff"), limit(12)); }));
+  var mots = _sansAccent(prefix).split(/\s+/).filter(Boolean);
+  if (!mots.length) return [];
+  var brut = String(prefix || "").trim().split(/\s+/)[0], users = collection(db, "users"), requetes = [];
+  function plage(champ, v) { requetes.push(query(users, orderBy(champ), startAt(v), endAt(v + "\uf8ff"), limit(60))); }
+  var g = _graphies(mots[0]);
+  g.concat(g.indexOf(brut.toLowerCase()) === -1 ? [brut.toLowerCase()] : []).forEach(function(v) { plage("pseudoLower", v); });
+  /* Les profils d'avant n'ont que `pseudo`, avec sa majuscule. */
+  g.map(function(v) { return v.charAt(0).toUpperCase() + v.slice(1); }).concat([brut])
+    .filter(function(v, i, a) { return a.indexOf(v) === i; }).forEach(function(v) { plage("pseudo", v); });
   try {
     var snaps = await Promise.all(requetes.map(function(q) { return getDocs(q).catch(function() { return null; }); }));
-    var vus = {}, rows = [];
+    if (snaps.every(function(sn) { return sn === null; })) return null; // toutes ont echoue : panne, pas absence
+    var vus = {}, rows = [], cherche = mots.join(" ");
     snaps.forEach(function(snap) {
       if (!snap) return;
       snap.forEach(function(d) {
         if (vus[d.id]) return;
-        var x = d.data(); x.uid = d.id;
-        if (String(x.pseudo || "").toLowerCase().indexOf(low) !== 0) return;
-        vus[d.id] = true; rows.push(x);
+        var x = d.data(), n = _sansAccent(x.pseudo), nm = n.split(/\s+/);
+        if (n.indexOf(mots[0]) !== 0) return;
+        if (!mots.every(function(m) { return nm.some(function(w) { return w.indexOf(m) === 0; }); })) return;
+        x.uid = d.id; vus[d.id] = true; rows.push(x);
       });
     });
-    rows.sort(function(a, b) { return String(a.pseudo || "").localeCompare(String(b.pseudo || ""), "fr"); });
-    if (!rows.length && snaps.every(function(sn){ return sn === null; })) return null; // toutes les requetes ont echoue : panne, pas absence
-    return rows.slice(0, 12);
+    /* Le nom exact d'abord, puis les joueurs qui ont des points, puis les plus recents. */
+    function rang(x) { return (_sansAccent(x.pseudo) === cherche ? 2 : 0) + (Number(x.points) > 0 ? 1 : 0); }
+    rows.sort(function(a, b) {
+      return rang(b) - rang(a) || _msgMsBrut(b.updatedAt) - _msgMsBrut(a.updatedAt) || String(a.pseudo || "").localeCompare(String(b.pseudo || ""), "fr");
+    });
+    return rows.slice(0, 20);
   } catch (e) { console.warn("User search error:", e); return null; }
 };
 
@@ -9525,6 +9545,9 @@ function _showRaw(s){
       target.classList.add("on","s-enter");
       if(recul)_restaurerDefilement(target);
       try{majCouleurStatut();}catch(e){}
+      /* Un pseudo arrive PENDANT la transition n'etait repeint nulle part : la
+         demande recue restait « Un joueur » jusqu'au geste suivant. */
+      if(s==="amis"||s==="messages"){try{msgRerendre();}catch(e){}}
       requestAnimationFrame(function(){requestAnimationFrame(function(){target.classList.remove("s-enter");});});
     },140);
   } else if(target){
@@ -40112,7 +40135,7 @@ function renderAmis(){
     if(!(AMIS.res||[]).length){
       var v=document.createElement("div");
       v.innerHTML=msgEtatHTML("inbox",trh("Aucun joueur « {q} »",{q:sanitize(AMIS.q)}),
-        tr("La recherche porte sur le début du pseudo."));
+        tr("Vérifie le pseudo, ou demande-lui d'ouvrir son Profil dans Magofeed : il apparaîtra ici."));
       body.appendChild(v);try{traduirePage();}catch(e){}return;
     }
     AMIS.res.forEach(function(x){
@@ -40122,8 +40145,13 @@ function renderAmis(){
       var row=amisLigne(uid,u,nbSur(u.points)+" pts"+(nbSur(u.confirms)?" · "+_tr("msgConfirmsN").replace("{n}",nbSur(u.confirms)):""));
       var b=document.createElement("button");
       b.className=(et.cle==="inconnu"||et.cle==="recue")?"msg-bp":"msg-bs";
-      b.style.cssText="flex-shrink:0;min-height:36px;padding:0 13px;font-size:12px";
-      b.textContent=et.libelle||"";
+      /* Le bouton prenait la moitie de la ligne et coupait le pseudo juste avant
+         ses chiffres : quatre « Phénix Magnétiq… » impossibles a distinguer. */
+      b.style.cssText="flex:0 0 auto;min-height:44px;padding:0 13px;font-size:12px";
+      b.textContent=et.cle==="inconnu"?tr("Ajouter"):(et.libelle||"");
+      b.setAttribute("aria-label",(et.libelle||"")+" : "+(u.pseudo||""));
+      row.querySelector(".msg-name").style.whiteSpace="normal";
+      row.querySelector(".msg-prev").style.whiteSpace="normal";
       if(et.cle==="refus-essuye"){b.disabled=true;b.style.opacity=".55";}
       b.onclick=function(ev){ev.stopPropagation();amisAgir(uid);};
       row.appendChild(b);
@@ -41344,7 +41372,7 @@ function renderUserSearchList(){
         return;
       }
       if(!rows.length){
-        el.innerHTML='<div style="text-align:center;padding:30px;font-size:13px;color:var(--s3)">Aucun joueur \u00AB '+sanitize(q)+' \u00BB<br><span style="font-size:11.5px">La recherche commence par le d\u00E9but du pseudo</span></div>';
+        el.innerHTML='<div style="text-align:center;padding:30px;font-size:13px;color:var(--s3)">Aucun joueur \u00AB '+sanitize(q)+' \u00BB<br><span style="font-size:11.5px">'+tr("Vérifie le pseudo, ou demande-lui d'ouvrir son Profil dans Magofeed : il apparaîtra ici.")+'</span></div>';
         return;
       }
       rows.forEach(function(u){

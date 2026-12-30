@@ -45,6 +45,12 @@ h=h.replace(/window\.MAGO_VAPID_KEY = "[^"]*";/,'window.MAGO_VAPID_KEY = "";');
    Il tient DANS la zone de l'encoche (sous l'heure) : mesuré le 20/12 sur l'iPhone
    d'Ilias, l'ancien bandeau descendait de 18 px sous cette zone et mordait le logo. */
 h=h.replace(/<body([^>]*)>/,'<body$1><div id="mago-bandeau-test" style="position:fixed;left:0;right:0;top:0;z-index:2147483647;pointer-events:none;background:#b91c1c;color:#fff;font:800 9px/1 system-ui,sans-serif;text-align:center;box-sizing:border-box;height:max(env(safe-area-inset-top,0px),13px);display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px">VERSION DE TEST · données séparées de la vraie app</div>');
+/* INSTALLEE, L'APP DE TEST NE SE DISTINGUAIT PLUS DE LA VRAIE (30/12/2026). Le
+   pere d'Ilias l'avait sur son ecran d'accueil et cherchait son fils dans l'autre
+   base. Le nom sous l'icone le dit, et l'app installee le dit a chaque ouverture. */
+{const m=JSON.parse(readFileSync(join(OUT,"manifest.json"),"utf8"));m.name="Magofeed TEST";m.short_name="Mago TEST";writeFileSync(join(OUT,"manifest.json"),JSON.stringify(m,null,2));}
+h=h.replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*"/,'$1Mago TEST"');
+h=h.replace(/<\/body>/,`<script>(function(){try{if(!(navigator.standalone||matchMedia("(display-mode: standalone)").matches))return;var d=document.createElement("div");d.setAttribute("role","dialog");d.style.cssText="position:fixed;inset:0;z-index:2147483646;background:#b91c1c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;text-align:center;font:600 16px/1.45 system-ui,sans-serif";d.innerHTML='<div style="font-size:24px;font-weight:800">Ceci est l\u2019app de TEST</div><div>Tes amis, tes points et tes magasins sont dans la vraie app. Ici, personne ne peut te trouver.</div><a href="https://magonyos991-ux.github.io/magofeed/" style="background:#fff;color:#b91c1c;padding:14px 22px;border-radius:14px;font-weight:800;text-decoration:none">Ouvrir la vraie app</a><button style="background:none;border:1.5px solid #fff;color:#fff;padding:12px 20px;border-radius:14px;font:inherit">Continuer en test</button>';d.querySelector("button").onclick=function(){d.remove();};document.body.appendChild(d);}catch(e){}})();</script></body>`);
 /* L'EMPREINTE DE VERSION. pages.yml estampille sw.js et index.html à chaque
    déploiement ; ce script ne le faisait pas (mesuré le 18/12 : Ilias voyait
    encore, sur son iPhone, la version du 17/12 après trois déploiements). Un
