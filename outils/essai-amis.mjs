@@ -22,13 +22,13 @@ const base0 = {}; const f = (id, pseudo, plus) => { base0["users/" + id] = { pse
 [["a", 537], ["b", 211], ["c", 640], ["d", 902]].forEach(([i, n]) => f("machine" + i, "Phénix Magnétique " + n));
 f("papa", "Phénix Magnétique 120", { confirms: 0 }); f("actif", "Phénix Actif 7", { points: 80 }); f("loup", "Loup Solaire 9");
 base0["users/vieux"] = { pseudo: "Éclair Ancien", points: 3 };
-async function scene(uid, pseudo, base) {
+async function scene(uid, pseudo, base, anonyme) {
   const ctx = await nav.newContext({ locale: "fr-BE", viewport: { width: 393, height: 852 }, serviceWorkers: "block" }), pg = await ctx.newPage(); const err = []; pg.on("pageerror", e => err.push(String(e.message)));
   await pg.route("**/*", r => { const u = r.request().url(); if (u.startsWith(O + "/")) return r.continue(); if (/gstatic\.com\/firebasejs/.test(u)) return r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: faux }); return r.abort(); });
-  await pg.addInitScript(({ uid, pseudo, base }) => {
+  await pg.addInitScript(({ uid, pseudo, base, anonyme }) => {
     ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")); localStorage.setItem("magopseudo", pseudo);
     window.__base = base; window.__lectures = 0; const ecoutes = [];
-    const user = { uid, isAnonymous: true, providerData: [], getIdToken: async () => "x" };
+    const user = { uid, isAnonymous: anonyme, email: anonyme ? null : uid + "@exemple.test", providerData: anonyme ? [] : [{ providerId: "google.com" }], getIdToken: async () => "x" };
     const sd = (p, d) => ({ id: p.split("/").pop(), exists: () => !!d, data: () => d && { ...d }, metadata: {} });
     const lire = q => { let l = Object.keys(base).filter(k => k.startsWith(q.path + "/") && k.split("/").length === q.path.split("/").length + 1).map(k => [k, base[k]]);
       for (const c of q.c || []) { if (c.k === "where" && c.a[1] === "array-contains") l = l.filter(x => (x[1][c.a[0]] || []).includes(c.a[2])); else if (c.k === "where") l = l.filter(x => x[1][c.a[0]] === c.a[2]);
@@ -49,7 +49,7 @@ async function scene(uid, pseudo, base) {
       if (n === "serverTimestamp") return { seconds: 1798628000 }; if (n === "httpsCallable") return () => Promise.reject(new Error("pas de serveur")); if (n === "isSupported") return Promise.resolve(false);
       if (/^(sign|link|update|delete|add|get[A-Z].*(Token|Result|Count))/.test(n)) return Promise.reject(new Error("non joué")); return {};
     };
-  }, { uid, pseudo, base });
+  }, { uid, pseudo, base, anonyme: !!anonyme });
   await pg.goto(O + "/index.html", { waitUntil: "domcontentloaded" });
   await pg.waitForFunction(() => window.fbSearchUsers && window.__auth && window.__auth.currentUser && typeof renderAmis === "function" && typeof userStats === "object", null, { timeout: 40000 }); await pg.waitForTimeout(1200);
   return { pg, err, ctx };

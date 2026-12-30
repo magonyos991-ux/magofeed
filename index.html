@@ -486,7 +486,7 @@ try{
         <div class="ob-title">Choisis ton pseudo</div>
         <div class="ob-desc" style="margin-bottom:16px">C'est le nom qui apparaîtra sur tes contributions et au classement.</div>
         <div style="display:flex;gap:8px;width:100%;max-width:300px;align-items:center">
-          <input id="ob-pseudo" maxlength="24" autocomplete="nickname" placeholder="Ton pseudo"
+          <input id="ob-pseudo" maxlength="24" autocomplete="nickname" placeholder="Ton prénom ou un surnom"
             style="flex:1;min-width:0;padding:14px 16px;border-radius:15px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:15px;font-weight:700;font-family:inherit;outline:none;text-align:center">
           <button id="ob-des" aria-label="Un autre pseudo" title="Un autre pseudo"
             style="flex-shrink:0;width:48px;height:48px;border-radius:15px;border:1.5px solid var(--border);background:var(--app-bg);color:var(--s2);cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center">
@@ -1307,7 +1307,7 @@ try{
       <div id="amis-chercher" style="margin:0 20px 10px;display:none">
         <label class="searchbox" style="margin-bottom:0">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="var(--s3)" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="var(--s3)" stroke-width="2" stroke-linecap="round"/></svg>
-          <input id="amis-q" type="search" autocomplete="off" placeholder="Chercher un joueur par son pseudo" aria-label="Chercher un joueur par son pseudo" oninput="amisChercher()">
+          <input id="amis-q" type="search" autocomplete="off" placeholder="Nom ou @identifiant" aria-label="Nom ou @identifiant" oninput="amisChercher()">
         </label>
       </div>
       <div id="amis-body" style="padding-bottom:20px"></div>
@@ -2073,6 +2073,9 @@ async function recordGoogleLink(user) {
   /* Lier un compte ne declenche pas onAuthStateChanged : on range ses affaires
      ici, SANS attendre l'ecriture du profil juste dessous. */
   try { if (user && window.fbSynchroPerso) window.fbSynchroPerso(); } catch (e2) {}
+  /* Le jeton d'avant la liaison dit encore « anonyme », une heure durant : les
+     regles refuseraient la premiere demande d'ami d'un compte pourtant reel. */
+  try { if (user) await user.getIdToken(true); } catch (e3) {}
   try {
     if (user && user.email) {
       // On n'ecrit PAS l'adresse : users/ est lisible par tous (classement).
@@ -2130,6 +2133,7 @@ window.fbSignInWithGoogle = async function() {
         /* Session anonyme : c'est le cas normal « je me connecte sur un nouvel
            appareil ». Rien de ce qu'elle porte n'est un vrai compte. */
         if (u.isAnonymous) {
+          if (window.magoAvantBascule && !(await window.magoAvantBascule())) return null;
           if (c2) return await recordGoogleLink((await signInWithCredential(auth, c2)).user);
           try { return await recordGoogleLink((await signInWithPopup(auth, provider)).user); }
           catch (e2) { if (_popupBloquee(e2)) { await signInWithRedirect(auth, provider); return null; } throw e2; }
@@ -2206,6 +2210,12 @@ window.fbDeleteAccount = async function(motDePasse) {
      parti, les regles refusent la lecture, et il ne resterait aucun moyen
      d'effacer le nom et le telephone du dossier de certification. */
   var refsAEffacer = [doc(db, "users", uid), doc(db, "users", uid, "prive", "gouts"), doc(db, "users", uid, "prive", "favoris")];
+  try {
+    /* Apres le profil dans la liste : la regle n'efface un identifiant qu'une fois le profil parti. */
+    var mesIds = (await getDoc(doc(db, "users", uid, "prive", "identifiants"))).data();
+    ((mesIds && mesIds.liste) || []).forEach(function(h) { refsAEffacer.push(doc(db, "identifiants", String(h))); });
+    if (mesIds) refsAEffacer.push(doc(db, "users", uid, "prive", "identifiants"));
+  } catch (e) { console.warn("lecture identifiants:", e); }
   /* Le journal de scans vit SOUS le profil : effacer le profil ne l'efface pas. */
   try {
     (await getDocs(collection(db, "users", uid, "scans"))).docs.forEach(function(d) { refsAEffacer.push(d.ref); });
@@ -3741,6 +3751,28 @@ function _msgMsBrut(v) {
 window.fbEstAmi = function(uid) {
   var l = window.fbAmis.parUid[String(uid || "")];
   return !!(l && l.state === "ok");
+};
+/* ── L'@IDENTIFIANT ── un annuaire « nom -> uid », rien d'autre. L'unicite est
+   celle du nom de document : le client n'a rien a garantir. */
+window.fbIdentifiantPris = async function(h) {
+  var s = await getDoc(doc(db, "identifiants", String(h)));
+  return s.exists() && s.data().uid !== _msgUid();
+};
+window.fbPrendreIdentifiant = async function(h, nom) {
+  var u = auth.currentUser;
+  if (!u || u.isAnonymous) return { ok: false, reason: "compte" };
+  try {
+    await u.getIdToken(true);          // un compte tout juste lie porte encore son jeton d'anonyme
+    var ref = doc(db, "identifiants", h), s = await getDoc(ref);
+    if (s.exists() && s.data().uid !== u.uid) return { ok: false, reason: "pris" };
+    var lot = writeBatch(db);
+    if (!s.exists()) lot.set(ref, { uid: u.uid, at: serverTimestamp() });
+    lot.set(userDocRef(u.uid), { pseudo: nom, pseudoLower: nom.toLowerCase(), identifiant: h, identifiantLe: serverTimestamp() }, { merge: true });
+    /* La liste de tous les siens : a la suppression du compte, ils partent tous. */
+    lot.set(doc(db, "users", u.uid, "prive", "identifiants"), { liste: arrayUnion(h) }, { merge: true });
+    await lot.commit();
+    return { ok: true };
+  } catch (e) { return _msgErreur(e); }
 };
 window.fbDemanderAmi = async function(uid) {
   var me = _msgUid();
@@ -6993,6 +7025,9 @@ window.fbAjouterMotDePasse = async function(pass) {
   return await window.fbEmailSignUp(u.email, pass);
 };
 window.fbEmailSignIn = async function(email, pass) {
+  if (auth.currentUser && auth.currentUser.isAnonymous && window.magoAvantBascule && !(await window.magoAvantBascule())) {
+    var non = new Error("annule"); non.code = "auth/popup-closed-by-user"; throw non;
+  }
   var res = await signInWithEmailAndPassword(auth, email, pass);
   try { localStorage.setItem("magoHasPassword", "1"); } catch (e) {}
   return res.user;
@@ -7752,14 +7787,17 @@ function _graphies(mot) {
   return out;
 }
 window.fbSearchUsers = async function(prefix) {
-  var mots = _sansAccent(prefix).split(/\s+/).filter(Boolean);
+  /* « @papa » ne cherche que l'identifiant ; « papa » cherche les deux. */
+  var arobase = /^\s*@/.test(prefix || ""), idq = _sansAccent(prefix).replace(/[^a-z0-9_]/g, "");
+  var mots = _sansAccent(prefix).replace(/^@/, "").split(/\s+/).filter(Boolean);
   if (!mots.length) return [];
   var brut = String(prefix || "").trim().split(/\s+/)[0], users = collection(db, "users"), requetes = [];
   function plage(champ, v) { requetes.push(query(users, orderBy(champ), startAt(v), endAt(v + "\uf8ff"), limit(60))); }
-  var g = _graphies(mots[0]);
-  g.concat(g.indexOf(brut.toLowerCase()) === -1 ? [brut.toLowerCase()] : []).forEach(function(v) { plage("pseudoLower", v); });
+  if (idq.length > 1) plage("identifiant", idq);
+  var g = arobase ? [] : _graphies(mots[0]);
+  g.concat(!arobase && g.indexOf(brut.toLowerCase()) === -1 ? [brut.toLowerCase()] : []).forEach(function(v) { plage("pseudoLower", v); });
   /* Les profils d'avant n'ont que `pseudo`, avec sa majuscule. */
-  g.map(function(v) { return v.charAt(0).toUpperCase() + v.slice(1); }).concat([brut])
+  g.map(function(v) { return v.charAt(0).toUpperCase() + v.slice(1); }).concat(arobase ? [] : [brut])
     .filter(function(v, i, a) { return a.indexOf(v) === i; }).forEach(function(v) { plage("pseudo", v); });
   try {
     var snaps = await Promise.all(requetes.map(function(q) { return getDocs(q).catch(function() { return null; }); }));
@@ -7770,13 +7808,14 @@ window.fbSearchUsers = async function(prefix) {
       snap.forEach(function(d) {
         if (vus[d.id]) return;
         var x = d.data(), n = _sansAccent(x.pseudo), nm = n.split(/\s+/);
-        if (n.indexOf(mots[0]) !== 0) return;
-        if (!mots.every(function(m) { return nm.some(function(w) { return w.indexOf(m) === 0; }); })) return;
+        var parId = idq.length > 1 && String(x.identifiant || "").indexOf(idq) === 0;
+        if (!parId && (arobase || n.indexOf(mots[0]) !== 0)) return;
+        if (!parId && !mots.every(function(m) { return nm.some(function(w) { return w.indexOf(m) === 0; }); })) return;
         x.uid = d.id; vus[d.id] = true; rows.push(x);
       });
     });
     /* Le nom exact d'abord, puis les joueurs qui ont des points, puis les plus recents. */
-    function rang(x) { return (_sansAccent(x.pseudo) === cherche ? 2 : 0) + (Number(x.points) > 0 ? 1 : 0); }
+    function rang(x) { return (x.identifiant && x.identifiant === idq ? 4 : 0) + (_sansAccent(x.pseudo) === cherche ? 2 : 0) + (Number(x.points) > 0 ? 1 : 0); }
     rows.sort(function(a, b) {
       return rang(b) - rang(a) || _msgMsBrut(b.updatedAt) - _msgMsBrut(a.updatedAt) || String(a.pseudo || "").localeCompare(String(b.pseudo || ""), "fr");
     });
@@ -35608,7 +35647,8 @@ function obGardePseudo(){
   var err=document.getElementById("ob-err");
   if(v.length<2){ if(err)err.textContent="Deux lettres au minimum"; return false; }
   if(err)err.textContent="";
-  try{localStorage.setItem("magopseudo",v);}catch(e){}
+  if(nomOfficiel(v)){ if(err)err.textContent=tr("Ce nom est réservé à l'équipe Magofeed."); return false; }
+  try{localStorage.setItem("magopseudo",v);localStorage.setItem("magoPseudoChoisi","1");}catch(e){}
   try{ userPseudo=v; }catch(e){}
   /* On l'ecrit AVANT toute connexion : si la fenetre Google echoue ou si la
      personne l'annule, le pseudo est deja garde. */
@@ -35688,7 +35728,10 @@ function obCablerComptes(){
      La personne garde la main, mais elle n'a plus rien a faire. */
   if(inp&&!inp.value){
     var actuel=""; try{ actuel=localStorage.getItem("magopseudo")||""; }catch(e){}
-    try{ inp.value=(actuel&&actuel!=="Explorateur")?actuel:generatePseudo(); }catch(e){}
+    /* Le champ arrivait rempli d'un « Phénix Magnétique 120 » : la plupart le
+       gardaient sans l'avoir choisi. Vide, il pose la question ; le de reste la
+       pour qui n'a pas d'idee (Ilias, 30/12/2026). */
+    try{ if(!pseudoAuto(actuel))inp.value=actuel; }catch(e){}
   }
   /* LE DE QUI TOURNE. Le nom changeait d'un coup, sans rien : on ne voyait pas
      que quelque chose s'etait passe, et l'ecran donnait l'impression d'un
@@ -35741,13 +35784,15 @@ function obCablerComptes(){
     },95);
   };
   if(inp&&err)inp.addEventListener("input",function(){ if(err.textContent&&obPseudoSaisi().length>=2)err.textContent=""; });
+  /* Vide n'arrete plus personne : qui revient sur un nouveau telephone retrouve
+     le nom de son compte, et un compte neuf le choisit juste apres. */
   if(g)g.onclick=function(){
-    if(!obGardePseudo())return;
+    if(obPseudoSaisi()&&!obGardePseudo())return;
     playSound("pop"); initGPS(); obFinish();
     setTimeout(function(){ try{signInGoogle();}catch(e){} },420);
   };
   if(m)m.onclick=function(){
-    if(!obGardePseudo())return;
+    if(obPseudoSaisi()&&!obGardePseudo())return;
     playSound("pop"); initGPS(); obFinish();
     setTimeout(function(){ try{openAuthSheet();authSetMode("up");}catch(e){} },420);
   };
@@ -35983,25 +36028,11 @@ function applyPseudoDisplays(){
      claire sur fond clair, invisible dans Parametres (vu le 26/12/2026). */
   try{applyAvatarEverywhere();}catch(e){}
   // Perk niv.3+ (Chasseur) : anneau colore autour de l'avatar ; niv.6 coche
+  try{majIdentite();}catch(e){}   /* app/70-identite.js, pas encore la au tout premier passage */
   var av=document.getElementById("profile-avatar");
   if(av)av.style.boxShadow=(lv.idx>=2&&col)?("0 0 0 3px var(--app-bg),0 0 0 5px "+col):"";
 }
-function editPseudo(){
-  var current=localStorage.getItem("magopseudo")||userPseudo;var newName=prompt("Ton pseudo :",current);
-  if(newName&&newName.trim()){
-    /* Un prompt() n'accepte aucun maxlength : c'est ici que tout se decide.
-       Et un pseudo qui ne garde RIEN apres nettoyage (« <> », par exemple) ne
-       doit pas remplacer l'ancien en silence — on le dit et on s'arrete. */
-    var propre=pseudoPropre(newName);
-    if(!propre){ toast("Ce pseudo n'est pas utilisable — essaie autre chose"); playSound("err"); return; }
-    userPseudo=propre;
-    localStorage.setItem("magopseudo",userPseudo);
-    applyPseudoDisplays();
-    // Le classement lit le pseudo dans Firestore : on synchronise tout de suite
-    if(window.fbSyncUserStats)window.fbSyncUserStats(userStats);
-    toast("Pseudo mis à jour !");playSound("pop");
-  }
-}
+function editPseudo(){ouvrirIdentite();}   /* app/70-identite.js */
 function clearHistory(){if(!confirm("Effacer tout l'historique ?"))return;searchHistory=[];localStorage.removeItem("magosearchhist");toast("Historique effacé");playSound("pop");}
 function showAdmin(){if(!isAdmin){toast("Acc\u00E8s r\u00E9serv\u00E9");return;}show("admin");}
 var ADMIN_VOTE_THRESHOLD=3;
@@ -38709,6 +38740,7 @@ function signInGoogle(){
        « meme adresse des deux cotes », celui que presque tout le monde prendra. */
     if(user.aLier){openAuthSheet("link",user.email);return;}
     updateAccountUI(user);
+    apresConnexion();
     toast(tr("Connecté")+" · "+(user.displayName||user.email||"Google"));
     playSound("win");
   }).catch(function(e){
@@ -38998,6 +39030,7 @@ function authSubmit(){
     window._emailOptIn=optIn||window._emailOptIn;
     closeAuthSheet();
     updateAccountUI((user&&user.uid)?user:window._fbUser);
+    if((mode==="up"||mode==="in"||mode==="link")&&!window._claimApresCompte)apresConnexion();
     try{renderEmailOptInRow();}catch(e){}
     /* Le commercant venait de la fiche de SON magasin : on l'y ramene, feuille
        de demande ouverte, au lieu de le laisser retrouver le chemin seul. */
@@ -39086,7 +39119,8 @@ function updateAccountUI(user){
   var nameEl=document.getElementById("profile-name-display");
   var statusEl=document.getElementById("profile-status-display");
   var avatarEl=document.getElementById("profile-avatar");
-  if(nameEl)nameEl.textContent=u.displayName||userPseudo||m.email||"";
+  /* Le nom choisi, jamais le nom civil que Google transmet. */
+  if(nameEl)nameEl.textContent=userPseudo||u.displayName||m.email||"";
   if(statusEl)statusEl.textContent=etiquette;
   if(avatarEl&&u.photoURL){
     avatarEl.style.background="none";
@@ -39497,6 +39531,7 @@ function openUserProfile(u){
   body.innerHTML='<div style="text-align:center;margin-bottom:14px">'+
     '<div style="width:76px;height:76px;border-radius:50%;background:var(--s1);display:flex;align-items:center;justify-content:center;overflow:hidden;margin:0 auto 10px">'+av+'</div>'+
     '<div style="font-size:18px;font-weight:800;color:var(--s1)">'+sanitize(u.pseudo||"Explorateur")+'</div>'+
+    (u.identifiant?'<div style="font-size:13px;font-weight:700;color:var(--s2);margin-top:2px">@'+sanitize(u.identifiant)+(u.officiel?' · '+tr("Compte officiel"):'')+'</div>':"")+
     (seen?'<div style="font-size:11.5px;font-weight:600;color:var(--s3);margin-top:3px">Dernière activité : '+seen+'</div>':"")+
     '<div class="pp-btns" id="pp-btns"></div>'+
   '</div>'+
@@ -39773,7 +39808,7 @@ function msgUser(uid,force){
   return u||null;
 }
 function msgRetenirUser(uid,x){
-  MSG.users[uid]={pseudo:String(x.pseudo||"").slice(0,24),avatar:x.avatar||null,points:nbSur(x.points),confirms:nbSur(x.confirms),
+  MSG.users[uid]={pseudo:String(x.pseudo||"").slice(0,24),identifiant:x.identifiant||null,avatar:x.avatar||null,points:nbSur(x.points),confirms:nbSur(x.confirms),
     signals:nbSur(x.signals),discAccepted:nbSur(x.discAccepted),streak:nbSur(x.streak),bestStreak:nbSur(x.bestStreak),
     updatedAt:msgMs(x.updatedAt)||null,createdAt:msgMs(x.createdAt)||null,at:Date.now()};
   try{
@@ -40142,7 +40177,7 @@ function renderAmis(){
       var uid=String(x.uid||x.id||"");
       var u=msgUser(uid)||x;
       var et=amisEtat(uid);
-      var row=amisLigne(uid,u,nbSur(u.points)+" pts"+(nbSur(u.confirms)?" · "+_tr("msgConfirmsN").replace("{n}",nbSur(u.confirms)):""));
+      var row=amisLigne(uid,u,(x.identifiant?"@"+sanitize(x.identifiant)+" · ":"")+nbSur(u.points)+" pts"+(nbSur(u.confirms)?" · "+_tr("msgConfirmsN").replace("{n}",nbSur(u.confirms)):""));
       var b=document.createElement("button");
       b.className=(et.cle==="inconnu"||et.cle==="recue")?"msg-bp":"msg-bs";
       /* Le bouton prenait la moitie de la ligne et coupait le pseudo juste avant
@@ -40216,6 +40251,7 @@ function amisBloquerDepuisDemande(uid){
 }
 function amisRepondre(uid,oui,muet){
   if(!window.fbRepondreAmi){msgErreurToast("offline");return;}
+  if(oui&&besoinCompte())return;
   window.fbRepondreAmi(uid,oui).then(function(r){
     if(!r||!r.ok){if(!muet)msgErreurToast(r&&r.reason,r&&r.detail);return;}
     try{playSound(oui?"win":"pop");}catch(e){}
@@ -40224,6 +40260,7 @@ function amisRepondre(uid,oui,muet){
 }
 function amisDemander(uid){
   if(!window.fbDemanderAmi){msgErreurToast("offline");return;}
+  if(besoinCompte())return;
   if(amisBloque(uid)){toast(tr("Débloque cette personne d'abord"));return;}
   window.fbDemanderAmi(uid).then(function(r){
     if(!r||!r.ok){
@@ -40883,6 +40920,7 @@ function msgEnvoyer(msg){
   if(!window.fbEnvoyerMessage||!window.fbOuvrirConversation){msgErreurToast("offline");return Promise.resolve(false);}
   if(MSG.sending)return Promise.resolve(false);
   if(MSG.blocs.indexOf(String(MSG.other))!==-1){msgErreurToast("blocked");return Promise.resolve(false);}
+  if(!MSG.conv&&besoinCompte())return Promise.resolve(false);   // un fil deja ouvert continue
   MSG.sending=true;
   var cid=MSG.cid;
   var prep=MSG.conv?Promise.resolve({ok:true,cid:cid,conv:MSG.conv}):window.fbOuvrirConversation(MSG.other);
@@ -40933,6 +40971,7 @@ function msgEnvoyerA(uid,msg){
   uid=String(uid||"");
   if(!uid||uid===me)return Promise.resolve(false);
   if(MSG.blocs.indexOf(uid)!==-1){msgErreurToast("blocked");return Promise.resolve(false);}
+  if(!(MSG.rows||[]).some(function(c){return msgAutreDe(c)===uid;})&&besoinCompte())return Promise.resolve(false);
   return window.fbOuvrirConversation(uid).then(function(r){
     if(!r||!r.ok)return r;
     return window.fbEnvoyerMessage(r.cid||window.fbConvId(me,uid),msg);
@@ -41456,6 +41495,7 @@ function langueDuTelephone(){
   }catch(e){ return "fr"; }
 }
 </script>
+<script src="app/70-identite.js"></script>
 <script src="app/80-pour-toi.js"></script>
 <script src="app/85-vitrine.js"></script>
 <script src="app/90-demarrage.js"></script>
