@@ -178,7 +178,7 @@ const BUG_RULES = {
 };
 
 export default [
-  { ignores: ["node_modules/**", "f/**", "promo/**", "icons/**", "android/**", "ios/**", "www/**", "mobile/**"] },
+  { ignores: ["node_modules/**", "f/**", "promo/**", "icons/**", "android/**", "ios/**", "www/**", "mobile/**", "data/lib/**"] },
   {
     /* index.html : eslint-plugin-html extrait les blocs <script>.
        sourceType "module" pour que le bloc Firebase (import …) soit analysé

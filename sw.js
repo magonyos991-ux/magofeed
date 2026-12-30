@@ -68,6 +68,7 @@ const APP_SHELL = [
      pages.yml exige « ^(  "\./… » et ne touche pas une ligne indentee
      autrement. Un grep de pages.yml le verifie depuis le 05/12. */
   "./app/70-identite.js",
+  "./app/72-social.js",
   "./app/80-pour-toi.js",
   "./app/85-vitrine.js",
   "./app/90-demarrage.js",
