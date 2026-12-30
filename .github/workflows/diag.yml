@@ -1,0 +1,681 @@
+# Repetition des controles de publication, SANS rien mettre en ligne.
+name: Repetition de la publication
+on:
+  push:
+    branches: [diag/publication-6]
+permissions:
+  contents: read
+jobs:
+  regles:
+    # ══════════════════════════════════════════════════════════════════════
+    # LA VERSION D'UBUNTU EST FIXEE, ET CE N'EST PAS UN CAPRICE.
+    # « ubuntu-latest » est passe a Ubuntu 26.04, que Playwright 1.55 ne
+    # connait pas : « ERROR: Playwright does not support chromium on
+    # ubuntu26.04-x64 ». Mesure du 28/11/2026, run 46192257599.
+    #
+    # ET CA DURAIT DEPUIS UN MOMENT SANS QUE PERSONNE NE LE SACHE. L'etape
+    # « Generate share pages » installait deja Playwright, mais elle porte
+    # « continue-on-error: true » : son echec etait donc invisible, et les
+    # pages d'apercu de lien (/f/*.html, « Ou trouver X ») n'etaient plus
+    # regenerees du tout — elles valaient ce qui etait commite. Trois
+    # secondes d'execution au lieu d'une minute : c'etait visible dans la
+    # duree, et personne ne regardait.
+    #
+    # Ne remets pas « ubuntu-latest » sans verifier que Playwright suit.
+    # ══════════════════════════════════════════════════════════════════════
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: functions-a-deployer/tests-regles/package-lock.json
+      # L'emulateur Firestore tourne sur la machine virtuelle Java.
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # ══ LA FORME DE LA CHAINE DE DEPLOIEMENT, LE PLUS TOT POSSIBLE ════════
+      # Il tourne ICI, dans « regles », et au DEBUT, pour une raison mesuree le
+      # 29/11 : quatre essais ont ete branches plus bas en portant encore un
+      # chemin de navigateur ecrit en dur, et le CI s'est arrete sur une pile
+      # Node — « Cannot find module '/opt/node22/...' » — au lieu d'une ligne
+      # qui nomme la cause. Ce controle la nomme, en 40 millisecondes, sans
+      # dependance, avant qu'aucun navigateur ne soit ouvert.
+      # Il verifie trois choses que rien d'autre ne regarde : la commande de
+      # secours du README telecharge bien les 29 fichiers et s'arrete au
+      # premier probleme ; l'envoi et le deploiement du site vivent dans DEUX
+      # jobs separes (sans quoi la course de l'artefact revient) ; et aucun
+      # outil lance par un workflow ne porte de chemin de machine en dur.
+      - name: La chaine de deploiement tient (README, jobs, chemins)
+        run: node outils/controle-deploiement.mjs
+      # ══ LES WORKFLOWS EUX-MEMES COMPILENT-ILS ? ═══════════════════════════
+      # CE QUE PERSONNE NE REGARDAIT, ET CE QUE CA A COUTE. Le 27/11 a 14:44,
+      # ios.yml a recu « if: ${{ secrets.APPSTORE_PRIVATE_KEY != '' }} » au
+      # niveau du JOB, pour sauter le build iPhone tant que les cles Apple ne
+      # sont pas posees. Mais le contexte « secrets » n'existe pas a cet
+      # endroit : GitHub ne saute alors pas le job, il refuse LE FICHIER ENTIER.
+      # « Invalid workflow file — (Line: 86, Col: 9): Unrecognized named-value:
+      # 'secrets'. » Mesure du 29/11 : 53 executions, 53 echecs, zero job, zero
+      # journal, zero check-run sur le commit — donc rien de rouge a voir — et
+      # meme les filtres « branches » et « paths » du fichier cessaient d'etre
+      # appliques. Signe visible par l'API : GitHub rapportait le CHEMIN du
+      # fichier au lieu de son « name: », parce qu'il ne lisait plus la ligne 49.
+      # Le seul outil qui touchait aux workflows, controle-deploiement, annonce
+      # « les workflows sont lisibles » apres un simple readdir.
+      # Il travaille par LISTE BLANCHE, pas en cherchant le mot « secrets » :
+      # « env.X », « secrets['X'] » et « steps.x » dans un « if: » de job cassent
+      # le fichier exactement de la meme facon. Eprouve sur neuf mutants : six
+      # formes cassees rouges, trois formes legales vertes.
+      - name: "Les workflows compilent : contextes, jobs, needs"
+        run: node outils/essai-workflows.mjs
+      # ══ LES TEXTES ET LEURS DIX LANGUES, AVEC UN CRAN ════════════════════
+      # CES DEUX OUTILS EXISTAIENT ET NE TOURNAIENT NULLE PART. Mesure du
+      # 05/12 : aucun des deux n'etait cite dans un seul workflow, donc un
+      # texte francais ajoute a l'app n'etait signale a personne et l'ecart
+      # grandissait en silence. Et verifier-textes surveillait NEUF langues en
+      # affirmant « dans les dix » a quatre endroits de ses propres
+      # commentaires : le chinois etait absent de sa liste. C'est pour ca que
+      # personne ne savait qu'il etait a 2 %.
+      #
+      # POURQUOI UN CRAN ET PAS ZERO. L'etat mesure est de 107 traductions
+      # manquantes et 126 chaines francaises hors table. Brancher ces outils
+      # a zero ferait rougir le deploiement tout de suite, et on les
+      # debrancherait le jour meme. Chaque compteur a donc un plafond egal a
+      # l'etat du jour : le 108e defaut echoue en se nommant, et un compteur
+      # qui DESCEND echoue aussi, pour qu'on abaisse le chiffre au lieu de le
+      # laisser trop large. Les plafonds sont dans les deux outils.
+      #
+      # ET ILS S'ARRETENT S'ILS NE PEUVENT PAS MESURER, au lieu de rassurer :
+      # moins de dix langues ou une table vide donnent le code 2 et le mot
+      # ARRET. Eprouve sur sept mutants le 05/12 : un defaut ajoute, un defaut
+      # corrige, un compteur sans plafond declare, neuf langues, une table
+      # videe — tous rouges ; l'etat reel vert.
+      #
+      # CELUI-CI EST ICI, TOT, PARCE QU'IL NE COUTE RIEN : aucune dependance,
+      # 1,3 s, avant que Java et l'emulateur ne soient installes. Son jumeau
+      # francais-restant a besoin d'acorn et attend donc plus bas, apres une
+      # etape qui installe deja l'arbre du depot — l'installer ici forcerait un
+      # « npm install » racine complet (capacitor, eslint, playwright) pour un
+      # seul module.
+      - name: Les textes et leurs dix langues (cran)
+        run: node outils/verifier-textes.mjs
+      - name: Installer le banc d'essai
+        working-directory: functions-a-deployer/tests-regles
+        run: npm ci
+      # `npm test` recopie d'abord ../firestore.rules (pretest), puis lance
+      # l'emulateur et les epreuves. Sortie non nulle = deploiement annule.
+      - name: Epreuves des regles Firestore
+        working-directory: functions-a-deployer/tests-regles
+        run: npm test
+      # Le compte Magofeed : les scenarios de liaison tournent contre
+      # l'emulateur Firebase Auth, sur les VRAIES fonctions extraites de
+      # index.html. Une liaison qui casse ne se voit pas a l'ecran : Firebase
+      # ouvre un autre compte, l'uid change, et les points restent sur le
+      # profil abandonne. Ce banc est la pour que ca ne reparte jamais en ligne.
+      - name: Epreuves du compte Magofeed (emulateur Auth)
+        working-directory: functions-a-deployer/tests-regles
+        run: npm run test:comptes
+      # LES DEUX SCENARIOS QUI GARDENT L'ARCHITECTURE DES POUSSEES. Ils
+      # existaient depuis le 28/11 et ne tournaient NULLE PART en automatique :
+      # ecrits precisement pour empecher le retour d'une panne qui a coute des
+      # semaines, ils ne bloquaient aucun deploiement. Un garde-fou qu'aucune
+      # machine ne lance est un garde-fou qu'on oublie de lancer.
+      #   jeton-par-appareil : le PC ne doit plus voler les alertes du telephone,
+      #                        et un jeton mort ne doit pas emporter la position.
+      #   plafond-appareils  : un visiteur anonyme ne doit pas pouvoir poser des
+      #                        milliers de faux appareils dans son document.
+      #   plafond-enferme-personne : et le plafond ne doit ENFERMER personne —
+      #                        un document deja au-dela de douze entrees doit
+      #                        pouvoir eteindre, retrecir et se remettre en
+      #                        regle. C'est le defaut que la premiere version du
+      #                        plafond a introduit.
+      - name: Scenarios des poussees (un jeton par appareil, plafond, et personne d'enferme)
+        working-directory: functions-a-deployer/tests-regles
+        run: |
+          node lancer-scenario.mjs scenarios/jeton-par-appareil.mjs
+          node lancer-scenario.mjs scenarios/plafond-appareils.mjs
+          node lancer-scenario.mjs scenarios/plafond-enferme-personne.mjs
+      # ══════════════════════════════════════════════════════════════════════
+      # LES DEUX ESSAIS QUI OUVRENT UN VRAI NAVIGATEUR
+      # ----------------------------------------------------------------------
+      # Ils ne tournaient NULLE PART, et pour une raison bete : ils importaient
+      # Playwright par un chemin ecrit en dur, valable dans un seul conteneur.
+      # On ne peut pas brancher au deploiement un controle qui ne demarre que
+      # sur une machine. outils/navigateur.mjs cherche maintenant Playwright la
+      # ou il est.
+      #   essai-alerte-admin : ce que le JOURNAL DES ALERTES affiche pour
+      #                        chaque etat du serveur. C'est l'ecran sur lequel
+      #                        Ilias juge si une alerte est partie ; une phrase
+      #                        fausse ici l'envoie chercher la panne ailleurs.
+      #   essai-affirmations : les phrases que l'app n'a pas le droit de dire.
+      #
+      # ILS SONT DANS CE JOB-CI, PAS DANS « publier », ET C'EST VOULU. Si une
+      # etape de « publier » tombe, le televersement a deja pu avoir lieu et
+      # chaque relance ajoute un artefact « github-pages » de plus, ce qui rend
+      # le deploiement definitivement irreparable. Ici, un echec arrete tout
+      # avant qu'aucun fichier ne bouge.
+      # ══════════════════════════════════════════════════════════════════════
+      - name: Installer Playwright pour les essais d'ecran
+        run: |
+          npm install playwright@1.55.0 --no-save
+          npx playwright install --with-deps chromium
+          # CE QUI A ETE INSTALLE, ECRIT NOIR SUR BLANC. « playwright install
+          # chromium » pose DEUX binaires : le Chromium complet
+          # (chromium-<rev>) et le « headless shell » (chromium_headless_shell
+          # -<rev>), qui est allege et n'implemente pas l'API des permissions.
+          # Playwright lance le second par defaut : c'est ce qui a fait
+          # tomber trois controles en CI et pas en local, en silence, avec un
+          # « Etat : denied » apres un grantPermissions reussi.
+          # outils/navigateur.mjs cherche donc le premier par son chemin. Si
+          # cette liste ne montre plus de « chromium-<rev> », c'est ici qu'on
+          # le verra.
+          ls -1 ~/.cache/ms-playwright/ || true
+      # ══ LE FRANCAIS QUI RESTE HORS DE LA TABLE, AVEC UN CRAN ════════════
+      # Il est ICI et pas plus haut pour une raison de cout : il importe acorn,
+      # et l'etape precedente vient de faire un « npm install » a la racine du
+      # depot, ou acorn est declare en devDependency. Le poser plus tot
+      # obligerait a un second install racine complet.
+      # La ligne « npm install acorn » reste malgre tout, et ce n'est pas une
+      # precaution decorative : si l'etape Playwright change un jour de forme —
+      # cache, « --omit=dev », install deporte — cet outil tomberait sur un
+      # « Cannot find package 'acorn' », c'est-a-dire un rouge qui ne parle pas
+      # des textes. Avec la ligne, le pire cas est quelques secondes de plus.
+      - name: Le francais qui reste hors de la table (cran)
+        run: |
+          npm install acorn@8.18.0 --no-save --no-audit --no-fund
+          node outils/francais-restant.mjs
+      # ══ LE RECONSTITUEUR DE L'APP ════════════════════════════════════════
+      # CE QU'IL GARDE. index.html porte un bloc <script> de 31 225 lignes qui
+      # va etre coupe en tranches app/*.js — c'est ce qu'une amie developpeuse
+      # a conseille a Ilias, et il a choisi « par tranches, sans build ».
+      # MESURE DU 05/12 : DIX-HUIT fichiers du depot lisent le TEXTE de
+      # index.html pour y chercher une fonction, une phrase francaise ou une
+      # forme interdite. Le jour ou du code sort du fichier, ces dix-huit
+      # cessent de le voir SANS ROUGIR : ils comptent simplement moins. Deux
+      # d'entre eux sont les outils de traduction ci-dessus, avec leur cran.
+      # Ils passent donc tous par outils/source-app.mjs, qui recolle l'app.
+      #
+      # Cet essai lui donne de vraies tranches dans un dossier jetable et
+      # verifie qu'il recolle a l'identique, dans l'ordre des balises, qu'il
+      # LEVE sur une tranche absente plutot que de rendre un texte amoindri,
+      # qu'il leve sur un type="module"/defer/async dont l'ordre d'execution
+      # n'est pas celui du texte, et que les numeros de ligne cites restent
+      # vrais. 19 controles, aucune dependance, quelques millisecondes.
+      - name: Le reconstitueur de l'app (tranches app/)
+        run: node outils/essai-source-app.mjs
+      # ══ ET SI UNE TRANCHE NE SE CHARGE PAS ? ══════════════════════════════
+      # CE QU'IL GARDE, ET QUE LES SEPT REGLES NE GARDENT PAS. Les sept regles
+      # de controle-deploiement empechent de LIVRER une tranche absente d'une
+      # des cinq listes. Elles ne disent rien de ce qui arrive si, malgre tout,
+      # le fichier manque EN LIGNE : cache a moitie renouvele, nom mal tape,
+      # televersement partiel. La mauvaise reponse serait « ca n'arrivera
+      # pas ». La bonne est de choisir des tranches dont l'absence SE VOIT, et
+      # de le mesurer a chaque deploiement.
+      # Il construit le site deux fois — complet, puis avec un 404 simule sur
+      # chaque tranche — et exige que le filet de demarrage se montre au
+      # second passage. Mesure du 05/12 sur la premiere tranche : avec,
+      # __MAGO_BOOTED__ vaut true et aucun panneau ; sans, il vaut false et le
+      # panneau « l'appli n'a pas reussi a demarrer » apparait.
+      # IL DURE UNE CINQUANTAINE DE SECONDES PAR PASSAGE, et c'est assume : le
+      # filet se declenche a 20 s, donc chaque ouverture attend 23 s. Attendre
+      # moins le rendrait vert pour une mauvaise raison.
+      - name: Une tranche absente doit se voir (filet de demarrage)
+        run: node outils/essai-tranche-absente.mjs
+      # ══ UNE FICHE QUI ATTEND LES MAGASINS NE DOIT PAS ATTENDRE TOUJOURS ══
+      # Taper sur une boisson avant que les magasins soient charges ouvre la
+      # fiche avec un squelette, et attend l'evenement fbStoresLoaded. Le
+      # chargement l'emet quand il reussit ET quand il echoue. Il reste le
+      # reseau qui accepte la connexion sans jamais repondre : ni succes ni
+      # erreur, donc aucun evenement, donc un squelette qui tournait pour
+      # toujours. Une minuterie de 15 s dit maintenant que la liste n'arrive
+      # pas, et propose de reessayer — sans jamais pretendre qu'il n'y a
+      # aucun magasin, puisqu'on n'a aucune reponse.
+      # L'essai sert la page DEUX FOIS : telle quelle, puis avec la minuterie
+      # repoussee tres loin. Sans ce second passage il serait vert meme si la
+      # minuterie disparaissait. Il s'arrete tout seul (code 2) si l'ancre du
+      # correctif n'est plus dans index.html.
+      # COUT MESURE LE 05/12 : 40 secondes, dont deux attentes de 19 s. Les
+      # raccourcir le rendrait vert pour une mauvaise raison.
+      - name: Une fiche ne doit pas tourner dans le vide (minuterie du squelette)
+        run: node outils/essai-fiche-sans-reponse.mjs
+      # ══ L'EN-TETE DE L'ACCUEIL DOIT PARLER LA LANGUE DU TELEPHONE ════════
+      # Constate le 05/12 sur le site PUBLIE : un telephone en arabe affichait
+      # un accueil entierement arabe SAUF l'en-tete (« Bonsoir, Lynx Eclair
+      # 500 ») et la ligne des compteurs (« 8 du jour · 4450 en tout »). La
+      # langue etait pourtant bien chargee. C'etait un probleme d'ordre :
+      # setLang ne redessinait pas ces deux-la, et traduirePage ne peut pas
+      # les atteindre puisque leur texte porte deja un pseudo et des chiffres.
+      # Aucun garde-fou ne pouvait l'attraper, essai-chinois compris.
+      # L'essai sert le site ALLEGE (un fichier par langue, comme en ligne) et
+      # ralentit ce fichier de 700 ms : sans ce retard, la course n'existe pas
+      # et l'essai serait vert pour rien. Il s'arrete tout seul (code 2) si
+      # l'allegement ne produit pas data/textes.ar.js.
+      # Cout mesure le 05/12 : 14 secondes, vert trois fois sur trois.
+      - name: L'en-tete de l'accueil parle la langue du telephone
+        run: node outils/essai-entete-traduite.mjs
+      # ══ UN NOM DE BOISSON NE DOIT PAS REFERMER LA BALISE DU DESSIN ═══════
+      # CE QU'IL GARDE. data/drinkart.js porte 23 gabarits de canette. Mesure
+      # du 06/12/2026 : vingt-deux echappaient le nom du parfum, UN SEUL non
+      # (« milkis », qui interpolait FL brut). Un document discoveries dont le
+      # nom vaut « &lt;/text&gt;... » ne porte aucun chevron litteral — il
+      # traverse donc nomPropre — mais discoveryIconHTML le DECODE avant de
+      # dessiner, volontairement, pour reafficher les vieux noms pollues : la
+      # charge redevenait brute juste avant d'entrer dans le gabarit, et le
+      # <text> se refermait dans chaque carte.
+      # POURQUOI IL EST ICI. Le defaut vient de ce qu'un gabarit sur vingt-trois
+      # avait oublie une ligne. Il n'y a aucune raison que le vingt-quatrieme
+      # s'en souvienne. L'essai execute les 23 gabarits avec un nom hostile PUIS
+      # une marque hostile (46 essais), et un passage temoin retire la garde
+      # d'une copie en memoire pour prouver qu'il sait rougir.
+      # Cout mesure le 06/12 : moins d'une seconde, aucun navigateur.
+      - name: Aucun dessin ne laisse sortir un nom hostile
+        run: node outils/essai-dessins-echappes.mjs
+      # ══ UN VOTE N'EST ANNONCE QU'UNE FOIS LE SERVEUR D'ACCORD ════════════
+      # CE QU'IL GARDE. voteDisc creditait 2 points et affichait « +2 pts ! »
+      # AVANT d'appeler le serveur, et fbVoteDiscovery avalait son refus dans
+      # un catch muet. Quand le serveur disait non (mesure du 05/12/2026 :
+      # votes=1 cote serveur contre 4 a l'ecran), la marque « deja vote »
+      # restait pour toujours et le bouton ne revenait jamais : la voix etait
+      # perdue sans que personne ne le sache.
+      # COMMENT IL MESURE. Il remplace fbVoteDiscovery par une fausse qui
+      # repond OUI, NON ou JAMAIS (le cas hors ligne), et regarde l'ecran plus
+      # le contenu reel de localStorage apres chaque reponse. Le refus du
+      # SERVEUR, lui, est deja eprouve sur l'emulateur (tests-regles).
+      # Un passage temoin remet l'ANCIENNE voteDisc et verifie que le mensonge
+      # revient : sans lui, l'essai resterait vert si le correctif partait.
+      # Cout mesure le 06/12 : 43 secondes (dont 13 pour la garde-temps).
+      - name: Un vote de decouverte ne s'annonce pas avant la reponse du serveur
+        run: node outils/essai-vote-decouverte.mjs
+      # ══ L'ECRAN CONFIDENTIALITE DOIT DIRE CE QUE LA BASE PUBLIE ══════════
+      # CE QU'IL GARDE. L'ecran affirmait que les chasses partagees sont « le
+      # seul endroit public ». Mesure du 06/12/2026 sur l'emulateur : faux.
+      # /discoveries est lisible par tous et porte le pseudo en clair plus les
+      # magasins, /stores aussi — un visiteur SANS COMPTE remonte « Alice »
+      # vers « Delhaize Ixelles » et ses coordonnees exactes. Un compte BLOQUE
+      # lit la meme chose, et ca reste apres suppression du compte.
+      # Trois puces corrigees ou ajoutees (Position GPS, Trouvailles, Profil
+      # public). L'essai verifie qu'elles sont a l'ecran EN FRANCAIS puis
+      # TRADUITES en arabe sur le site allege — un fichier de langue par
+      # langue, comme en ligne — sinon la correction ne profite qu'aux
+      # francophones. Passage temoin : la phrase fausse remise, l'essai la voit.
+      # Cout mesure le 06/12 : 7 secondes.
+      - name: L'ecran Confidentialite ne promet pas plus que la base ne garde
+        run: node outils/essai-vie-privee-ecran.mjs
+      # ══ LE PROFIL PUBLIC NE NOMME PLUS LE MAGASIN ════════════════════════
+      # CE QU'IL GARDE. Mesure du 06/12/2026 a l'emulateur : /users est
+      # lisible par n'importe qui SANS AUCUN COMPTE (firestore.rules l.184) et
+      # chaque geste de users.recent portait le NOM du magasin. Sortie exacte
+      # de la sonde : « users.recent[0] = Fritz-Kola Sans Sucre @ Delhaize
+      # Ixelles ». Un visiteur lisait donc sur Internet qu'Alice avait confirme
+      # telle boisson dans tel magasin, pour 169 comptes reels. Un pseudo
+      # BLOQUE lisait la meme chose, une suppression de compte n'effacait rien.
+      # ET UN SECOND DEFAUT, trouve en mesurant le premier : le repli qui
+      # retirait « chez {s} » quand il n'y avait pas de magasin etait une regex
+      # devinant « un mot entre deux espaces ». Vrai en francais, faux ailleurs :
+      # 7 chaines sur 44 CASSAIENT (4 en turc, ou « {s} » ouvre la phrase, 3 en
+      # chinois, ou il n'y a pas d'espace) et affichaient « {s} » en clair.
+      # L'essai appelle la VRAIE fonction dans un vrai navigateur, sur un geste
+      # qui PORTE un magasin (la forme des documents deja en base) PUIS sur un
+      # geste sans magasin (la forme ecrite depuis), en francais, en turc et en
+      # chinois. Passage temoin : l'ancien corps et les anciennes chaines
+      # remis, il retrouve les DEUX defauts. 26 controles, trois passages verts
+      # sur trois. Cout mesure le 06/12 : 11 secondes.
+      - name: Le profil public ne nomme plus le magasin (vrai navigateur)
+        run: node outils/essai-gestes-sans-magasin.mjs
+      # ══ UN CHEVRON NE PEUT PLUS ENTRER DANS UN PSEUDO ════════════════════
+      # CE QU'IL GARDE. Mesure du 06/12/2026 : aucune des QUATRE sources de la
+      # cle magopseudo ne passait par nomPropre, la seule fonction qui retire
+      # < et >. Sortie exacte de la sonde, pseudo pose a
+      # « <img src=x onerror=alert(1)>Ju » : byPseudo fabrique = « <img src=x
+      # onerror=alert » — 24 caracteres, chevron ouvrant INTACT. Et a
+      # l'emulateur, avec les vraies regles : un byPseudo de 24 caracteres avec
+      # un chevron passe (elles ne verifient que « is string » et la taille).
+      # IL N'Y AVAIT PAS DE TROU VIVANT, et l'essai le dit : les cinq rendus de
+      # ce pseudo echappent, verifies un par un. Le correctif deplace la garde
+      # du RENDU vers l'ECRITURE, parce qu'une garde au rendu tombe le jour ou
+      # un sixieme rendu oublie sanitize — et data/drinkart.js l.947 documente
+      # le cas ou cette asymetrie a deja morde.
+      # L'essai verifie l'ordre (decoder, puis retirer, puis couper a 24), les
+      # quatre portes dont celle qui vient de la BASE et celle qui passe par un
+      # prompt(), le nettoyage d'un pseudo DEJA pose, et qu'un pseudo legitime
+      # avec accents n'est pas touche. Deux passages temoins remettent les
+      # lignes d'avant et retrouvent le chevron. 18 controles, trois passages
+      # verts sur trois. Cout mesure le 06/12 : 9 secondes.
+      - name: Un chevron ne peut plus entrer dans un pseudo (vrai navigateur)
+        run: node outils/essai-pseudo-propre.mjs
+      # ══ UNE OBSERVATION DOIT ETRE VRAIE A L'ECRAN, TOUT DE SUITE ══════════
+      # DEUX DEFAUTS, mesures le 06/12/2026, et tous deux VISIBLES.
+      # 1. Signaler une rupture laissait la fiche dire « Vu par X · hier » pour
+      #    la boisson qu'on venait de declarer absente. Des DIX appelants de
+      #    fbConfirmStock, NEUF etaient apparies a _noterObservation — le seul
+      #    qui ne l'etait pas est la branche « rupture » de report(). Or c'est
+      #    _noterObservation qui pose l'observation sur l'objet magasin EN
+      #    MEMOIRE, donc sans elle vuParInfo lisait encore la vieille
+      #    confirmation positive, jusqu'a l'arrivee de l'instantane Firestore.
+      # 2. Pour un signalement NON confirme, renderAlertsCard affirmait
+      #    « Trouvée » tandis que l'autre ecran, sur la meme donnee, disait
+      #    « vu ». Les commentaires du depot disent eux-memes que ce point
+      #    « n'est qu'un SIGNALEMENT ». Corrige par _tr("seenWord") : deja
+      #    traduit dans les onze langues, zero texte neuf.
+      # LE CONTROLE QUI MANQUAIT, et qui est le vrai apport : l'essai compte
+      # les appelants de fbConfirmStock et exige que chacun ait son
+      # _noterObservation a proximite. Un onzieme appelant pose sans son
+      # observation fera rougir le deploiement en se nommant. Sa limite est
+      # dite dans le fichier : il mesure une proximite de quarante lignes,
+      # choisie parce que le plus eloigne des dix vrais est a trente-deux.
+      # Deux passages temoins, un defaut a la fois. 14 controles, trois
+      # passages verts sur trois. Cout mesure le 06/12 : 11 secondes.
+      - name: Une observation est vraie a l'ecran tout de suite (vrai navigateur)
+        run: node outils/essai-observation-honnete.mjs
+      # ══ OVERPASS SATURE NE DOIT PAS DEVENIR « IL N'Y A RIEN ICI » ═══════
+      # Retour du fondateur le 09/12/2026, capture a l'appui : Cancun, et
+      # « La recherche des commerces a echoue ». Mesure faite le soir meme
+      # depuis un navigateur, avec la requete exacte de l'app : Cancun n'est
+      # pas vide (OpenStreetMap y connait 75 commerces), mais overpass-api.de
+      # a repondu « 502 — at capacity » quatre fois de suite en 30 ms, puis a
+      # rendu les 75 commerces en 36,8 s, pour un delai d'abandon de 40 s.
+      # Deux defauts corriges, et verrouilles ici : les quatre chemins
+      # Overpass ne connaissaient qu'UN serveur alors que le fichier portait
+      # deja des miroirs (_HZ_MIROIRS) ; et Overture, notre second
+      # fournisseur, n'etait consulte que si OpenStreetMap avait REPONDU peu
+      # de commerces — s'il ne repondait pas du tout, le secours ne servait
+      # jamais. Deux passages temoins rejouent l'ancien code sur les memes
+      # serveurs truques et doivent echouer. 15 controles, trois passages
+      # verts sur trois. Cout mesure le 10/12 : 25 secondes.
+      - name: Un Overpass sature n'eteint pas la carte (vrai navigateur)
+        run: node outils/essai-overpass-miroirs.mjs
+      # ══ UN MESSAGE A TROU NE SE TRADUIT PAS EN BLOC (11/12/2026) ═══════
+      # Trouve par l'audit, pas par un utilisateur : apres une suppression de
+      # compte incomplete, le toast « Compte supprime — N donnee(s) a
+      # retirer » restait en francais dans les neuf autres langues, parce que
+      # tr() cherchait la phrase entiere, nombre compris. francais-restant ne
+      # le voyait pas : les deux morceaux sont dans la table. L'essai joue la
+      # suppression (simulee, sans reseau) en anglais, et tient un cran sur
+      # les toast() qui collent du francais avant de traduire (94 mesures,
+      # ne peut que baisser). Rouge sur l'ancien code, vert trois fois sur trois.
+      - name: Les messages a trous sont traduits (vrai navigateur)
+        run: node outils/essai-toast-a-trous.mjs
+      # ══ ZONE BONDEE : DES PILES DE POINTS, PLUS DE BOULES NOIRES (12/12/2026)
+      # Choix d'Ilias sur maquettes : la boule noire numerotee etait « grave
+      # moche ». 180 magasins fabriques autour de Laeken, vrai greffon de
+      # regroupement, reseau coupe : au zoom quartier tous les groupes sont
+      # des piles ; dans la rue, seul un magasin certifie garde un gros pin.
+      # Rouge sur l'ancien code (0/26 piles, 21 gros pins), vert apres.
+      - name: Zone bondee en piles de points (vrai navigateur)
+        run: node outils/essai-carte-piles.mjs
+      # ══ LE POP DES PINS, PARTOUT ET UNE SEULE FOIS (13/12/2026)
+      # Ilias : « parfois ils spawnent juste sans animation […] ca doit marcher
+      # partout ». Chaque marqueur qui apparait (zoom 12 a 17, deplacement,
+      # fiche boisson) joue le pop valide ; ce qui etait deja a l'ecran ne le
+      # rejoue pas quand la carte se reconstruit. Rouge sur l'ancien code
+      # (15 controles), vert trois fois sur trois apres.
+      - name: Le pop des pins partout, une seule fois (vrai navigateur)
+        run: node outils/essai-pop-partout.mjs
+      # ══ LE ROND « i » DE LA CARTE RESTE SOUS L'EN-TETE (18/12/2026, T-020)
+      # La hauteur de l'en-tete etait mesuree une fois, avant les puces de
+      # filtre : le rond « i » et la feuille restaient 20 a 30 px trop haut.
+      # L'en-tete qui grandit, rapetisse, l'ecran qui change de taille, la
+      # reouverture : le rond suit, la feuille ne glisse pas. Rouge avant (11/19),
+      # vert ×3 apres (19/19). Fiche magasin et itineraire : rien ne reapparait.
+      - name: Le rond « i » suit l'en-tete de la carte (vrai navigateur)
+        run: node outils/essai-rond-legende.mjs
+      # ══ HORS LIGNE, LES MAGASINS GARDES TOUT DE SUITE (19/12/2026, T-021)
+      # Sans reseau, les magasins du cache n'etaient lus qu'apres un minuteur
+      # fixe de 6 s, et l'accueil restait sur « On explore ta zone ». Lus des
+      # le demarrage ; un echec du serveur ne les efface plus ; le frais les
+      # remplace. Rouge avant (5/9 en echec), vert x3 apres (10/10).
+      - name: Hors ligne, les magasins gardes tout de suite (vrai navigateur)
+        run: node outils/essai-magasins-hors-ligne.mjs
+      # ══ L'ACCUEIL NE PROMET PLUS « ON EXPLORE TA ZONE » POUR RIEN (23/12/2026, T-032)
+      # Zone sans magasin, reseau coupe : l'onde et « Reviens dans un instant »
+      # restaient affiches pour toujours. Desormais : l'onde tant qu'on cherche
+      # vraiment, puis « pas de reseau », « la recherche n'a pas abouti » ou
+      # « aucun magasin connu ici » avec « Ajouter un magasin ». Dix langues.
+      # Rouge avant (6/10 en echec), vert x3 apres (10/10).
+      - name: L'accueil dit la verite quand la zone est vide (vrai navigateur)
+        run: node outils/essai-accueil-zone-vide.mjs
+      # ══ « PRES DE TOI MAINTENANT » SUR L'ACCUEIL (13/12/2026, T-014)
+      # La carte « Autour de toi » montre les boissons CONFIRMEES en rayon a
+      # moins de 1 km (une par boisson, la plus proche d'abord), jamais une
+      # confirmation perimee, negative ou lointaine ; rien sans confirmation ;
+      # traduit dans les dix langues. Rouge avant (6/27), vert ×3 apres (28/28).
+      - name: Pres de toi maintenant sur l'accueil (vrai navigateur)
+        run: node outils/essai-pres-de-toi.mjs
+      # ══ LA LISTE ET LA CARTE DISENT LA MEME CHOSE (22/12/2026, T-017)
+      # Carte Explorer, liste sous la carte, apercu et liste de la fiche : un
+      # seul statut par magasin (statutStockPour), meme pastille, meme ordre
+      # « sur d'abord ». Rouge avant (6/18), vert ×3 apres (19/19).
+      - name: Liste et carte, memes statuts et meme ordre (vrai navigateur)
+        run: node outils/essai-liste-carte-statuts.mjs
+      # ══ SANS FOND DE CARTE, LA LISTE EST LA (28/12/2026, T-041)
+      # Leaflet refuse (premiere ouverture sans reseau) : un seul message
+      # d'echec (plus de toast en double), plus de « Chargement… » eternel, et
+      # la feuille montre vraiment les magasins, comme l'en-tete le promet.
+      # Tout est refuse hors du serveur local : meme resultat sur un runner.
+      # Sans reseau du tout : magasins deja connus, ou « Pas de reseau ».
+      # Rouge sur main (9/19), vert ×3 apres (19/19).
+      - name: Fiche boisson sans fond de carte, la liste reste accessible (vrai navigateur)
+        run: node outils/essai-fiche-sans-carte.mjs
+      # ══ LE DESSIN DES BOISSONS SANS PHOTO (18/12/2026, T-016)
+      # 272 boissons sans photo tombent sur le gabarit generique. L'essai
+      # verrouille CHACUNE : marque lisible (>= 10 px) et entiere dans la
+      # carte de boisson, texte dans l'etiquette sans chevauchement, forme qui
+      # suit le produit, volume du catalogue, contraste AA, Space Grotesk,
+      # gabarits de marque intacts. Rouge avant (11 rouges), vert apres (17/17).
+      - name: Le dessin des boissons sans photo se lit (vrai navigateur)
+        run: node outils/essai-dessin-generique.mjs
+      # ══ CONFIRMER SANS RESEAU (15/12/2026, T-025)
+      # Confirmer, signaler, ajouter une boisson ou noter un prix sans reseau
+      # annoncait « enregistre · +3 pts » et ne laissait rien nulle part. Le
+      # geste est garde sur le telephone et part au retour du reseau, une seule
+      # fois, avec sa vraie date. Faux SDK Firebase, aucun reseau. Rouge avant
+      # (24/39), vert trois fois sur trois apres (42/42).
+      - name: Une confirmation faite sans reseau finit par partir (vrai navigateur)
+        run: node outils/essai-envoi-hors-ligne.mjs
+      # ══ 44 PX AU DOIGT (25/12/2026, T-024)
+      # Pastilles de 34 px, coeurs de 26 px, croix « Effacer » de 13 px : on
+      # les ratait au pouce. Leur zone de toucher est elargie par un ::before
+      # transparent, sans changer le dessin. L'essai prouve la mesure (faux cas
+      # ecartes, zones rognees attrapees) puis le geste : un clic pose A COTE
+      # du dessin, dans la zone, fait ce que fait le bouton. Rouge avant (5 echecs sur 16),
+      # vert trois fois sur trois apres (16/16). Aucun reseau.
+      - name: Chaque petite cible offre 44 px au doigt (vrai navigateur)
+        run: node outils/essai-cibles-doigt.mjs
+      # ══ essai-demarrage-leger N'EST PAS ICI, ET VOICI POURQUOI ═══════════
+      # Je l'ai branche ici le 06/12/2026 en annoncant « six passages sur six
+      # verts », puis je l'ai RETIRE le meme jour. C'etait une serie chanceuse,
+      # pas une mesure : remesure apres un redemarrage du conteneur, il rend
+      # 1 rouge sur 3 avec le SDK local, et 3 rouges sur 3 sans lui.
+      # CE QUI EST VRAI : la cause que j'avais trouvee etait reelle et le
+      # correctif aide — quand 4b passe, l'attente est de 0,8 a 1,3 s au lieu
+      # de « une seconde ou jamais ». Mais ce n'est pas la SEULE cause, et un
+      # essai rouge une fois sur trois dans CE workflow coute cher a Ilias :
+      # un deploiement Pages en echec ne doit JAMAIS etre relance (GitHub le
+      # rend irreparable), il faut en declencher un neuf a la main.
+      # ET IL Y A PIRE QUE 4b, trouve en cherchant : l'essai construit le SDK
+      # Firebase localement avec esbuild, et quand esbuild manque il passe
+      # SILENCIEUSEMENT a un telechargement reel depuis gstatic. Il mesure
+      # alors autre chose sans le dire. Il s'arrete desormais en code 2.
+      # A rebrancher le jour ou il sera vert dix fois de suite, et pas avant.
+      - name: Honnetete du journal des alertes (vrai navigateur)
+        run: node outils/essai-alerte-admin.mjs
+      # ══ LE CHINOIS, ECRAN PAR ECRAN ══════════════════════════════════════
+      # CE QU'IL GARDE. Le selecteur de langue propose dix langues. Mesure du
+      # 05/12 : data/i18n.js (les 337 libelles courts lus par _tr()) n'avait
+      # que SEPT cles chinoises, quand toutes les autres langues etaient a 337.
+      # Sur les 330 manquantes, 120 etaient rattrapees par la passe DOM et 210
+      # NE L'ETAIENT PAS : un utilisateur chinois lisait ces 210 phrases en
+      # francais, dans les messages, les reglages, le profil d'un joueur, les
+      # points en attente. Les 330 ont ete ecrites le meme jour ; verifier
+      # -textes.mjs garde le chiffre a zero cote source, celui-ci le garde a
+      # l'ecran, dans un vrai navigateur et sur sept ecrans.
+      # Il porte son propre cran a zero et nomme la cle fautive. Contre-epreuve
+      # faite avec l'ancien fichier : il rougit en nommant trois libelles.
+      - name: Le chinois a l'ecran, sur sept ecrans (cran)
+        run: node outils/essai-chinois.mjs
+      - name: Honnetete des affirmations a l'ecran (vrai navigateur)
+        run: node outils/essai-affirmations.mjs
+      # ET LE FICHIER REELLEMENT PUBLIE, pas la source. Tous les autres
+      # controles lisent le disque ; ce qui part en ligne passe d'abord par
+      # alleger-site.mjs, qui retire les commentaires et fait de 2344 Ko un
+      # fichier de 1546 Ko. Personne n'ouvrait ce fichier-la. Le depot avait
+      # trois nettoyeurs de commentaires differents, qui ne voyaient pas le
+      # meme texte : un garde-fou pouvait donc etre aveugle a une phrase que la
+      # production livrait. Celui-ci construit le site, l'allege, l'ouvre dans
+      # Chromium et refuse la moindre erreur JavaScript.
+      # LE NETTOYEUR DE COMMENTAIRES, EPROUVE DIRECTEMENT. C'est le seul code
+      # du depot qui REECRIT le fichier publie, et c'est aussi la lecture de la
+      # plupart des garde-fous : une erreur dedans casse le site ET aveugle les
+      # controles qui devraient le dire. Il n'etait mesure qu'indirectement, a
+      # travers les formes que les fichiers contiennent aujourd'hui. Cet essai
+      # ne demande aucun navigateur et dure quelques millisecondes.
+      - name: Le nettoyeur de commentaires, sur une table de cas
+        run: node outils/essai-nettoyeur.mjs
+      # ══ QUATRE ESSAIS QUI NE GARDAIENT RIEN, ET QUI GARDENT MAINTENANT ════
+      # LE CHIFFRE, MESURE LE 29/11 : sur les 50 essais du depot, ONZE
+      # tournaient dans un workflow. Les 39 autres ne gardaient rien — et trois
+      # d'entre eux etaient ROUGES en permanence sur du code correct, ce qui
+      # apprend a ne plus les lancer.
+      #
+      # Ces quatre-la ont ete rendus verts et DETERMINISTES le meme jour, et
+      # c'est la condition pour entrer ici : chacun a ete lance trois fois de
+      # suite avec le meme resultat. Un essai intermittent dans un portail de
+      # deploiement est pire qu'absent, parce qu'il apprend a passer outre.
+      #
+      # Ce qu'ils couvrent, et que rien d'autre ne couvre :
+      #   retour           le bouton Retour ne laisse personne coince sans issue
+      #   navigateur       repasser au francais ne perd pas de texte
+      #   signalement      la chaine d'un signalement, de la photo au point
+      #   recalcul-scores  la formule officielle est appelee, jamais recopiee
+      #   carte-fiche      la carte d'une boisson, sa legende et ses pins
+      #
+      # CARTE-FICHE EST ENTRE LE 05/12/2026, et son histoire vaut d'etre dite :
+      # il sortait en « SCENE NON JOUEE » depuis des semaines, et CLAUDE.md le
+      # notait comme un echec connu « qui depend de la latence de Firebase ».
+      # La vraie cause etait ailleurs : il posait localStorage magoOnboard mais
+      # pas magoob, donc l'ecran d'introduction couvrait la carte qu'il voulait
+      # mesurer. Les deux cles posees, il joue ses scenes et il est vert trois
+      # fois sur trois. Un essai qui ne mesure rien ne se voit pas : c'est
+      # pour ca que « scene non jouee » est un code d'erreur ici.
+      #
+      # Cout mesure : 1,8 s + 4,3 s + 7,4 s + 21 s + 26 s, soit environ une
+      # minute, dans un job qui installe deja Chromium. Les 36 autres essais
+      # restent dehors : la plupart ouvrent un navigateur pour des dizaines de
+      # secondes chacun, et aucun n'a encore ete mesure stable trois fois de
+      # suite.
+      - name: Cinq parcours de l'app, dans un vrai navigateur
+        run: |
+          node outils/essai-recalcul-scores.mjs
+          node outils/essai-signalement.mjs
+          node outils/essai-navigateur.mjs
+          node outils/essai-retour.mjs
+          node outils/essai-carte-fiche.mjs
+      # ══ VINGT-SIX ESSAIS DE PLUS, ET CEUX QUI RESTENT DEHORS (20/12/2026, T-004)
+      # MESURE : 73 essais dans outils/, 32 lances ici. Les 41 autres ont ete
+      # passes trois fois de suite, un par un, sur le code de main (ca2168b).
+      # Entrent ceux qui sont verts trois fois sur trois et finissent en moins
+      # de 40 s. Mesures dans le conteneur du moteur, ou le reseau exterieur est
+      # refuse : leur tenue ICI, sur un runner au reseau ouvert, est DEDUITE et
+      # pas mesuree (Leaflet y vient de cdnjs comme pour carte-fiche et retour,
+      # deja verts ici). Le premier run de main apres cet ajout est la mesure.
+      # Cout mesure dans le conteneur : environ 2 min de plus, dont 22 s pour
+      # parcours-base, le trajet complet d'une vraie personne. Sur GitHub, les
+      # essais avant service-worker ont ete vus verts le 20/12 ; vert-merite et
+      # parcours-base pas encore.
+      # essai-essais-deployes garde la regle : tout essai est LANCE ici, ou
+      # nomme ci-dessous avec sa raison. Un nouvel essai oublie le fait rougir.
+      #   dehors: essai-amorcage — jamais mesure en entier : firebase-tools et gstatic manquaient au conteneur de mesure (scene 7 non jouee)
+      #   dehors: essai-demarrage-leger — rouge une fois sur trois (epreuve 4b), voir le bloc plus haut
+      #   dehors: essai-captures-ecrans — 98 s pour eprouver l'outil de captures du moteur, pas l'app ; il ne coupe pas images.openfoodfacts.org
+      #   dehors: essai-carte-doigt — exige leaflet dans node_modules, que ce job n'installe pas (code 2 ici)
+      #   dehors: essai-leaflet-local — eprouve la copie locale de Leaflet, absente de ce job par construction
+      #   dehors: essai-carte-boisson — sans Leaflet de cdnjs, sort en 2 (section 7 non mesuree) en 35 s ; plus de delai depuis T-010 (22/12). A faire entrer apres trois verts sur un runner
+      #   dehors: essai-carte-demontee — sans cdnjs, sort en 2 depuis T-010 (22/12) : course eprouvee sur la copie locale, chargeur de l app non eprouve ; pas encore vu sur un runner
+      #   dehors: essai-firestore-reseau — ROUGE 3/3 sur main le 27/12 (T-037) : il cherche « Magasin Temoin » dans la carte Autour de toi, devenue le Radar d'une ligne de la Vitrine (« 3 magasins pres de toi · le plus proche a 130 m ») ; essai en retard sur le design, a remettre a jour (T-045)
+      #   dehors: essai-nutrition-regles — outil de mesure, pas un essai : vraies requetes a search.openfoodfacts.org ; sort en 2 sans reseau (T-010)
+      #   dehors: essai-service-worker — vert 3/3 dans le conteneur, ROUGE au premier run sur GitHub (20/12, run 50676318197) : son proxy mort http://127.0.0.1:9 n'y laisse pas passer 127.0.0.1 (ERR_PROXY_CONNECTION_FAILED)
+      #   dehors: essai-nutrition-par-nom — outil de mesure, pas un essai : 90 requetes reelles a search.openfoodfacts.org (~100 s sur GitHub, run 50676318197), ne sort jamais en echec ; vert ici parce que 90/90 en erreur reseau
+      #   dehors: essai-zone-reelle — interroge la vraie base Firestore par nature, jamais dans un deploiement
+      #   dehors: essai-carte-zone — exige le SDK Firebase compile en local (paquet firebase + esbuild), que ce job n'installe pas ; lance avant chaque mise en ligne
+      #   dehors: essai-isolation-test — eprouve la construction du SITE DE TEST (_test/), lance par test.yml ; sans objet pour la production
+      #   dehors: essai-bandeau-carte — exige le SDK Firebase compile en local (paquet firebase + esbuild), que ce job n'installe pas ; vert 3/3 dans le conteneur du moteur le 24/12 (T-039), rouge avant le correctif (19/27)
+      #   dehors: essai-etats-traduits — joue tour-etats.mjs (12 etats, ~1 min) avec la copie locale de Leaflet, que ce job n'installe pas ; rouge avant le correctif (10/37), vert dans le conteneur du moteur le 25/12 (T-040) ; pas encore vu sur un runner
+      #   dehors: essai-sdk-notifs-bloque — exige le SDK Firebase compile en local (paquet firebase + esbuild), que ce job n'installe pas ; lance avant chaque mise en ligne, 6/6 le 22/12
+      - name: Vingt-six essais de plus (outils, ecrans, parcours de base)
+        run: |
+          node outils/essai-essais-deployes.mjs
+          node outils/essai-alerte-trouvee.mjs
+          node outils/essai-chasse.mjs
+          node outils/essai-chasse-portee.mjs
+          node outils/essai-comparer-index.mjs
+          node outils/essai-identite.mjs
+          node outils/essai-mesurer-horaires.mjs
+          node outils/essai-etats.mjs
+          node outils/essai-recolte-horaires.mjs
+          node outils/essai-annonce-affichage.mjs
+          node outils/essai-annonce-marque.mjs
+          node outils/essai-annonce-outil.mjs
+          node outils/essai-bouton-carte.mjs
+          node outils/essai-carte-regroupement.mjs
+          node outils/essai-chargement.mjs
+          node outils/essai-doublons.mjs
+          node outils/essai-entree-catalogue.mjs
+          node outils/essai-fiche-magasin.mjs
+          node outils/essai-horaires.mjs
+          node outils/essai-horaires-zone.mjs
+          node outils/essai-hors-ligne-probables.mjs
+          node outils/essai-images-stockage.mjs
+          node outils/essai-menu-admin.mjs
+          node outils/essai-nutrition-hors-ligne.mjs
+          node outils/essai-recherche-enseigne.mjs
+          node outils/essai-revendication.mjs
+          node outils/essai-vert-merite.mjs
+          node outils/essai-parcours-base.mjs
+          node outils/essai-vitrine.mjs
+          node outils/essai-finitions.mjs
+          node outils/essai-pour-toi.mjs
+          node outils/essai-fiche-vitrine.mjs
+          node outils/essai-scanner-vitrine.mjs
+          node outils/essai-photo-haute.mjs
+          node outils/essai-zoom-partout.mjs
+          node outils/essai-scan-magasins-tard.mjs
+          node outils/essai-finitions-prod.mjs
+          node outils/essai-gouts.mjs
+          node outils/essai-profil-connexion.mjs
+          node outils/essai-codes-barres.mjs
+          node outils/essai-amis.mjs
+      # ══ PLUS AUCUNE SORTIE PAR LE SERVICE WORKER (21/12/2026, T-008) ═══════
+      # page.route ne voit pas ses requetes : 13 essais croyaient tout refuser
+      # et sortaient quand meme. navigateur.mjs le bloque par defaut ; le premier
+      # essai le prouve. photo-tap etait dehors pour cette seule raison : il
+      # entre (vert 3/3 dans le conteneur, 10 s).
+      - name: Les essais ne sortent pas par le service worker, et les photos au doigt
+        run: |
+          node outils/essai-sans-service-worker.mjs
+          node outils/essai-photo-tap.mjs
+      # ══ DEUX ESSAIS REMIS AU VERT PAR T-010 ENTRENT (27/12/2026, T-037) ════
+      # Passes trois fois de suite sur main (1a82ee7) dans le conteneur du
+      # moteur : carte-fond vert 3/3 (45 s chacun), recherche-rendu vert 3/3
+      # (22 s). Ils ne sont pas decoratifs : chacun a ete lance contre une app
+      # sabotee expres et il a rougi —
+      #   carte-fond       la liste sous la carte compte un magasin de moins que
+      #                    le bandeau (defaut B de son en-tete) : 2 rouges ;
+      #   recherche-rendu  le retour fiche -> liste reconstruit la liste : 2
+      #                    rouges (liste rebatie, defilement perdu).
+      # Sur un runner, Leaflet vient de cdnjs (lu cote node par
+      # leaflet-local.mjs, faute de node_modules) : DEDUIT, pas encore vu. Le
+      # premier run de main apres cet ajout est la mesure ; s'il rougit pour
+      # une raison de reseau, les remettre dehors avec la raison mesuree.
+      # firestore-reseau devait entrer avec eux : il est rouge 3/3 aujourd'hui
+      # (essai en retard sur l'accueil Vitrine), il reste dehors (T-045).
+      - name: Deux essais remis au vert (carte en arriere-plan, retour de liste)
+        run: |
+          node outils/essai-carte-fond.mjs
+          node outils/essai-recherche-rendu.mjs
+      - name: Le site REELLEMENT publie s'ouvre sans erreur
+        run: node outils/essai-site-allege.mjs
+
