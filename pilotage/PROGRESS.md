@@ -6,7 +6,7 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 - **Changé dans l'app** : sur la fiche d'un magasin, le compte dit « 2 vues ici · 495 à confirmer » au lieu de
   « 497 référencées ». Quand personne n'a encore rien signalé, une phrase le dit et invite à vérifier ; la liste reste.
   Même chose sur la petite feuille qui s'ouvre depuis la carte. Traduit dans les dix langues.
-- Mesure : essai-fiche-magasin-honnete rouge sur main (6/14), vert ×3 après (14/14) ; branché au déploiement.
+- Mesure : essai-fiche-magasin-honnete rouge sur main (6/14), vert ×3 après (17/17) ; branché au déploiement.
 - Pas fait : « Voir les N autres boissons » n'est pas traduit (vu au passage).
 
 ## 28/12/2026 — sans fond de carte, la liste des magasins s'affiche (T-041)

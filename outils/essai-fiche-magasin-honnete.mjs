@@ -16,7 +16,10 @@
         et plus la phrase « personne » (ce serait faux) ;
      3. la feuille de la carte (openStoreSheet) dit la meme chose que la fiche ;
      4. en anglais : aucun mot francais de ces phrases ne reste ;
-     5. un magasin sans rayon ni boisson garde « Aucune boisson répertoriée ».
+     5. un magasin sans rayon ni boisson garde « Aucune boisson répertoriée » ;
+     6. solde revenu a 0 alors que quelqu'un a dit « absente » : pas de
+        « personne n'a rien signale » (fiche et feuille) ;
+     7. seulement des ruptures : un compte, jamais une ligne vide.
    Usage : node outils/essai-fiche-magasin-honnete.mjs */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -57,13 +60,22 @@ function poserBase() {
   const S = [
     Object.assign({ id: "h1", fbId: "h1", name: "Night Shop Essai", type: "nightshop", drinks: [], confirmations: {} }, base),
     Object.assign({ id: "h2", fbId: "h2", name: "Night Shop Vu", type: "nightshop", drinks: [], confirmations: {} }, base),
-    Object.assign({ id: "h3", fbId: "h3", name: "Lieu Sans Type", type: "", drinks: [], confirmations: {} }, base)
+    Object.assign({ id: "h3", fbId: "h3", name: "Lieu Sans Type", type: "", drinks: [], confirmations: {} }, base),
+    /* Quelqu'un a parle, mais le solde est revenu a 0 (+1 puis -1) : la ligne
+       dit « absente », l'en-tete ne doit pas dire « personne » (controle). */
+    Object.assign({ id: "h4", fbId: "h4", name: "Night Shop Zero", type: "nightshop", drinks: [], confirmations: {}, absentAt: {}, absentBy: {} }, base),
+    /* Seulement des ruptures : jamais un compte vide. */
+    Object.assign({ id: "h5", fbId: "h5", name: "Lieu Ruptures", type: "", drinks: [], confirmations: {} }, base)
   ];
   window.STORES.length = 0; S.forEach(s => window.STORES.push(s));
   /* Deux boissons du rayon probable du night shop, vues par quelqu'un. */
   const ids = (window.rayonProbableIds ? window.rayonProbableIds(S[1]) : []).slice(0, 2);
   ids.forEach(id => { S[1].drinks.push(id); S[1].confirmations[id] = 2; });
   window.__vues = ids.length;
+  const z = (window.rayonProbableIds ? window.rayonProbableIds(S[3]) : [])[0];
+  S[3].drinks.push(z); S[3].confirmations[z] = 0; S[3].absentAt[z] = Date.now() - 3600000; S[3].absentBy[z] = "Testeur";
+  const r = DRINKS.slice(0, 2).map(d => d.id);
+  r.forEach(id => { S[4].drinks.push(id); S[4].confirmations[id] = -1; });
   window.fbQueryZone = function () { return Promise.resolve(S.map(s => Object.assign({}, s))); };
 }
 
@@ -129,6 +141,13 @@ try {
     const c = await ouvrir(pg, "h3");
     verifier("5. sans rayon ni boisson : « Aucune boisson répertoriée »", /Aucune boisson répertoriée/.test(c.textes) && !c.personne, c.textes.slice(0, 160) + " / compte « " + c.compte + " »");
 
+    const z = await ouvrir(pg, "h4");
+    console.log("  (mesure) h4 (solde revenu a 0) : « " + z.compte + " »");
+    verifier("6. solde revenu a 0 mais quelqu'un a parle : pas de « personne n'a rien signale »", !z.personne && !/r[ée]f[ée]renc/i.test(z.compte), z.textes.slice(0, 160));
+    const rp = await ouvrir(pg, "h5");
+    console.log("  (mesure) h5 (ruptures seules) : « " + rp.compte + " »");
+    verifier("7. seulement des ruptures : le compte n'est pas vide", /^2 boissons$/.test(rp.compte), "« " + rp.compte + " »");
+
     /* 3. La feuille de la carte : meme verite. */
     await pg.evaluate(() => { try { closeStoreDetail && closeStoreDetail(); } catch (e) { /* */ } });
     const f = await pg.evaluate(async () => {
@@ -138,10 +157,14 @@ try {
       openStoreSheet("h2");
       await new Promise(r => setTimeout(r, 300));
       const t2 = (document.getElementById("map-sheet-content") || {}).textContent || "";
-      return { t1, t2 };
+      openStoreSheet("h4");
+      await new Promise(r => setTimeout(r, 300));
+      const t4 = (document.getElementById("map-sheet-content") || {}).textContent || "";
+      return { t1, t2, t4 };
     });
     verifier("3. feuille de carte, magasin inconnu : pas de « référencées », « personne » dit", !/r[ée]f[ée]renc/i.test(f.t1) && /Personne n.a encore rien signal/.test(f.t1), f.t1.replace(/\s+/g, " ").slice(0, 160));
     verifier("3b. feuille de carte, deux vues : « 2 vues ici »", /2 vues ici/.test(f.t2) && !/r[ée]f[ée]renc/i.test(f.t2), f.t2.replace(/\s+/g, " ").slice(0, 160));
+    verifier("6b. feuille de carte, solde revenu a 0 : pas de « personne »", !/Personne n.a encore rien signal/.test(f.t4), f.t4.replace(/\s+/g, " ").slice(0, 160));
     verifier("aucune erreur JavaScript (fr)", !erreurs.length, erreurs[0]);
     await ctx.close();
   }

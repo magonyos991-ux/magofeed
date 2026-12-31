@@ -24869,16 +24869,24 @@ var SD_LOT = 40;
    gens ont vraiment vu. Une boisson est « vue ici » si quelqu'un l'a
    confirmee (meme ancienne : elle a ete vue) ; « a confirmer » si personne
    n'a rien dit, ni la communaute ni une marque. Une rupture signalee n'est ni
-   l'une ni l'autre : quelqu'un a parle, mais pas pour dire qu'elle y est. */
+   l'une ni l'autre : quelqu'un a parle, mais pas pour dire qu'elle y est.
+   LE SOLDE NE SUFFIT PAS (controle independant de T-043) : +1 puis -1 le
+   ramene a 0, et la ligne affiche pourtant « vu par X » ou « absente » (les
+   traces seenAt/absentAt, lues par vuParInfo). Une boisson n'est donc « a
+   confirmer » que si personne n'a rien dit du tout, sinon l'en-tete
+   « personne n'a rien signale » contredirait la ligne juste en dessous. */
 function compteRayonHonnete(s,liste){
-  var c={vues:0,aConfirmer:0};
+  var c={vues:0,aConfirmer:0,total:0};
   var conf=(s&&s.confirmations)||{};
   (liste||[]).forEach(function(d){
+    c.total++;
     var n=conf[d.id]||0;
     if(n>0){c.vues++;return;}
     if(n<0)return;
     var dl=null; try{ dl=window.declarationPour?window.declarationPour(s,d.id):null; }catch(e){ dl=null; }
-    if(!dl)c.aConfirmer++;
+    if(dl)return;
+    var trace=null; try{ trace=vuParInfo(s,d.id); }catch(e){ trace=null; }
+    if(!trace)c.aConfirmer++;
   });
   return c;
 }
@@ -24886,6 +24894,10 @@ function texteCompteRayon(c){
   var parts=[];
   if(c.vues)parts.push(trUn(c.vues)?trh("{n} vue ici",{n:c.vues}):trh("{n} vues ici",{n:c.vues}));
   if(c.aConfirmer)parts.push(trh("{n} à confirmer",{n:c.aConfirmer}));
+  /* Rien de vu, rien d'inconnu (seulement des ruptures, des annonces de
+     marque, des avis remis a zero) : on donne le nombre de lignes, sans
+     qualificatif, plutot qu'un compte vide. */
+  if(!parts.length&&c.total)parts.push(trUn(c.total)?trh("{n} boisson",{n:c.total}):trh("{n} boissons",{n:c.total}));
   return parts.join(" \u00b7 ");
 }
 function renderStoreAcces(s, nbBoissons){

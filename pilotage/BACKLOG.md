@@ -612,7 +612,7 @@ les « (s) » affichés à l'utilisateur (hors administration) et les traiter to
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E6 (capture fiche-magasin-vide, 23/12)
 - branche: auto/t-043
-- preuve: outils/essai-fiche-magasin-honnete.mjs rouge sur main (6/14), vert ×3 après (14/14) ; branché dans pages.yml ; essai-etats-traduits 57/57 (nouvelles phrases dans les dix langues)
+- preuve: outils/essai-fiche-magasin-honnete.mjs rouge sur main (6/14), vert ×3 après (17/17, dont 3 épreuves ajoutées sur demande du contrôle : solde revenu à 0, ruptures seules) ; branché dans pages.yml ; contrôle indépendant REFUSE d'abord (« personne n'a rien signalé » alors qu'une ligne dit « absente »), corrigé ; essai-etats-traduits 57/57 (nouvelles phrases dans les dix langues)
 Historique lu : la liste est voulue (rayonAppliquer, « un rayon probable n'est jamais un stock »). On garde la liste et on
 change les mots : « {n} vues ici · {n} à confirmer », et « Personne n'a encore rien signalé ici… aide à vérifier » quand
 personne (ni la communauté ni une marque) n'a rien dit. Même vérité sur la feuille de carte (openStoreSheet).
