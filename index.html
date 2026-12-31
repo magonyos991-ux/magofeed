@@ -24377,7 +24377,14 @@ function openStoreSheet(storeId){
   try{ if(window.rayonAppliquer)window.rayonAppliquer(s); }catch(eR){}
   var dist=s.dist?(s.dist<1000?Math.round(s.dist)+"m":(s.dist/1000).toFixed(1)+"km"):"";
   var drinkIds=(s.drinks||[]).map(Number);
-  var drinkCount=DRINKS.filter(function(d){return drinkIds.indexOf(d.id)!==-1;}).length;
+  var _lesBoissons=DRINKS.filter(function(d){return drinkIds.indexOf(d.id)!==-1;});
+  /* Meme verite que la fiche (T-043) : ce rayon est surtout probable, on ne
+     le dit pas « référencé dans ce magasin ». */
+  var _cptF=compteRayonHonnete(s,_lesBoissons);
+  var _ligneRayon=!_lesBoissons.length?tr("Aucune boisson répertoriée pour ce magasin")
+    :(_cptF.aConfirmer===_lesBoissons.length
+      ?tr("Personne n'a encore rien signalé ici")+" \u00b7 "+trh("{n} à confirmer",{n:_cptF.aConfirmer})
+      :texteCompteRayon(_cptF));
   var storeIdStr=String(s.id).replace(/'/g,"\\'");
   var content=document.getElementById("map-sheet-content");
   content.innerHTML=
@@ -24392,7 +24399,7 @@ function openStoreSheet(storeId){
       '</div>'+
       '<span onclick="closeStoreSheet()" style="font-size:22px;cursor:pointer;flex-shrink:0" class="c3" role="button" tabindex="0" aria-label="Fermer" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();closeStoreSheet();}">✕</span>'+
     '</div>'+
-    '<div style="font-size:12.5px;color:var(--s2);margin-bottom:16px">'+(s._pins?tr("Lecture du rayon\u2026"):sanitize(trUn(drinkCount)?trh("{n} boisson référencée dans ce magasin",{n:drinkCount}):trh("{n} boissons référencées dans ce magasin",{n:drinkCount})))+'</div>'+
+    '<div style="font-size:12.5px;color:var(--s2);margin-bottom:16px">'+(s._pins?tr("Lecture du rayon\u2026"):sanitize(_ligneRayon))+'</div>'+
     '<div style="display:flex;gap:10px">'+
       '<button onclick="openAddDrinksSheet()" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:13px;font-weight:700;cursor:pointer;font-family:\'Space Grotesk\',sans-serif">Boissons</button>'+
       '<button onclick="showStoreOnMap('+s.lat+','+s.lng+')" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:13px;font-weight:700;cursor:pointer;font-family:\'Space Grotesk\',sans-serif">Carte</button>'+
@@ -24857,6 +24864,30 @@ var SD_LOT = 40;
    trois cents lignes de defilement : personne ne les trouvait. Cette barre ne
    deplace rien, elle donne un raccourci vers ce qui est deja la, et elle
    n'affiche que les entrees qui existent reellement pour cette personne. */
+/* CE QU'ON SAIT D'UN RAYON, ET RIEN DE PLUS (T-043). La fiche et la feuille
+   de carte listent le rayon probable (rayonAppliquer) a cote de ce que les
+   gens ont vraiment vu. Une boisson est « vue ici » si quelqu'un l'a
+   confirmee (meme ancienne : elle a ete vue) ; « a confirmer » si personne
+   n'a rien dit, ni la communaute ni une marque. Une rupture signalee n'est ni
+   l'une ni l'autre : quelqu'un a parle, mais pas pour dire qu'elle y est. */
+function compteRayonHonnete(s,liste){
+  var c={vues:0,aConfirmer:0};
+  var conf=(s&&s.confirmations)||{};
+  (liste||[]).forEach(function(d){
+    var n=conf[d.id]||0;
+    if(n>0){c.vues++;return;}
+    if(n<0)return;
+    var dl=null; try{ dl=window.declarationPour?window.declarationPour(s,d.id):null; }catch(e){ dl=null; }
+    if(!dl)c.aConfirmer++;
+  });
+  return c;
+}
+function texteCompteRayon(c){
+  var parts=[];
+  if(c.vues)parts.push(trUn(c.vues)?trh("{n} vue ici",{n:c.vues}):trh("{n} vues ici",{n:c.vues}));
+  if(c.aConfirmer)parts.push(trh("{n} à confirmer",{n:c.aConfirmer}));
+  return parts.join(" \u00b7 ");
+}
 function renderStoreAcces(s, nbBoissons){
   var el=document.getElementById("sd-acces");
   if(!el)return;
@@ -25152,14 +25183,27 @@ function renderStoreDetail(){
     listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Lecture du rayon\u2026")+'</div>';
     return;
   }
-    /* « 497 référencées » etait recolle (nombre + mot + « s ») : francais dans
-     les dix langues (T-040). Modele entier, accorde au nombre. */
-  document.getElementById("sd-drink-count").textContent=(drinks.length!==allDrinks.length
-    ?(trUn(drinks.length)?trh("{n} référencée",{n:drinks.length}):trh("{n} référencées",{n:drinks.length}))+" / "+allDrinks.length
-    :(trUn(drinks.length)?trh("{n} référencée",{n:drinks.length}):trh("{n} référencées",{n:drinks.length})));
+  /* « 497 RÉFÉRENCÉES » POUR UN MAGASIN DONT PERSONNE N'A RIEN DIT (T-043).
+     La liste est voulue : c'est le rayon probable (rayonAppliquer, plus haut),
+     et c'est elle qui permet de dire « tu l'as sans doute, confirme-le ». Le
+     mot mentait : « référencées » laissait croire que le magasin les avait.
+     On compte donc ce qu'on sait : vues ici, et a confirmer. Filtree, la liste
+     donne le compte de ce qu'elle montre (la pastille dit le filtre). */
+  var _cpt=compteRayonHonnete(s,drinks);
+  document.getElementById("sd-drink-count").textContent=allDrinks.length?texteCompteRayon(_cpt):"";
+  var _rienDit=allDrinks.length&&compteRayonHonnete(s,allDrinks).aConfirmer===allDrinks.length;
   if(!allDrinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Aucune boisson répertoriée pour ce magasin")+'</div>';return;}
   if(!drinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Aucun résultat pour ce filtre")+'</div>';return;}
   listEl.innerHTML="";
+  /* Personne n'a encore rien signale ici : on le dit avant la liste, pour
+     qu'elle se lise comme ce qu'elle est (des boissons a verifier), pas comme
+     un stock constate. */
+  if(_rienDit){
+    var _rd=document.createElement("div");_rd.id="sd-rien-signale";
+    _rd.style.cssText="padding:0 20px 10px;font-size:12.5px;line-height:1.45;color:var(--s2)";
+    _rd.textContent=tr("Personne n'a encore rien signalé ici. Ces boissons sont souvent dans ce genre de magasin : aide à vérifier.");
+    listEl.appendChild(_rd);
+  }
   var storeIdStr=String(s.id);
   /* PAR LOTS, PARCE QU'UN AUCHAN EN PORTE 1 170.
      Cette boucle construisait UNE LIGNE PAR BOISSON, sans plafond : 1 170

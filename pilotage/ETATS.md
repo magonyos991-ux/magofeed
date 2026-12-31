@@ -48,6 +48,7 @@ carte dit quand même « 12 autour de toi ».
 « 497 référencées » et liste Coca-Cola, Coca-Cola Zéro… « À confirmer ». [déduit] C'est sans doute le catalogue proposé
 à confirmer ; mais « référencées » laisse croire que le magasin les a. À vérifier dans l'historique de la fiche avant de
 changer quoi que ce soit.
+**Corrigé le 31/12 (T-043)** : « 497 à confirmer » + « Personne n'a encore rien signalé ici… aide à vérifier ».
 
 ## Vus, rien à redire
 `demarrage-1s`, `demarrage-4s` (l'accueil est là en 1 s, catalogue compris) ; `accueil-sans-position` (« Activer ma
