@@ -19,7 +19,8 @@
      5. un magasin sans rayon ni boisson garde « Aucune boisson répertoriée » ;
      6. solde revenu a 0 alors que quelqu'un a dit « absente » : pas de
         « personne n'a rien signale » (fiche et feuille) ;
-     7. seulement des ruptures : un compte, jamais une ligne vide.
+     7. seulement des ruptures : un compte, jamais une ligne vide ;
+     8. le texte de partage du magasin (controle) : ne compte que les vues.
    Usage : node outils/essai-fiche-magasin-honnete.mjs */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -164,6 +165,17 @@ try {
     });
     verifier("3. feuille de carte, magasin inconnu : pas de « référencées », « personne » dit", !/r[ée]f[ée]renc/i.test(f.t1) && /Personne n.a encore rien signal/.test(f.t1), f.t1.replace(/\s+/g, " ").slice(0, 160));
     verifier("3b. feuille de carte, deux vues : « 2 vues ici »", /2 vues ici/.test(f.t2) && !/r[ée]f[ée]renc/i.test(f.t2), f.t2.replace(/\s+/g, " ").slice(0, 160));
+    /* 8. Le texte de partage du magasin part chez un ami : meme verite. */
+    const part = await pg.evaluate(async () => {
+      const dits = [];
+      try { Object.defineProperty(navigator, "share", { configurable: true, value: (o) => { dits.push(o.text); return Promise.resolve(); } }); } catch (e) { dits.push("ERREUR " + e.message); }
+      const h1 = STORES.find(x => x.id === "h1"), h2 = STORES.find(x => x.id === "h2");
+      window.rayonAppliquer(h1); window.rayonAppliquer(h2);
+      partagerMagasinLien(h1); partagerMagasinLien(h2);
+      return dits;
+    });
+    verifier("8. partage d'un magasin inconnu : pas de « référencée(s) », aucun nombre de boissons", part.length === 2 && !/r[ée]f[ée]renc|boisson/i.test(part[0].split("\n")[0]), JSON.stringify(part[0]));
+    verifier("8b. partage avec deux boissons vues : « 2 boissons vues ici »", part.length === 2 && /2 boissons vues ici/.test(part[1]), JSON.stringify(part[1]));
     verifier("6b. feuille de carte, solde revenu a 0 : pas de « personne »", !/Personne n.a encore rien signal/.test(f.t4), f.t4.replace(/\s+/g, " ").slice(0, 160));
     verifier("aucune erreur JavaScript (fr)", !erreurs.length, erreurs[0]);
     await ctx.close();

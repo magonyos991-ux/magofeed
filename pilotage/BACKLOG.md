@@ -612,11 +612,11 @@ les « (s) » affichés à l'utilisateur (hors administration) et les traiter to
 - tentatives: 0
 - source: T-018, pilotage/ETATS.md E6 (capture fiche-magasin-vide, 23/12)
 - branche: auto/t-043
-- preuve: outils/essai-fiche-magasin-honnete.mjs rouge sur main (6/14), vert ×3 après (17/17, dont 3 épreuves ajoutées sur demande du contrôle : solde revenu à 0, ruptures seules) ; branché dans pages.yml ; contrôle indépendant REFUSE d'abord (« personne n'a rien signalé » alors qu'une ligne dit « absente »), corrigé ; essai-etats-traduits 57/57 (nouvelles phrases dans les dix langues)
+- preuve: outils/essai-fiche-magasin-honnete.mjs rouge sur main (6/14), vert ×3 après (19/19, dont 5 épreuves ajoutées sur demande du contrôle : solde revenu à 0, ruptures seules, texte de partage) ; branché dans pages.yml ; contrôle indépendant REFUSE d'abord (« personne n'a rien signalé » alors qu'une ligne dit « absente »), corrigé ; second contrôle REFUSE (le bouton Partager envoyait encore « 497 boisson(s) référencée(s) »), corrigé ; essai-etats-traduits 55/55 (nouvelles phrases dans les dix langues)
 Historique lu : la liste est voulue (rayonAppliquer, « un rayon probable n'est jamais un stock »). On garde la liste et on
 change les mots : « {n} vues ici · {n} à confirmer », et « Personne n'a encore rien signalé ici… aide à vérifier » quand
 personne (ni la communauté ni une marque) n'a rien dit. Même vérité sur la feuille de carte (openStoreSheet).
-Pas fait : « Voir les N autres boissons » reste en français dans les autres langues (vu au passage, non mesuré par T-040).
+Pas fait : « Voir les N autres boissons » reste en français dans les autres langues (vu au passage, non mesuré par T-040). Code mort exploreShowCard (« {n} boissons référencées », aucun appelant) laissé tel quel.
 Un magasin dont personne n'a signalé aucune boisson affiche « Boissons 497 · 497 référencées » et une liste « À confirmer ».
 D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). Si c'est voulu, le dire honnêtement
 (« personne n'a encore rien signalé ici · aide à vérifier ») au lieu de « référencées ». Méthode commune si le visuel change.

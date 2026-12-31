@@ -71,6 +71,7 @@ const MODELES = [
      elles presentaient le rayon probable comme reference. */
   /* T-043 : le compte honnete de la fiche magasin et de la feuille de carte */
   "{n} vue ici", "{n} vues ici", "{n} à confirmer",
+  "{s} — {n} boisson vue ici sur Magofeed", "{s} — {n} boissons vues ici sur Magofeed",
   "Personne n'a encore rien signalé ici",
   "Personne n'a encore rien signalé ici. Ces boissons sont souvent dans ce genre de magasin : aide à vérifier.",
   "{n} magasin(s) la référencent · aucune vue en rayon",

@@ -24858,12 +24858,6 @@ function closeStoreDetail(){
    que la liste ait l'air d'une liste, assez peu pour que ce qui vit en dessous
    reste atteignable au pouce. */
 var SD_LOT = 40;
-/* UNE BARRE POUR ATTEINDRE LE BAS DE LA FICHE.
-   Les sections utiles — le tableau de bord du gerant, les vues, le partage —
-   vivent SOUS la liste des boissons. Sur un grand magasin, elles etaient a
-   trois cents lignes de defilement : personne ne les trouvait. Cette barre ne
-   deplace rien, elle donne un raccourci vers ce qui est deja la, et elle
-   n'affiche que les entrees qui existent reellement pour cette personne. */
 /* CE QU'ON SAIT D'UN RAYON, ET RIEN DE PLUS (T-043). La fiche et la feuille
    de carte listent le rayon probable (rayonAppliquer) a cote de ce que les
    gens ont vraiment vu. Une boisson est « vue ici » si quelqu'un l'a
@@ -24900,6 +24894,12 @@ function texteCompteRayon(c){
   if(!parts.length&&c.total)parts.push(trUn(c.total)?trh("{n} boisson",{n:c.total}):trh("{n} boissons",{n:c.total}));
   return parts.join(" \u00b7 ");
 }
+/* UNE BARRE POUR ATTEINDRE LE BAS DE LA FICHE.
+   Les sections utiles — le tableau de bord du gerant, les vues, le partage —
+   vivent SOUS la liste des boissons. Sur un grand magasin, elles etaient a
+   trois cents lignes de defilement : personne ne les trouvait. Cette barre ne
+   deplace rien, elle donne un raccourci vers ce qui est deja la, et elle
+   n'affiche que les entrees qui existent reellement pour cette personne. */
 function renderStoreAcces(s, nbBoissons){
   var el=document.getElementById("sd-acces");
   if(!el)return;
@@ -25176,8 +25176,8 @@ function renderStoreDetail(){
     drinks.sort(function(a,b){return ptsM[b.id]-ptsM[a.id];});
   }
   // « disponibles » etait faux : la liste contient aussi les boissons signalees
-  // en rupture (chaque ligne l'affiche). On annonce donc ce qu'on compte
-  // vraiment : les boissons referencees dans ce magasin.
+  // en rupture (chaque ligne l'affiche). Et « referencees » l'etait aussi : on
+  // compte ce qu'on sait, vues ici et a confirmer (compteRayonHonnete, T-043).
   var listEl=document.getElementById("sd-drink-list");
   /* ══ « 0 REFERENCEE » AVANT MEME D'AVOIR DEMANDE ══════════════════════════
      Un magasin ouvert depuis un pin vient du chemin allege : il porte _pins
@@ -41030,13 +41030,18 @@ function partagerMagasinLien(s){
   if(!s)return;
   try{bumpStoreStat(s,"partages");}catch(e){}
   var url=storeShareURL(s);
-  var n=(s.drinks||[]).length;
+  /* On ne compte que ce que quelqu'un a VU ici (T-043) : s.drinks porte aussi
+     le rayon probable recopie a l'ouverture de la fiche (rayonAppliquer), et
+     l'ami recevait « 497 boisson(s) référencée(s) » pour un night shop dont
+     personne n'avait rien dit. */
+  var _ids=(s.drinks||[]).map(Number);
+  var n=0; try{ n=compteRayonHonnete(s,DRINKS.filter(function(d){return _ids.indexOf(d.id)!==-1;})).vues; }catch(e){ n=0; }
   var titre=String(s.name||tr("Ce magasin"));
   if(s.brand&&String(s.brand)!==titre)titre+=" \u00b7 "+String(s.brand);
   /* Le texte part chez quelqu'un d'autre, mais c'est TOI qui l'ecris : il suit
      donc ta langue. Modele a trous plutot que morceaux colles — ailleurs qu'en
      francais, le nombre ne se place pas au meme endroit. */
-  var txt=n?trh("{s} \u2014 {n} boisson(s) r\u00e9f\u00e9renc\u00e9e(s) sur Magofeed",{s:titre,n:n})
+  var txt=n?(trUn(n)?trh("{s} \u2014 {n} boisson vue ici sur Magofeed",{s:titre,n:n}):trh("{s} \u2014 {n} boissons vues ici sur Magofeed",{s:titre,n:n}))
            :trh("{s} \u2014 sur Magofeed",{s:titre});
   if(typeof s.lat==="number"&&typeof s.lng==="number"){
     txt+="\n"+tr("O\u00f9 c'est :")+" https://www.google.com/maps/search/?api=1&query="+s.lat.toFixed(6)+","+s.lng.toFixed(6);
