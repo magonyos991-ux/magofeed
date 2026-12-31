@@ -632,7 +632,7 @@ D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). S
   Sa croix « Effacer la recherche » (#explore-city-clear, 29 px) a été traitée dans T-024.
   Contrôle T-024 (26/12) : la zone de la croix de #s-search mord les 5,6 derniers px du champ ; la ramener (ex. `.searchbox .zt::before{width:max(100%,30px)}`).
 - branche: auto/t-044
-- preuve: outils/essai-cibles-carte.mjs rouge avant (8 échecs sur 15), vert ×3 après (15/15) ; essai-cibles-doigt 16/16 et essai-carte-doigt verts ; branché dans pages.yml
+- preuve: outils/essai-cibles-carte.mjs rouge avant (8 échecs sur 15), vert ×3 après (17/17 : C7-C8 ajoutées après le 1er contrôle, rouges sur 592e952) ; essai-parcours-base 22/22 (mesure la bande désormais) ; essai-cibles-doigt 16/16 et essai-carte-doigt verts ; branché dans pages.yml
 FAIT (31/12) : zones de 44 px invisibles (::before, classe .zt) sur l'en-tête, les pastilles (la rangée a pris 7 px de
 remplissage repris par ses marges), le « i », « + Magasin », les flèches de bord, le prix de la liste ; champ « ville »
 dans un <label> qui déborde de 3 px ; zoom de la carte d'exploration 40 → 44 px, zoom des autres cartes : coins sur les
@@ -643,6 +643,11 @@ sans passer sous un bouton posé sur la carte.
 DÉCISION pins : ils ne grandissent pas. Une zone de 44 px autour d'un point de 20 px mangerait le voisin dans une zone
 dense (DESIGN.md : petits points pour tous) ; ouvrir un magasin se fait aussi depuis la liste, à 44 px. Ils restent
 mesurés et imprimés par l'essai, jamais exigés.
+Contrôle 1 REFUSE (pastille de la bande descendue de 10 px en plein écran par une règle écrite pour l'ancienne
+structure ; coins de + et − perdus, la feuille Leaflet posée après app.css gagnait ; garde de clic qui mesurait
+l'enveloppe) → corrigés, épreuves C7-C8. Assumé : la zone du « + prix » couvre la distance écrite dessous (pas un
+bouton). NON PROUVÉ : le défilement au doigt de la bande sur iPhone (enveloppe pointer-events:none, Chromium ne
+simule pas ce geste, ni avant ni après) — à regarder sur un vrai téléphone.
 La bande d'information (.map-barre) défile, donc elle rogne toute zone de toucher qui dépasse, et son fond dessiné
 interdit de lui ajouter du remplissage visible. Piste : une enveloppe transparente qui défile à l'intérieur de la pastille
 (remplissage rendu par ses marges, pointer-events:none sur l'enveloppe), en gardant rafraichirLegende (replaceChild) et le

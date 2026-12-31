@@ -231,6 +231,17 @@ try {
   await attendre(() => document.getElementById("map-box").classList.contains("map-fullscreen"), null, 4000);
   await pg.waitForTimeout(900);
   if (process.env.MAGO_CAPTURE_GRAND) await pg.screenshot({ path: process.env.MAGO_CAPTURE_GRAND });
+  /* Le dessin, lui, ne doit pas bouger en grand : la pastille de la bande a
+     12 px du haut (regle du plein ecran ecrite pour l'ancienne structure),
+     mesures depuis l'interieur du bord de la carte, comme le « top » de la
+     regle), et le bloc + / − garde ses coins arrondis de 12 px (la feuille de
+     Leaflet, posee apres app.css, les ramenait a 2 px). */
+  const dessin = await pg.evaluate(() => {
+    const bx = document.getElementById("map-box"), f = bx.querySelector(".map-barre-fond"), z = bx.querySelector(".leaflet-control-zoom a");
+    return { haut: f ? Math.round(f.getBoundingClientRect().top - bx.getBoundingClientRect().top - bx.clientTop) : null, coin: z ? parseFloat(getComputedStyle(z).borderTopLeftRadius) : null };
+  });
+  v("C7 en grand, la pastille de la bande reste a 12 px du haut", dessin.haut === 12, dessin.haut + " px");
+  v("C8 en grand, + et − gardent leurs coins arrondis (12 px)", dessin.coin === 12, dessin.coin + " px");
   const fg = await pg.evaluate(mesurerCibles, { ou: "#map-box", carte: true });
   mesures.push(["carte de la fiche en grand : cibles mesurees", fg.mesurees + " (" + fg.noms.join(", ") + ")"]);
   v("C6 carte de la fiche EN GRAND : toutes les cibles offrent 44 px (pins a part)", fg.n === 0 && fg.mesurees > 0, fg.tous.concat(fg.couvertes).join(" ; ") || "aucune sous 44 px");

@@ -7,7 +7,8 @@ Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
   pastilles « Ouvert », « Distance »…, « En rayon », + et −, flèches de bord, « + prix ») répond à un doigt sur 44 px,
   la taille conseillée par Apple. Le dessin ne change presque pas (seuls + et − de la grande carte prennent 4 px).
   La croix « Effacer » de la recherche n'efface plus quand on touche tout au bout du texte.
-- Mesure : essai-cibles-carte rouge sur main (8 échecs sur 15), vert ×3 après (15/15) ; branché au déploiement.
+- Mesure : essai-cibles-carte rouge sur main (8 échecs sur 15), vert ×3 après (17/17) ; branché au déploiement.
+- Non prouvé : faire défiler au doigt la bande « 2 en rayon · En rayon » quand elle déborde (à vérifier sur iPhone).
 - Pas fait, voulu : les pins ne grandissent pas (ils se mangeraient entre voisins), décision écrite dans T-044.
 
 ## 31/12/2026 — un magasin inconnu ne dit plus « 497 référencées » (T-043)
