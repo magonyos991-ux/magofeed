@@ -58,7 +58,10 @@ const artIci = readFileSync(join(R, "data/drinkart.js"), "utf8");
 let artBase = null;
 try { artBase = execFileSync("git", ["-C", R, "show", "origin/main:data/drinkart.js"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch (e) { artBase = null; }
 if (artBase) {
-  const a = gabarits(artIci), b = gabarits(artBase);
+  /* La contenance ecrite est mise de cote : depuis le 31/12/2026 elle suit la
+     fiche (clEcrit) au lieu d'un « 33cl » ecrit en dur. Le dessin, lui, ne bouge pas. */
+  const sansVolume = (t) => t.replace(/var cl=[^\n]*/g, "var cl;").replace(/>(?:\d+cl|'\+clEcrit\(d,'cl'\)\+')</g, ">VOL<");
+  const a = gabarits(sansVolume(artIci)), b = gabarits(sansVolume(artBase));
   const bouges = Object.keys(b).filter((k) => k !== "generique" && a[k] !== b[k]);
   dit(bouges.length === 0 && Object.keys(b).length === Object.keys(a).length,
     "gabarits de marque identiques a origin/main (" + (Object.keys(b).length - 1) + " gabarits" + (bouges.length ? ", bouges : " + bouges.join(", ") : "") + ")");

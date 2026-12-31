@@ -37,7 +37,8 @@ function artPourBoisson(d){
   if(b==="hata kosen"||b==="sangaria")b="ramune";
   var fn=ART[b]||ART["generique"];
   if(!fn)return null;
-  try{return svgTaille(svgIdsUniques(fn(d)));}catch(e){return null;}
+  /* Une contenance inconnue laisse un <text> vide : on l'enleve. */
+  try{return svgTaille(svgIdsUniques(fn(d).replace(/<text\b[^>]*><\/text>/g,"")));}catch(e){return null;}
 }
 /* UN DESSIN, SES PROPRES DEGRADES (24/12/2026). Les identifiants viennent de la
    boisson : la meme canette dessinee sur deux ecrans portait deux fois le meme
@@ -184,7 +185,7 @@ ART["arizona"]=function(d){
   // bandeau bas accent parfum
   +'<rect x="80" y="288" width="80" height="32" fill="url(#azf'+id+')"/>'
   +'<rect x="80" y="288" width="80" height="2.4" fill="#fff" opacity="0.4"/>'
-  +'<text x="120" y="307" text-anchor="middle" font-size="10" font-weight="800" fill="'+bandTxt+'" letter-spacing="1">66cl</text>'
+  +'<text x="120" y="307" text-anchor="middle" font-size="10" font-weight="800" fill="'+bandTxt+'" letter-spacing="1">'+clEcrit(d,'cl')+'</text>'
   // modelage cylindrique + reflet gauche + bord droit assombri
   +'<rect x="80" y="40" width="80" height="290" fill="url(#azs'+id+')"/>'
   +'<rect x="88" y="76" width="9" height="222" rx="4.5" fill="#fff" opacity="0.42"/>'
@@ -342,7 +343,7 @@ ART["chupa chups"]=function(d){
   var hx=String(c).replace('#','');
   var lum=(0.299*parseInt(hx.substr(0,2),16)+0.587*parseInt(hx.substr(2,2),16)+0.114*parseInt(hx.substr(4,2),16))/255;
   var tc=lum>0.62?shade(c,-0.62):'#ffffff';
-  var cl=(d.formats&&d.formats[0]&&d.formats[0].cl?d.formats[0].cl:25)+' cl';
+  var cl=clEcrit(d,' cl');
   // Silhouette de la canette slim
   var P='M84,74 C76,80 71,86 71,94 L71,290 C71,299 74,305 78,311 C81,316 84,319 92,319 L148,319 C156,319 159,316 162,311 C166,305 169,299 169,290 L169,94 C169,86 164,80 156,74 Z';
   // Rayures obliques (papier de sucette torsade), miroir gauche/droite
@@ -676,6 +677,12 @@ ART["fanta"]=function(d){
 // - le nom est ecrit en typographie maison : jamais d'imitation de logo.
 // Deux boissons ne se dessinent jamais pareil : couleur, marque, parfum et
 // motif decale par l'identifiant.
+/* La contenance ecrite sur le dessin : celle qu'on connait, sinon rien. Un
+   dessin qui annoncait « 33 cl » au hasard se lisait comme une information. */
+function clEcrit(d,u){
+  var f=null;try{f=window.getDrinkFormats?window.getDrinkFormats(d)[0]:(d.formats||[])[0];}catch(e){}
+  return f&&f.cl?String(f.cl).replace('.',',')+u:'';
+}
 ART["generique"]=function(d){
   var c=/^#[0-9a-f]{6}$/i.test(String(d.color||''))?d.color:'#888888';
   var id=d.id||0, gid=graineId(id), sid='gq'+String(id).replace(/[^A-Za-z0-9_-]/g,'_');
@@ -693,9 +700,7 @@ ART["generique"]=function(d){
   }
   else if((cat==="Energy"||cat==="Caf\u00e9")&&!((f0.cl||0)>=44))forme="canette-fine";
   else forme="canette";
-  var clDefaut={"brique":100,"bouteille-pet":50,"bouteille":33,"canette-fine":25,"canette":33}[forme];
-  var cl=f0.cl||clDefaut;
-  var volume=String(cl).replace('.',',')+' cl';
+  var volume=clEcrit(d,' cl');
   // ---- les couleurs, contraste mesure --------------------------------------
   function lin(h){h=String(h).replace('#','');return [0,2,4].map(function(i){var v=parseInt(h.substr(i,2),16)/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);});}
   function lum(h){var l=lin(h);return 0.2126*l[0]+0.7152*l[1]+0.0722*l[2];}
@@ -1351,7 +1356,7 @@ ART["prime"]=function(d){
   var isE=(d.cat==='Energy');
   if(isE) fl=fl.replace(/^energy\s*/i,'');
   fl=(fl||'Original').toUpperCase();
-  var cl=(d.formats&&d.formats[0]&&d.formats[0].cl)?d.formats[0].cl+'cl':(isE?'33cl':'50cl');
+  var cl=clEcrit(d,'cl');
 
   function wrap(t,maxC){
     var w=t.split(' '),L=[],cur='';
@@ -1786,7 +1791,7 @@ ART["sumol"]=function(d){
   +zeroBadge
   +flavorTxt
   // contenance
-  +'<text x="120" y="318" text-anchor="middle" font-size="9.5" font-weight="600" fill="#fff" opacity="0.85">33cl</text>'
+  +'<text x="120" y="318" text-anchor="middle" font-size="9.5" font-weight="600" fill="#fff" opacity="0.85">'+clEcrit(d,'cl')+'</text>'
   // reflet vertical clair a gauche + bord droit assombri
   +'<rect x="66" y="66" width="11" height="258" rx="5.5" fill="#fff" opacity="0.5"/>'
   +'<rect x="166" y="60" width="16" height="270" fill="#000" opacity="0.13"/>'
@@ -1902,7 +1907,7 @@ ART["tango"]=function(d){
   // PARFUM en couleur claire du parfum
   +flavorTxt
   // 33cl
-  +'<text x="120" y="306" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="1.5" fill="#8b8b90">33cl</text>'
+  +'<text x="120" y="306" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="1.5" fill="#8b8b90">'+clEcrit(d,'cl')+'</text>'
   // reflet vertical clair a gauche
   +'<rect x="79" y="76" width="8" height="230" rx="4" fill="#fff" opacity="0.16"/>'
   +'<rect x="81" y="86" width="4" height="120" rx="2" fill="#fff" opacity="0.22"/>'
@@ -2118,7 +2123,7 @@ ART["vimto"]=function(d){
   var fl=String(d.name||'').replace(new RegExp('^\\s*'+String(d.brand||'Vimto'),'i'),'')
         .replace(/\s+/g,' ').trim()||'Original';
   fl=fl.toUpperCase();
-  var cl=(d.formats&&d.formats[0]&&d.formats[0].cl)?d.formats[0].cl+'cl':(d.cat==='Energy'?'33cl':'60cl');
+  var cl=clEcrit(d,'cl');
   // decoupe du parfum en 1 a 3 lignes
   function wrap(t,maxC){
     var w=t.split(' '),L=[],cur='';
