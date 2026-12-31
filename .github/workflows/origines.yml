@@ -1,0 +1,37 @@
+name: Récolter les origines (expérimental)
+
+# Récolte les pays d'origine des boissons chez Open Food Facts, depuis un runner GitHub
+# (le conteneur de travail n'a pas accès à ce site). N'écrit QUE data/origines-brut.json,
+# sur la branche exp/donnees-origines. Ne déploie rien, ne touche ni main ni Firestore.
+on:
+  workflow_dispatch:
+  push:
+    branches: [exp/donnees-origines]
+    paths: [".github/workflows/origines.yml", "outils/recolter-origines.mjs"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: origines
+  cancel-in-progress: false
+
+jobs:
+  recolter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: exp/donnees-origines }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Récolter
+        run: node outils/recolter-origines.mjs
+      - name: Garder le résultat, même partiel
+        if: always()
+        run: |
+          git config user.name "recolte-origines"
+          git config user.email "recolte@users.noreply.github.com"
+          git add data/origines-brut.json || true
+          git diff --cached --quiet || git commit -m "Origines récoltées chez Open Food Facts (données brutes, rien déduit)"
+          git push origin HEAD:exp/donnees-origines

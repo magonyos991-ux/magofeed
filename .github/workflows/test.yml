@@ -1,0 +1,77 @@
+name: Site de test (Firebase séparé)
+
+# Met en ligne une branche exp/* sur le projet Firebase de TEST, jamais sur la
+# production : adresse https://<projet-test>.web.app, données à part.
+# - Construit _test/ avec outils/construire-test.mjs, qui ÉCHOUE s'il reste la
+#   moindre mention du projet de production dans le site produit.
+# - Déploie l'hébergement, les règles Firestore et les index du dépôt (les
+#   mêmes règles que la production : le test n'est pas une porte ouverte).
+# - Ne déploie AUCUNE fonction (projet gratuit) et ne lit aucun secret de prod.
+# Tant que config/firebase-test.json est vide ou que le secret manque, le flux
+# s'arrête en le disant, sans rien envoyer.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["exp/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-de-test
+  cancel-in-progress: true
+
+jobs:
+  deployer:
+    # ubuntu-24.04 et pas « latest » : mesuré le 17/12, « latest » est passé en
+    # 26.04, que Playwright 1.55 ne sait pas équiper (même choix que pages.yml).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Prêt ? (configuration et clé de test)
+        id: pret
+        env:
+          COMPTE: ${{ secrets.FIREBASE_TEST_SERVICE_ACCOUNT }}
+        run: |
+          PID=$(node -e 'console.log(require("./config/firebase-test.json").projectId||"")')
+          if [ -z "$PID" ]; then echo "::warning::config/firebase-test.json est vide : rien n'est déployé."; echo "ok=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$PID" = "magofeed-7f621" ]; then echo "::error::La config de test désigne la PRODUCTION. Refus."; exit 1; fi
+          if [ -z "$COMPTE" ]; then echo "::warning::Le secret FIREBASE_TEST_SERVICE_ACCOUNT est absent : rien n'est déployé."; echo "ok=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          printf '%s' "$COMPTE" > "$RUNNER_TEMP/compte.json"
+          node -e 'const c=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/compte.json","utf8"));if(c.project_id!==process.argv[1]){console.error("::error::La clé appartient au projet "+c.project_id+", pas au projet de test "+process.argv[1]+". Refus.");process.exit(1)}' "$PID"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/compte.json" >> "$GITHUB_ENV"
+          echo "pid=$PID" >> "$GITHUB_OUTPUT"; echo "ok=1" >> "$GITHUB_OUTPUT"
+      - name: Installer le navigateur d'essai
+        if: steps.pret.outputs.ok == '1'
+        run: |
+          npm install playwright@1.55.0 --no-save
+          npx playwright install --with-deps chromium
+      # Le garde-fou : la page de test, chargée pour de vrai avec le SDK Firebase,
+      # ne doit tenter AUCUNE requête vers la production, et doit bien viser le test.
+      - name: Vérifier que le site de test ne parle qu'au projet de test
+        if: steps.pret.outputs.ok == '1'
+        env: { CI: "1" }
+        run: node outils/essai-isolation-test.mjs
+      - name: Construire le site de test
+        if: steps.pret.outputs.ok == '1'
+        run: node outils/construire-test.mjs
+      - name: Déployer sur le projet de test
+        if: steps.pret.outputs.ok == '1'
+        run: |
+          cat > firebase.test.json <<'JSON'
+          {
+            "hosting": { "public": "_test", "headers": [ { "source": "sw.js", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] }, { "source": "index.html", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] }, { "source": "/", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] } ] },
+            "firestore": { "rules": "functions-a-deployer/firestore.rules", "indexes": "functions-a-deployer/firestore.indexes.json" }
+          }
+          JSON
+          npx -y firebase-tools@13 deploy --config firebase.test.json --only hosting,firestore --project "${{ steps.pret.outputs.pid }}" --non-interactive
+          # Vérifie la version RÉELLEMENT servie, pas seulement les fichiers envoyés.
+          sleep 5
+          SERVI=$(curl -s https://${{ steps.pret.outputs.pid }}.web.app/sw.js | grep -o 'magofeed-test-[0-9a-f]\{7\}' | head -1)
+          ATTENDU="magofeed-test-${GITHUB_SHA::7}"
+          if [ "$SERVI" != "$ATTENDU" ]; then echo "::error::Le site sert « $SERVI », attendu « $ATTENDU »."; exit 1; fi
+          echo "Version servie vérifiée : $SERVI"
+          echo "### Site de test en ligne : https://${{ steps.pret.outputs.pid }}.web.app (branche ${GITHUB_REF_NAME})" >> "$GITHUB_STEP_SUMMARY"

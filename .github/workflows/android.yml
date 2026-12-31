@@ -1,0 +1,224 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# CONSTRUIRE L'APP ANDROID POUR LE PLAY STORE, EN APPUYANT SUR UN BOUTON
+#
+# Meme principe que « Déployer le serveur » : declenchement MANUEL depuis
+# l'onglet Actions (bouton « Run workflow »). Le resultat est un fichier
+# .aab SIGNE, a telecharger en bas de la page du run (section « Artifacts »),
+# puis a televerser tel quel dans la Play Console.
+#
+# CE QU'IL FAUT, UNE SEULE FOIS : quatre secrets GitHub (Settings → Secrets
+# and variables → Actions) :
+#   ANDROID_KEYSTORE           le fichier de signature, encode en base64
+#   ANDROID_KEYSTORE_PASSWORD  son mot de passe
+#   ANDROID_KEY_ALIAS          le nom de la cle (magofeed)
+#   ANDROID_KEY_PASSWORD       le mot de passe de la cle
+# Et, facultatif, pour les notifications push Android :
+#   GOOGLE_SERVICES_JSON       le contenu du fichier google-services.json
+#                              (console Firebase, application Android)
+# Sans lui, l'app se construit et marche — seules les push restent muettes.
+#
+# LE NUMERO DE VERSION monte tout seul a chaque build (base 100 + numero de
+# run) : deux envois successifs sur la Play Console ne se marchent jamais
+# dessus.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Construire l'app Android (Play Store)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: construire-android
+  cancel-in-progress: false
+
+jobs:
+  construire:
+    name: AAB signé pour la Play Console
+    runs-on: ubuntu-latest
+    # Uniquement pour attacher l'APK a une release, tout en bas. Les deux
+    # depots d'artefacts n'utilisent pas ce jeton, et rien d'autre ici n'ecrit.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci --no-audit --no-fund
+
+      # Le site embarque dans l'app : meme liste blanche que partout.
+      - name: Assembler le site embarqué
+        run: npm run build:web
+
+      - name: Synchroniser Capacitor
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Les push Android ne marchent qu'avec ce fichier. Il vit dans un
+      # secret, jamais dans le depot. Absent = l'app se construit quand meme.
+      - name: Poser google-services.json (facultatif)
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GS" ]; then
+            printf '%s' "$GS" > android/app/google-services.json
+            echo "google-services.json pose : les push Android seront actives."
+          else
+            echo "Pas de secret GOOGLE_SERVICES_JSON : app sans push (ajoutable plus tard, voir STORE-SUBMISSION.md)."
+          fi
+
+      # La cle de signature sort des secrets, vit le temps du build, et le
+      # runner est detruit juste apres. Sans elle, on s'arrete net : un .aab
+      # non signe ne sert a rien sur la Play Console.
+      - name: Poser la clé de signature
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KS_PASS" ] || [ -z "$KS_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Un des quatre secrets ANDROID_* est absent. Voir STORE-SUBMISSION.md, section Play Store."
+            exit 1
+          fi
+          printf '%s' "$KS" | base64 -d > android/upload.keystore
+          {
+            echo "storeFile=upload.keystore"
+            echo "storePassword=$KS_PASS"
+            echo "keyAlias=$KS_ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > android/keystore.properties
+          echo "Cle de signature en place."
+
+      # DEUX FORMATS, POUR DEUX USAGES DIFFERENTS.
+      #   .aab  c'est ce que la Play Console exige. Il ne s'installe PAS sur un
+      #         telephone : Google le decoupe lui-meme pour chaque appareil.
+      #   .apk  c'est ce qui s'installe. Sans lui, on construisait une app que
+      #         personne — pas meme son auteur — ne pouvait poser sur son propre
+      #         telephone avant la publication au magasin. Or c'est exactement
+      #         ce qu'il faut pour la tester, et pour la montrer a quelqu'un.
+      - name: Construire l'AAB et l'APK signés
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon \
+            -PmagoVersionCode=$((100 + GITHUB_RUN_NUMBER)) \
+            -PmagoVersionName="1.0.${GITHUB_RUN_NUMBER}"
+
+      - name: Vérifier la signature
+        run: |
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          if [ ! -f "$AAB" ]; then
+            echo "::error::Le fichier .aab n'a pas ete produit."
+            exit 1
+          fi
+          if ! jarsigner -verify "$AAB" >/dev/null 2>&1; then
+            echo "::error::L'AAB n'est pas signe — verifie les secrets ANDROID_*."
+            exit 1
+          fi
+          echo "AAB signe et pret : $(du -h "$AAB" | cut -f1)"
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::Le fichier .apk n'a pas ete produit."
+            exit 1
+          fi
+          if ! jarsigner -verify "$APK" >/dev/null 2>&1; then
+            echo "::error::L'APK n'est pas signe — verifie les secrets ANDROID_*."
+            exit 1
+          fi
+          echo "APK signe et pret : $(du -h "$APK" | cut -f1)"
+
+      - name: Déposer l'AAB (section Artifacts de cette page)
+        uses: actions/upload-artifact@v4
+        with:
+          name: magofeed-play-${{ github.run_number }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      # Celui-ci s'installe directement : on le telecharge sur son telephone,
+      # on l'ouvre, et Magofeed apparait comme une vraie application — icone
+      # sur l'ecran d'accueil, plein ecran, verrouillee a la verticale, sans
+      # barre d'adresse. C'est le fichier a envoyer pour faire essayer l'app
+      # avant qu'elle soit au magasin.
+      - name: Déposer l'APK installable (section Artifacts de cette page)
+        uses: actions/upload-artifact@v4
+        with:
+          name: magofeed-a-installer-${{ github.run_number }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # ── POURQUOI CETTE ETAPE EXISTE ──────────────────────────────────────
+      # Un artefact de la section Artifacts n'est PAS un canal de distribution,
+      # pour trois raisons mesurees le 11/11/2026 :
+      #   - il expire au bout de 30 jours (retention-days ci-dessus) ;
+      #   - GitHub exige une session connectee pour le telecharger, meme sur un
+      #     depot public — un testeur sans compte GitHub ne peut pas l'ouvrir ;
+      #   - ce qu'on telecharge est un .zip a decompresser, pas un .apk a taper.
+      # Une release donne une URL permanente et publique, qui rend un .apk
+      # qu'on ouvre d'un tap :
+      #   https://github.com/<proprio>/magofeed/releases/download/v1.0.N/magofeed-1.0.N.apk
+      #
+      # L'etape ne casse JAMAIS le build : les deux artefacts sont deja deposes
+      # au-dessus, et continue-on-error laisse passer un refus d'ecriture (si le
+      # depot est regle sur un jeton en lecture seule, Settings > Actions >
+      # General > Workflow permissions).
+      - name: Publier l'APK en release (lien permanent et partageable)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          NOM="magofeed-1.0.${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$NOM"
+
+          cat > notes-release.md <<'NOTES'
+          Version Android a installer directement, avant la mise en magasin.
+
+          ### Comment l'installer
+          Telecharge le fichier `.apk` ci-dessous sur ton telephone Android et
+          ouvre-le. Android demandera d'autoriser l'installation depuis cette
+          source : c'est normal pour une app qui ne vient pas encore du Play Store.
+
+          ### Si tu avais deja une version
+          Elle se met a jour par-dessus. Tu ne perds rien.
+
+          ### Important : lie ton compte a Google
+          Dans Reglages, connecte-toi avec Google. Tes points et ta serie vivent
+          sur ton compte, pas sur le telephone : une fois lie, tu les retrouves
+          sur n'importe quel appareil. Si tu restes en compte invite, ils sont
+          attaches a cette installation, et une desinstallation les emporte.
+
+          C'est important pour la suite : le jour ou Magofeed sortira sur le Play
+          Store, la version du magasin ne pourra pas se poser par-dessus celle-ci
+          (Google la signe avec sa propre cle). Il faudra desinstaller puis
+          reinstaller depuis le Play Store — et la, seul un compte lie te rend
+          tes points.
+          NOTES
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Un re-run retombe sur le meme numero de run, donc le meme tag.
+            gh release upload "$TAG" "$NOM" --clobber
+          else
+            gh release create "$TAG" "$NOM" \
+              --prerelease \
+              --title "Magofeed 1.0.${GITHUB_RUN_NUMBER} (Android, a installer a la main)" \
+              --notes-file notes-release.md
+          fi
+
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${NOM}"
+          echo "::notice::APK telechargeable sans compte GitHub : $URL"
+          echo "Lien permanent a partager : $URL"
+
+      - name: Refermer la porte
+        if: always()
+        run: rm -f android/upload.keystore android/keystore.properties android/app/google-services.json
