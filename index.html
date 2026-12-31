@@ -6229,8 +6229,9 @@ window.fbLoadFormatSuggestions = async function() {
 };
 window.fbApproveFormat = async function(sug) {
   // Ecrit dans le catalogue partage (admin uniquement, les regles veillent)
-  var updates = { barcodes: arrayUnion(String(sug.barcode)) };
-  if (sug.type) updates.formats = arrayUnion(sug.cl ? { type: sug.type, cl: sug.cl } : { type: sug.type });
+  var updates = { barcodes: arrayUnion(String(sug.barcode)), barcodesRetires: arrayRemove(String(sug.barcode)) };
+  var f = {}; if (sug.type) f.type = sug.type; if (sug.cl) f.cl = sug.cl;
+  if (sug.type || sug.cl) updates.formats = arrayUnion(f);
   await setDoc(doc(db, "catalog", String(sug.drinkId)), updates, { merge: true });
   await deleteDoc(doc(db, "formatSuggestions", String(sug.docId)));
 };
@@ -7743,7 +7744,10 @@ window.fbAssignDrinkToBrand = async function(drinkId, brand) {
 };
 window.fbRemoveBarcode = async function(drinkId, code) {
   try {
-    await updateDoc(doc(db, "catalog", String(drinkId)), { barcodes: arrayRemove(String(code)) });
+    /* setDoc et non updateDoc : une boisson du catalogue de base n'a pas de
+       document, et le retrait echouait. barcodesRetires retire aussi les codes
+       ecrits dans data/drinks.js, que personne ne peut effacer d'ici. */
+    await setDoc(doc(db, "catalog", String(drinkId)), { barcodes: arrayRemove(String(code)), barcodesRetires: arrayUnion(String(code)) }, { merge: true });
   } catch (e) { console.warn("Remove barcode:", e); throw e; }
 };
 window.fbRejectFormat = async function(docId) {
@@ -11874,8 +11878,13 @@ function fetchWithTimeout(url,ms){
 function fetchOFFProduct(code){
   var url="https://world.openfoodfacts.org/api/v0/product/"+encodeURIComponent(code)+".json";
   // L'API OpenFoodFacts est souvent lente : timeout court puis une seconde tentative
-  return fetchWithTimeout(url,6000).then(function(r){return r.json();})
-    .catch(function(){return fetchWithTimeout(url,9000).then(function(r){return r.json();});});
+  /* Une panne du serveur n'est pas « produit inconnu » : seul un vrai verdict passe. */
+  function lire(r){
+    if(!r.ok&&r.status!==404)throw new Error("off "+r.status);
+    return r.json().then(function(j){if(!j||(j.status!==0&&j.status!==1))throw new Error("off illisible");return j;});
+  }
+  return fetchWithTimeout(url,6000).then(lire)
+    .catch(function(){return fetchWithTimeout(url,9000).then(lire);});
 }
 function findCachedScan(code){
   return scanHist.find(function(e){return codeNu(e.code)===codeNu(code);});
@@ -13196,23 +13205,26 @@ function tagScanToStore(s){
    format+code-barre partent en validation admin — zero code-barre invente,
    la communaute remplit avec du reel.
 ================================ */
+/* CE QUI EST ECRIT, RIEN D'AUTRE (31/12/2026). L'ancienne version devinait
+   « canette » pour tout ce qui faisait 33 cl ou moins, arrondissait 355 ml a
+   36 cl et acceptait « canette 2 L ». Inconnu = null. Un lot (6 x 33 cl) rend
+   la contenance d'UNE unite et le dit. */
 function parseFormatFromOFF(p){
-  var q=(p.quantity||"").toLowerCase().replace(",",".");
-  var cl=null;
-  var m=q.match(/([\d.]+)\s*(l|litre|litres|ml|cl)\b/);
-  if(m){
-    var v=parseFloat(m[1]);
-    if(m[2]==="ml")cl=Math.round(v/10);
-    else if(m[2]==="cl")cl=Math.round(v);
-    else cl=Math.round(v*100);
-  }
-  var pack=((p.packaging_tags||[]).join(" ")+" "+(p.packaging||"")).toLowerCase();
-  var type=null;
-  if(/can|canette|blik|lata|dose/.test(pack))type="canette";
-  else if(/glass|verre|glas/.test(pack))type="bouteille verre";
-  else if(/bottle|bouteille|fles|pet|plastic/.test(pack))type="bouteille";
-  else if(cl!==null)type=cl<=33?"canette":"bouteille"; // heuristique douce
-  return {type:type,cl:cl};
+  var q=String(p.quantity||"").toLowerCase().replace(/,/g,".");
+  var U="(ml|cl|dl|litres?|liters?|l|fl\\.? ?oz)(?![a-z])",N="(\\d+(?:\\.\\d+)?)";
+  function enCl(v,u){v=parseFloat(v);return Math.round((u==="ml"?v/10:u==="cl"?v:u==="dl"?v*10:/oz/.test(u)?v*2.957:v*100)*10)/10;}
+  var cl=null,lot=0;
+  var m=q.match(new RegExp("(\\d+)\\s*[x\u00d7*]\\s*"+N+"\\s*"+U));
+  if(m&&+m[1]>1){lot=+m[1];cl=enCl(m[2],m[3]);}
+  else if((m=q.match(new RegExp(N+"\\s*"+U+"\\s*[x\u00d7*]\\s*(\\d+)")))&&+m[3]>1){lot=+m[3];cl=enCl(m[1],m[2]);}
+  else if((m=q.match(new RegExp(N+"\\s*"+U))))cl=enCl(m[1],m[2]);
+  var pack=" "+((p.packaging_tags||[]).join(" ")+" "+(p.packaging||"")).toLowerCase().replace(/bottle[- ]cap|bouchon[a-z- ]*/g," ").replace(/[^a-z\u00e0-\u00ff]+/g," ")+" ";
+  var can=/ (can|cans|canette|cannette|blik|blikje|lata|lattina|dose|puszka) /.test(pack);
+  var bou=/ (bottle|bottles|bouteille|fles|flasche|botella|bottiglia|butelka|pet) /.test(pack);
+  var bri=/ (tetra|tetrapak|brick|brique|briquette|brik) /.test(pack);
+  var type=can+bou+bri===1?(can?"canette":bri?"brique":(/ (glass|verre|glas) /.test(pack)?"bouteille verre":"bouteille")):null;
+  var f=formatPropre({type:type,cl:cl})||{};
+  return {type:f.type||null,cl:f.cl||null,lot:lot};
 }
 /* Normalisation "famille" : en plus de normTxt, les traits d'union deviennent
    des espaces ("Coca-Cola" ~ "coca cola") et les facons de dire "sans sucre"
@@ -13285,15 +13297,10 @@ function confirmFamilyFormat(family,barcode,fmt){
      rechargement, et la personne se retrouvait devant la meme question apres
      avoir deja repondu. */
   linkBarcodeLocally(barcode,family.id);
-  if(fmt&&fmt.type){
-    if(!family.formats)family.formats=[];
-    var exists=family.formats.some(function(f){return f.type===fmt.type&&Number(f.cl)===Number(fmt.cl);});
-    if(!exists)family.formats.push({type:fmt.type,cl:fmt.cl||undefined});
-  }
+  lienConfirme(barcode,fmt);
+  ajouterFormat(family,fmt);
   // En base : suggestion pour validation admin (le catalogue partagé reste propre)
-  if(window.fbAddFormatSuggestion){
-    window.fbAddFormatSuggestion(family.id,family.name,String(barcode),fmt).catch(function(e){console.warn(e);});
-  }
+  envoyerSuggestion(family.id,family.name,String(barcode),fmt);
   awardOnce("fmt:"+String(barcode),FOREVER);   /* marque l'action, ne paie pas */
   updateProfileStats();
   if(window.fbSyncUserStats)window.fbSyncUserStats(userStats);
@@ -13452,6 +13459,7 @@ function dateCourte(ts){
 function findStatus(e){
   var code=String(e.code||"");
   var drink=DRINKS.find(function(x){return porteCode(x.barcodes,code)&&!barcodeDisavowed(code,x.id);});
+  if(!drink&&scanAVerifier(e))return{k:"averifier",label:tr("À vérifier"),cls:"warn",drink:null,disc:null};
   if(!drink&&e.drinkId!=null)drink=DRINKS.find(function(x){return Number(x.id)===Number(e.drinkId);})||null;
   // Entrees d'avant : reconnues au catalogue au moment du scan (src catalog /
   // format) mais sans identifiant memorise — on retrouve la boisson par son nom.
@@ -13770,11 +13778,15 @@ function drinkForBarcode(code){
   var liens=ownLinks(), k=cleCode(liens,c);
   var id=k==null?null:liens[k];
   if(id==null||barcodeDisavowed(c,id))return undefined;
+  /* Lien d'avant le 29/12 : jamais une reponse tant qu'il n'est pas reverifie. */
+  var info=liensInfo()[codeNu(c)];
+  if(!info)return undefined;
+  id=window._fusionVers?window._fusionVers(id):id;
   var perso=DRINKS.find(function(x){return Number(x.id)===Number(id);});
   /* Le lien remis dans le tableau en memoire : tout le reste de l'app
      (« nouveau format detecte », renderWhereFound, l'historique) continue de
      lire drink.barcodes sans rien savoir de ce stockage. */
-  if(perso){ if(!perso.barcodes)perso.barcodes=[]; if(indexCode(perso.barcodes,c)===-1)perso.barcodes.push(c); }
+  if(perso){ if(!perso.barcodes)perso.barcodes=[]; if(indexCode(perso.barcodes,c)===-1){perso.barcodes.push(c);(perso._codesPerso=perso._codesPerso||[]).push(c);} ajouterFormat(perso,info); }
   return perso;
 }
 function disavowBarcode(code,drinkId){
@@ -13985,10 +13997,15 @@ function onBarcodeDetected(r){
       return;
     }
   }
-  var code=rawCode;stopScan();playSound("beep");setScanState("result");  document.getElementById("scan-hint").textContent="✓ Code : "+code;
+  resoudreCode(rawCode);
+}
+/* Du code a l'ecran de reponse. A part depuis le 31/12/2026 : « Réessayer »
+   relance la RECHERCHE du code deja lu, au lieu de rallumer la camera. */
+function resoudreCode(code){
+  stopScan();playSound("beep");setScanState("result");  document.getElementById("scan-hint").textContent="✓ Code : "+code;
   var btn=document.getElementById("scan-btn"),res=document.getElementById("scan-result");
   var rescanLink=document.getElementById("rescan-link");if(rescanLink)rescanLink.style.display="block";
-  var found=drinkForBarcode(code);
+  var found=drinkForBarcode(code),ancien=found?null:vieuxLien(code);
   /* UNE DECOUVERTE REJETEE N'EST PLUS UNE DECOUVERTE.
      Cette ligne cherchait dans TOUTES les decouvertes, rejetees comprises.
      renderDiscoveries (« !d.promoted && !d.rejected »), l'ecran admin et le
@@ -14087,7 +14104,9 @@ function onBarcodeDetected(r){
     recordScan(code,foundDiscovery.name,foundDiscovery.brand||"",foundDiscovery.cat||"","discovery");
     renderWhereFound({discoveryId:foundDiscovery.id,code:code});
     playSound("win");toast(trh("Déjà connu : {b}",{b:foundDiscovery.name}));
-  } else if(findCachedScan(code)){
+  } else if(!ancien&&findCachedScan(code)&&["format","inconnu","attente"].indexOf(findCachedScan(code).src)===-1){
+    /* Une ligne « format », « inconnu » ou « attente » n'est pas une reponse :
+       la servir ici sautait la question et proposait de creer un doublon. */
     // Deja scanne par cet utilisateur : reponse instantanee depuis la memoire locale,
     // sans dependre du reseau ni des humeurs d'OpenFoodFacts
     var cached=findCachedScan(code);
@@ -14146,9 +14165,13 @@ function onBarcodeDetected(r){
           }
           if(family){
             var fmt=parseFormatFromOFF(p);
-            var fmtLabel=(fmt.type||"format")+(fmt.cl?" "+fmt.cl+" cl":"");
+            if(ancien&&ancien===family){
+              /* Le vieux lien disait vrai : on le garde, sans rien demander. */
+              confirmFamilyFormat(family,code,fmt);resoudreCode(code);return;
+            }
+            var fmtLabel=libelleFormat(fmt);
             res.className="scan-result found";
-            res.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="width:40px;height:40px;flex-shrink:0;font-size:28px;border-radius:10px;overflow:hidden">'+drinkIconHTML(family)+'</div><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700;color:#166534">'+sanitize(family.name)+'</div><div style="font-size:12px;color:#16a34a;margin-top:2px">Nouveau format d\u00E9tect\u00E9 : '+sanitize(fmtLabel)+'</div></div></div>';
+            res.innerHTML='<div style="display:flex;align-items:center;gap:12px"><div style="width:40px;height:40px;flex-shrink:0;font-size:28px;border-radius:10px;overflow:hidden">'+drinkIconHTML(family)+'</div><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700;color:#166534">'+sanitize(family.name)+'</div><div style="font-size:12px;color:#16a34a;margin-top:2px">'+(fmt.type||fmt.cl?tr("Nouveau format détecté :")+" ":"")+sanitize(fmtLabel)+'</div></div></div>';
             btn.textContent=tr("\u2713 Oui, c'est bien \u00E7a !");btn.style.background=family.color;btn.style.display="block";
             btn.onclick=function(){
               confirmFamilyFormat(family,code,fmt);
@@ -14158,7 +14181,7 @@ function onBarcodeDetected(r){
               alt=document.createElement("div");
               alt.id="scan-not-family";
               alt.setAttribute("role","button");alt.setAttribute("tabindex","0");
-              alt.style.cssText="text-align:center;font-size:12px;font-weight:700;color:var(--s1);background:var(--bg2);border:1.5px solid var(--border);border-radius:12px;padding:11px;cursor:pointer;margin-top:9px;-webkit-tap-highlight-color:transparent";
+              alt.style.cssText="text-align:center;font-size:12px;font-weight:700;color:var(--s1);background:var(--bg2);border:1.5px solid var(--border);border-radius:12px;padding:11px;cursor:pointer;margin:9px 20px 0;-webkit-tap-highlight-color:transparent";
               btn.parentNode.insertBefore(alt,btn.nextSibling);
             }
             alt.textContent=tr("Non, c'est un produit diff\u00E9rent");
@@ -14242,11 +14265,17 @@ function onBarcodeDetected(r){
              de la decouverte — et son prochain scan la reconnaitra. */
           window._lastUnknownCode={code:String(code),ts:Date.now()};
         }
-      }).catch(function(){
-        res.className="scan-result notfound";
-        res.innerHTML='<div style="font-size:13px;color:#991b1b;text-align:center">✕ Erreur de connexion</div>';
+      }).then(function(){ if(!drinkForBarcode(code))rappelVieuxLien(ancien,code,res); })
+      .catch(function(e){
+        /* LE CODE N'EST PLUS PERDU : il part au journal et sera identifie au
+           retour du reseau (app/74-scan.js). */
+        console.warn("scan sans reponse:",e);
+        garderScan(code);
+        res.className="scan-result";
+        res.innerHTML='<div style="text-align:center"><div style="font-size:14px;font-weight:700;color:var(--s1)">'+tr("Pas de réponse du réseau")+'</div><div style="font-size:12.5px;color:var(--s2);margin-top:4px;line-height:1.45">'+tr("Ton scan est gardé dans Mes trouvailles. On cherche à nouveau dès que ça revient.")+'</div></div>';
+        rappelVieuxLien(ancien,code,res);
         btn.textContent=tr("Réessayer");btn.style.background=accentColor;btn.style.display="block";
-        btn.onclick=startScan;
+        btn.onclick=function(){resoudreCode(code);};
       });
   }
 }
@@ -16067,7 +16096,8 @@ function mergeCatalog(rows){
   }
   DRINKS.forEach(_indexer);
   rows.forEach(function(r){
-    if(!r||!r.name)return;
+    if(!r)return;
+    if(!r.name){appliquerFicheSansNom(r,_codesConnus);return;}
     var rid=Number(r.id)||r.id;
     if(window.DRINK_MERGES&&window.DRINK_MERGES[Number(rid)])return; // fiche fusionnee : absorbee par sa cible
     var nn=nameKey(r.name);
@@ -16110,6 +16140,8 @@ function mergeCatalog(rows){
           var k2=codeNu(c); if(k2)_codesConnus[k2]=memeNom;
         }
       });
+      retirerCodes(memeNom,r,_codesConnus);
+      if(r.ai!==true)(r.formats||[]).forEach(function(f){ajouterFormat(memeNom,f);});
       return;
     }
     /* Meme marque, memes mots de recette : c'est la meme canette ecrite
@@ -16190,9 +16222,12 @@ function mergeCatalog(rows){
       cat:cat,
       tag:nomPropre(String(r.tag||r.name).toUpperCase().slice(0,20)),
       stars:(typeof r.stars==="number"&&r.stars>=1&&r.stars<=5)?r.stars:4.0,
-      barcodes:Array.isArray(r.barcodes)?r.barcodes.map(String).slice(0,5):[],
+      barcodes:Array.isArray(r.barcodes)?r.barcodes.map(String).slice(0,60):[],
       community:true
     };
+    /* Les formats de la fiche etaient jetes ici, puis remplaces par des tailles
+       supposees. Ceux qu'une IA a ecrits seule attendent d'etre confirmes. */
+    if(r.ai!==true)(r.formats||[]).forEach(function(f){ajouterFormat(_nouvelle,f);});
     DRINKS.push(_nouvelle);
     /* La fiche qui vient d'entrer prend ses codes dans l'index : sans ca, deux
        lignes du MEME lot portant le meme code creeraient deux fiches. Meme
@@ -21742,39 +21777,42 @@ function loadStoresForMapViewport(map){
   });
 }
 // Formats disponibles pour une boisson : canette/bouteille avec taille en CL.
-// d.formats sert de source vérifiée (photo réelle confirmée) quand on l'a ; sinon tailles usuelles par catégorie.
+// Seulement ce qu'on sait : d.formats, puis d.size. Jamais une taille supposée.
 function getDrinkFormats(d){
   /* JAMAIS DEUX FOIS LE MEME FORMAT. Coca-Cola Original portait deux fois
      « canette 33 cl » : la fiche affichait donc deux pastilles identiques,
      dont une sans image, et l'utilisateur ne pouvait pas savoir laquelle
      choisir. On dedoublonne a l'affichage — en gardant celle qui porte une
      image — plutot que de compter sur la proprete des donnees entrantes. */
-  if(d.formats){
+  /* « size » est la contenance ecrite sur la fiche Open Food Facts : vraie, mais
+     sans emballage. Elle compte comme un format sans type. */
+  var liste=(d.formats||[]).slice(),taille=d.size?parseFormatFromOFF({quantity:d.size}):null;
+  if(taille&&taille.cl&&!liste.some(function(f){return memeFormat(f,{cl:taille.cl});}))liste.push({cl:taille.cl});
+  if(liste.length){
     var vus={},propre=[];
-    for(var i=0;i<d.formats.length;i++){
-      var f=d.formats[i],k=(f.type||"")+":"+(f.cl||"");
+    for(var i=0;i<liste.length;i++){
+      var f=liste[i],k=(f.type||"")+":"+(f.cl||"");
       if(vus[k]!==undefined){ if(f.img&&!propre[vus[k]].img)propre[vus[k]]=f; continue; }
       vus[k]=propre.length;propre.push(f);
     }
     return propre;
   }
-  if(d.cat==="Eau")return[{type:"bouteille",cl:50}];
-  if(d.cat==="Energy")return[{type:"canette",cl:33},{type:"bouteille",cl:50}];
-  return[{type:"canette",cl:33},{type:"bouteille",cl:150}];
+  /* Rien n'est connu : on rend RIEN. Les « tailles usuelles par categorie »
+     affichaient canette 33 cl et bouteille 1,5 L sur 2 618 fiches ; sur les
+     1 607 verifiables, 1 200 n'en montraient aucune de juste (31/12/2026). */
+  return [];
 }
 function renderFormats(d){
   var el=document.getElementById("res-fmt");if(!el)return;
   var formats=getDrinkFormats(d);
-  curFormat=formats[0];
+  curFormat=formats[0]||null;
+  if(!formats.length){el.innerHTML='<span class="fmt-chip inconnu">'+tr("Format à confirmer")+'</span>';return;}
   el.innerHTML=formats.map(function(f,i){
     /* 774 formats du catalogue sont des BRIQUES, et toutes s'affichaient
        « Bouteille » : Capri-Sun n'a jamais ete vendu en bouteille. L'etiquette
        suit desormais le type reel ; un type inconnu ne se deguise plus en
        bouteille, il ne dit que la contenance. */
-    var _nomType={canette:tr("Canette"),bouteille:tr("Bouteille"),brique:tr("Brique"),
-                  gourde:tr("Gourde"),cannette:tr("Canette")};
-    var _t=_nomType[String(f.type||"").toLowerCase()]||"";
-    var label=(_t?_t+" ":"")+(f.cl>=100?(f.cl/100)+"L":f.cl+"cl");
+    var label=libelleFormat(f);
     return '<span class="fmt-chip'+(i===0?" on":"")+'" onclick="selectFormat('+i+')">'+label+'</span>';
   }).join("");
 }
@@ -24424,7 +24462,14 @@ function openStoreSheet(storeId){
   try{ if(window.rayonAppliquer)window.rayonAppliquer(s); }catch(eR){}
   var dist=s.dist?(s.dist<1000?Math.round(s.dist)+"m":(s.dist/1000).toFixed(1)+"km"):"";
   var drinkIds=(s.drinks||[]).map(Number);
-  var drinkCount=DRINKS.filter(function(d){return drinkIds.indexOf(d.id)!==-1;}).length;
+  var _lesBoissons=DRINKS.filter(function(d){return drinkIds.indexOf(d.id)!==-1;});
+  /* Meme verite que la fiche (T-043) : ce rayon est surtout probable, on ne
+     le dit pas « référencé dans ce magasin ». */
+  var _cptF=compteRayonHonnete(s,_lesBoissons);
+  var _ligneRayon=!_lesBoissons.length?tr("Aucune boisson répertoriée pour ce magasin")
+    :(_cptF.aConfirmer===_lesBoissons.length
+      ?tr("Personne n'a encore rien signalé ici")+" \u00b7 "+trh("{n} à confirmer",{n:_cptF.aConfirmer})
+      :texteCompteRayon(_cptF));
   var storeIdStr=String(s.id).replace(/'/g,"\\'");
   var content=document.getElementById("map-sheet-content");
   content.innerHTML=
@@ -24439,7 +24484,7 @@ function openStoreSheet(storeId){
       '</div>'+
       '<span onclick="closeStoreSheet()" style="font-size:22px;cursor:pointer;flex-shrink:0" class="c3" role="button" tabindex="0" aria-label="Fermer" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();closeStoreSheet();}">✕</span>'+
     '</div>'+
-    '<div style="font-size:12.5px;color:var(--s2);margin-bottom:16px">'+(s._pins?tr("Lecture du rayon\u2026"):sanitize(trUn(drinkCount)?trh("{n} boisson référencée dans ce magasin",{n:drinkCount}):trh("{n} boissons référencées dans ce magasin",{n:drinkCount})))+'</div>'+
+    '<div style="font-size:12.5px;color:var(--s2);margin-bottom:16px">'+(s._pins?tr("Lecture du rayon\u2026"):sanitize(_ligneRayon))+'</div>'+
     '<div style="display:flex;gap:10px">'+
       '<button onclick="openAddDrinksSheet()" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:13px;font-weight:700;cursor:pointer;font-family:\'Space Grotesk\',sans-serif">Boissons</button>'+
       '<button onclick="showStoreOnMap('+s.lat+','+s.lng+')" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg2);color:var(--s1);font-size:13px;font-weight:700;cursor:pointer;font-family:\'Space Grotesk\',sans-serif">Carte</button>'+
@@ -24898,6 +24943,42 @@ function closeStoreDetail(){
    que la liste ait l'air d'une liste, assez peu pour que ce qui vit en dessous
    reste atteignable au pouce. */
 var SD_LOT = 40;
+/* CE QU'ON SAIT D'UN RAYON, ET RIEN DE PLUS (T-043). La fiche et la feuille
+   de carte listent le rayon probable (rayonAppliquer) a cote de ce que les
+   gens ont vraiment vu. Une boisson est « vue ici » si quelqu'un l'a
+   confirmee (meme ancienne : elle a ete vue) ; « a confirmer » si personne
+   n'a rien dit, ni la communaute ni une marque. Une rupture signalee n'est ni
+   l'une ni l'autre : quelqu'un a parle, mais pas pour dire qu'elle y est.
+   LE SOLDE NE SUFFIT PAS (controle independant de T-043) : +1 puis -1 le
+   ramene a 0, et la ligne affiche pourtant « vu par X » ou « absente » (les
+   traces seenAt/absentAt, lues par vuParInfo). Une boisson n'est donc « a
+   confirmer » que si personne n'a rien dit du tout, sinon l'en-tete
+   « personne n'a rien signale » contredirait la ligne juste en dessous. */
+function compteRayonHonnete(s,liste){
+  var c={vues:0,aConfirmer:0,total:0};
+  var conf=(s&&s.confirmations)||{};
+  (liste||[]).forEach(function(d){
+    c.total++;
+    var n=conf[d.id]||0;
+    if(n>0){c.vues++;return;}
+    if(n<0)return;
+    var dl=null; try{ dl=window.declarationPour?window.declarationPour(s,d.id):null; }catch(e){ dl=null; }
+    if(dl)return;
+    var trace=null; try{ trace=vuParInfo(s,d.id); }catch(e){ trace=null; }
+    if(!trace)c.aConfirmer++;
+  });
+  return c;
+}
+function texteCompteRayon(c){
+  var parts=[];
+  if(c.vues)parts.push(trUn(c.vues)?trh("{n} vue ici",{n:c.vues}):trh("{n} vues ici",{n:c.vues}));
+  if(c.aConfirmer)parts.push(trh("{n} à confirmer",{n:c.aConfirmer}));
+  /* Rien de vu, rien d'inconnu (seulement des ruptures, des annonces de
+     marque, des avis remis a zero) : on donne le nombre de lignes, sans
+     qualificatif, plutot qu'un compte vide. */
+  if(!parts.length&&c.total)parts.push(trUn(c.total)?trh("{n} boisson",{n:c.total}):trh("{n} boissons",{n:c.total}));
+  return parts.join(" \u00b7 ");
+}
 /* UNE BARRE POUR ATTEINDRE LE BAS DE LA FICHE.
    Les sections utiles — le tableau de bord du gerant, les vues, le partage —
    vivent SOUS la liste des boissons. Sur un grand magasin, elles etaient a
@@ -25180,8 +25261,8 @@ function renderStoreDetail(){
     drinks.sort(function(a,b){return ptsM[b.id]-ptsM[a.id];});
   }
   // « disponibles » etait faux : la liste contient aussi les boissons signalees
-  // en rupture (chaque ligne l'affiche). On annonce donc ce qu'on compte
-  // vraiment : les boissons referencees dans ce magasin.
+  // en rupture (chaque ligne l'affiche). Et « referencees » l'etait aussi : on
+  // compte ce qu'on sait, vues ici et a confirmer (compteRayonHonnete, T-043).
   var listEl=document.getElementById("sd-drink-list");
   /* ══ « 0 REFERENCEE » AVANT MEME D'AVOIR DEMANDE ══════════════════════════
      Un magasin ouvert depuis un pin vient du chemin allege : il porte _pins
@@ -25199,14 +25280,27 @@ function renderStoreDetail(){
     listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Lecture du rayon\u2026")+'</div>';
     return;
   }
-    /* « 497 référencées » etait recolle (nombre + mot + « s ») : francais dans
-     les dix langues (T-040). Modele entier, accorde au nombre. */
-  document.getElementById("sd-drink-count").textContent=(drinks.length!==allDrinks.length
-    ?(trUn(drinks.length)?trh("{n} référencée",{n:drinks.length}):trh("{n} référencées",{n:drinks.length}))+" / "+allDrinks.length
-    :(trUn(drinks.length)?trh("{n} référencée",{n:drinks.length}):trh("{n} référencées",{n:drinks.length})));
+  /* « 497 RÉFÉRENCÉES » POUR UN MAGASIN DONT PERSONNE N'A RIEN DIT (T-043).
+     La liste est voulue : c'est le rayon probable (rayonAppliquer, plus haut),
+     et c'est elle qui permet de dire « tu l'as sans doute, confirme-le ». Le
+     mot mentait : « référencées » laissait croire que le magasin les avait.
+     On compte donc ce qu'on sait : vues ici, et a confirmer. Filtree, la liste
+     donne le compte de ce qu'elle montre (la pastille dit le filtre). */
+  var _cpt=compteRayonHonnete(s,drinks);
+  document.getElementById("sd-drink-count").textContent=allDrinks.length?texteCompteRayon(_cpt):"";
+  var _rienDit=allDrinks.length&&compteRayonHonnete(s,allDrinks).aConfirmer===allDrinks.length;
   if(!allDrinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Aucune boisson répertoriée pour ce magasin")+'</div>';return;}
   if(!drinks.length){listEl.innerHTML='<div style="padding:32px 20px;text-align:center;font-size:13px;color:var(--s3)">'+tr("Aucun résultat pour ce filtre")+'</div>';return;}
   listEl.innerHTML="";
+  /* Personne n'a encore rien signale ici : on le dit avant la liste, pour
+     qu'elle se lise comme ce qu'elle est (des boissons a verifier), pas comme
+     un stock constate. */
+  if(_rienDit){
+    var _rd=document.createElement("div");_rd.id="sd-rien-signale";
+    _rd.style.cssText="padding:0 20px 10px;font-size:12.5px;line-height:1.45;color:var(--s2)";
+    _rd.textContent=tr("Personne n'a encore rien signalé ici. Ces boissons sont souvent dans ce genre de magasin : aide à vérifier.");
+    listEl.appendChild(_rd);
+  }
   var storeIdStr=String(s.id);
   /* PAR LOTS, PARCE QU'UN AUCHAN EN PORTE 1 170.
      Cette boucle construisait UNE LIGNE PAR BOISSON, sans plafond : 1 170
@@ -37068,18 +37162,24 @@ function renderFormatSuggestions(){
       card.style.cssText="background:var(--bg2);border:1.5px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px;display:flex;align-items:center;gap:10px";
       card.innerHTML='<div style="width:36px;height:36px;border-radius:10px;overflow:hidden;background:'+((d&&d.light)||"var(--bg3)")+';display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">'+(d?drinkIconHTML(d):"")+'</div>'+
         '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:800;color:var(--s1)">'+sanitize(r.drinkName)+'</div>'+
-        '<div style="font-size:11.5px;color:var(--s2)">'+sanitize((r.type||"format")+(r.cl?" "+r.cl+" cl":""))+' \u00B7 code '+sanitize(r.barcode)+'</div></div>'+
+        '<div style="font-size:11.5px;color:var(--s2)">'+sanitize(libelleFormat(r))+' \u00B7 code '+sanitize(r.barcode)+'</div></div>'+
         '<button class="fs-ok" style="padding:8px 12px;border-radius:11px;border:none;background:#16a34a;color:#fff;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit">\u2713</button>'+
         '<button class="fs-no" style="padding:8px 12px;border-radius:11px;border:1.5px solid var(--border);background:var(--bg3);color:var(--s2);font-size:12px;font-weight:800;cursor:pointer;font-family:inherit">\u2715</button>';
       card.querySelector(".fs-ok").onclick=function(){
-        if(d){
-          if(!d.barcodes)d.barcodes=[];
-          if(indexCode(d.barcodes,r.barcode)===-1)d.barcodes.push(String(r.barcode));
-          if(r.type){if(!d.formats)d.formats=[];
-            if(!d.formats.some(function(f){return f.type===r.type&&Number(f.cl)===Number(r.cl);}))d.formats.push(r.cl?{type:r.type,cl:r.cl}:{type:r.type});}
-        }
-        if(window.fbApproveFormat)window.fbApproveFormat(r).catch(function(e){console.warn(e);});
-        card.remove();playSound("win");toast("Format valid\u00E9 pour "+r.drinkName);
+        /* Un code n'appartient qu'a une boisson : valider ici un code deja porte
+           ailleurs ne servirait personne (deux cas en base le 31/12/2026). */
+        var porteur=DRINKS.find(function(x){return x!==d&&porteCode(x.barcodes,r.barcode);});
+        if(porteur){toast(trh("Ce code appartient déjà à {b}",{b:porteur.name}));playSound("err");return;}
+        if(!window.fbApproveFormat)return;
+        /* « Validé » se dit une fois que le serveur l'a dit. */
+        window.fbApproveFormat(r).then(function(){
+          if(d){
+            if(!d.barcodes)d.barcodes=[];
+            if(indexCode(d.barcodes,r.barcode)===-1)d.barcodes.push(String(r.barcode));
+            ajouterFormat(d,r);
+          }
+          card.remove();playSound("win");toast("Format valid\u00E9 pour "+r.drinkName);
+        }).catch(function(e){console.warn(e);toast(tr("Impossible pour le moment"));playSound("err");});
       };
       card.querySelector(".fs-no").onclick=function(){
         if(window.fbRejectFormat)window.fbRejectFormat(r.docId);
@@ -41027,13 +41127,18 @@ function partagerMagasinLien(s){
   if(!s)return;
   try{bumpStoreStat(s,"partages");}catch(e){}
   var url=storeShareURL(s);
-  var n=(s.drinks||[]).length;
+  /* On ne compte que ce que quelqu'un a VU ici (T-043) : s.drinks porte aussi
+     le rayon probable recopie a l'ouverture de la fiche (rayonAppliquer), et
+     l'ami recevait « 497 boisson(s) référencée(s) » pour un night shop dont
+     personne n'avait rien dit. */
+  var _ids=(s.drinks||[]).map(Number);
+  var n=0; try{ n=compteRayonHonnete(s,DRINKS.filter(function(d){return _ids.indexOf(d.id)!==-1;})).vues; }catch(e){ n=0; }
   var titre=String(s.name||tr("Ce magasin"));
   if(s.brand&&String(s.brand)!==titre)titre+=" \u00b7 "+String(s.brand);
   /* Le texte part chez quelqu'un d'autre, mais c'est TOI qui l'ecris : il suit
      donc ta langue. Modele a trous plutot que morceaux colles — ailleurs qu'en
      francais, le nombre ne se place pas au meme endroit. */
-  var txt=n?trh("{s} \u2014 {n} boisson(s) r\u00e9f\u00e9renc\u00e9e(s) sur Magofeed",{s:titre,n:n})
+  var txt=n?(trUn(n)?trh("{s} \u2014 {n} boisson vue ici sur Magofeed",{s:titre,n:n}):trh("{s} \u2014 {n} boissons vues ici sur Magofeed",{s:titre,n:n}))
            :trh("{s} \u2014 sur Magofeed",{s:titre});
   if(typeof s.lat==="number"&&typeof s.lng==="number"){
     txt+="\n"+tr("O\u00f9 c'est :")+" https://www.google.com/maps/search/?api=1&query="+s.lat.toFixed(6)+","+s.lng.toFixed(6);
@@ -41519,6 +41624,7 @@ function langueDuTelephone(){
 </script>
 <script src="app/70-identite.js"></script>
 <script src="app/72-social.js"></script>
+<script src="app/74-scan.js"></script>
 <script src="app/80-pour-toi.js"></script>
 <script src="app/85-vitrine.js"></script>
 <script src="app/90-demarrage.js"></script>

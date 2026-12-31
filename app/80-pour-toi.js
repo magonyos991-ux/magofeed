@@ -114,6 +114,7 @@ function pourToiContexte(){
   var scans=[],recos=[];
   (window.scanHist||[]).forEach(function(e){
     var d=null;
+    if(window.scanAVerifier&&scanAVerifier(e))return;   /* boisson jamais confirmee : elle ne dit rien des gouts */
     if(e.drinkId!=null)d=(DRINKS||[]).find(function(x){return Number(x.id)===Number(e.drinkId);});
     if(!d&&e.code&&window.drinkForBarcode)d=drinkForBarcode(e.code);
     if(d)scans.push(d.id);

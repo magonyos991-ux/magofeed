@@ -65,10 +65,15 @@ const MODELES = [
   "Google Maps · {k} km",
   /* singulier ET pluriel : ces phrases etaient deja accordees en francais,
      on ne les abime pas en « (s) » pour les traduire (trUn, data/textes.js) */
-  "{n} référencée", "{n} référencées",
   "{n} boisson", "{n} boissons",
   "{n} boisson référencée", "{n} boissons référencées",
-  "{n} boisson référencée dans ce magasin", "{n} boissons référencées dans ce magasin",
+  /* « {n} référencée(s) » et « … dans ce magasin » ont quitte l'app avec T-043 :
+     elles presentaient le rayon probable comme reference. */
+  /* T-043 : le compte honnete de la fiche magasin et de la feuille de carte */
+  "{n} vue ici", "{n} vues ici", "{n} à confirmer",
+  "{s} — {n} boisson vue ici sur Magofeed", "{s} — {n} boissons vues ici sur Magofeed",
+  "Personne n'a encore rien signalé ici",
+  "Personne n'a encore rien signalé ici. Ces boissons sont souvent dans ce genre de magasin : aide à vérifier.",
   "{n} magasin(s) la référencent · aucune vue en rayon",
   "ouvert",
   "fermé",

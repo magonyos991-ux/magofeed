@@ -69,6 +69,7 @@ const APP_SHELL = [
      autrement. Un grep de pages.yml le verifie depuis le 05/12. */
   "./app/70-identite.js",
   "./app/72-social.js",
+  "./app/74-scan.js",
   "./app/80-pour-toi.js",
   "./app/85-vitrine.js",
   "./app/90-demarrage.js",
