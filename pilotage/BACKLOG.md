@@ -622,7 +622,7 @@ D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). S
 (« personne n'a encore rien signalé ici · aide à vérifier ») au lieu de « référencées ». Méthode commune si le visuel change.
 
 ## T-044 · Carte d'exploration et carte de la fiche : cibles sous 44 px
-- statut: a-faire
+- statut: fait
 - autonomie: auto
 - priorite: 3
 - tentatives: 0
@@ -631,8 +631,18 @@ D'abord lire l'historique de cette liste (pourquoi le catalogue est proposé). S
   (Retour 41, Chasse 41, Chercher 43, pastilles de filtre 31 px) — jamais mesurées : la mesure ne reçoit que l'écran #s-search.
   Sa croix « Effacer la recherche » (#explore-city-clear, 29 px) a été traitée dans T-024.
   Contrôle T-024 (26/12) : la zone de la croix de #s-search mord les 5,6 derniers px du champ ; la ramener (ex. `.searchbox .zt::before{width:max(100%,30px)}`).
-- branche:
-- preuve:
+- branche: auto/t-044
+- preuve: outils/essai-cibles-carte.mjs rouge avant (8 échecs sur 15), vert ×3 après (15/15) ; essai-cibles-doigt 16/16 et essai-carte-doigt verts ; branché dans pages.yml
+FAIT (31/12) : zones de 44 px invisibles (::before, classe .zt) sur l'en-tête, les pastilles (la rangée a pris 7 px de
+remplissage repris par ses marges), le « i », « + Magasin », les flèches de bord, le prix de la liste ; champ « ville »
+dans un <label> qui déborde de 3 px ; zoom de la carte d'exploration 40 → 44 px, zoom des autres cartes : coins sur les
+boutons et zones vers le haut / le bas ; bande d'information : enveloppe transparente qui défile (pointer-events:none,
+10 px de marge) autour de la pastille .map-barre-fond, rafraichirLegende remplace la légende là où elle est ; croix de la
+recherche : zone ancrée au bord du champ (0 px mordu). Deux flèches de bord collées glissent le long du bord (46 px),
+sans passer sous un bouton posé sur la carte.
+DÉCISION pins : ils ne grandissent pas. Une zone de 44 px autour d'un point de 20 px mangerait le voisin dans une zone
+dense (DESIGN.md : petits points pour tous) ; ouvrir un magasin se fait aussi depuis la liste, à 44 px. Ils restent
+mesurés et imprimés par l'essai, jamais exigés.
 La bande d'information (.map-barre) défile, donc elle rogne toute zone de toucher qui dépasse, et son fond dessiné
 interdit de lui ajouter du remplissage visible. Piste : une enveloppe transparente qui défile à l'intérieur de la pastille
 (remplissage rendu par ses marges, pointer-events:none sur l'enveloppe), en gardant rafraichirLegende (replaceChild) et le

@@ -26,13 +26,20 @@
    (pins, bande d'information). Les pins sont serres par nature : leur zone ne
    peut pas grandir sans manger celle du voisin, c'est une question de carte et
    pas de bouton. Ils sont comptes a part (« carte »), jamais caches.
-   CE QUI N'EST PAS MESURE DU TOUT : la carte d'exploration (#explore-map-host).
-   Elle s'ouvre par-dessus l'ecran de recherche mais vit hors de lui ; les
-   essais qui appellent cette mesure lui passent un ecran (« #s-search »), donc
-   ni son en-tete ni ses pastilles de filtre ne sont vus. Reste a faire : T-044.
+   LA CARTE D'EXPLORATION (#explore-map-host) s'ouvre par-dessus l'ecran de
+   recherche mais vit hors de lui : un essai qui passe « #s-search » ne la
+   voit pas. Elle se mesure en lui passant « #explore-map-host » (T-044,
+   outils/essai-cibles-carte.mjs).
+   LA BANDE D'INFORMATION (.map-barre) est rangee « a part » avec les pins,
+   sauf si l'on passe { ou, carte: true } : elle est alors mesuree comme le
+   reste (T-044). Les pins, eux, restent toujours a part.
    Cette fonction est passee telle quelle a page.evaluate : elle ne doit rien
    utiliser hors d'elle-meme. */
-export function mesurerCibles(ou) {
+export function mesurerCibles(arg) {
+  /* { sauf } : un selecteur dont les cibles sont laissees a une autre mesure
+     (la liste repliee sous la carte, coupee par le bord de l'ecran, se mesure
+     ouverte). */
+  const ou = typeof arg === "string" ? arg : (arg && arg.ou), avecBande = !!(arg && arg.carte), sauf = (arg && arg.sauf) || "";
   const SEL = "button,a[href],[role=button],[onclick],input,select";
   const racine = document.querySelector(ou) || document.body;
   const vus = [], carte = [], couvertes = [];
@@ -51,7 +58,8 @@ export function mesurerCibles(ou) {
        d'action a lui, l'appui remonte a la grande, qui est mesuree. */
     if (el.matches("input[readonly]") && el.parentElement && el.parentElement.closest(SEL)) return;
     if (el.closest(".leaflet-control-attribution")) return;
-    if (el.closest(".leaflet-marker-icon,.map-barre")) { carte.push(nom(el) + " (" + Math.round(Math.min(r.width, r.height)) + " px)"); return; }
+    if (sauf && el.closest(sauf)) return;
+    if (el.closest(avecBande ? ".leaflet-marker-icon" : ".leaflet-marker-icon,.map-barre")) { carte.push(nom(el) + " (" + Math.round(Math.min(r.width, r.height)) + " px)"); return; }
     candidates.push(el);
   });
   const recoit = (el, x, y) => {

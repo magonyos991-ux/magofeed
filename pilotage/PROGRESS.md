@@ -2,6 +2,14 @@
 
 Aucun pourcentage : des faits datés. Le dernier cycle est en haut.
 
+## 31/12/2026 (soir) — les boutons des cartes se touchent mieux au pouce (T-044)
+- **Changé dans l'app** : sur la grande carte des magasins et sur la carte de la fiche, chaque bouton (retour, recherche,
+  pastilles « Ouvert », « Distance »…, « En rayon », + et −, flèches de bord, « + prix ») répond à un doigt sur 44 px,
+  la taille conseillée par Apple. Le dessin ne change presque pas (seuls + et − de la grande carte prennent 4 px).
+  La croix « Effacer » de la recherche n'efface plus quand on touche tout au bout du texte.
+- Mesure : essai-cibles-carte rouge sur main (8 échecs sur 15), vert ×3 après (15/15) ; branché au déploiement.
+- Pas fait, voulu : les pins ne grandissent pas (ils se mangeraient entre voisins), décision écrite dans T-044.
+
 ## 31/12/2026 — un magasin inconnu ne dit plus « 497 référencées » (T-043)
 - **Changé dans l'app** : sur la fiche d'un magasin, le compte dit « 2 vues ici · 495 à confirmer » au lieu de
   « 497 référencées ». Quand personne n'a encore rien signalé, une phrase le dit et invite à vérifier ; la liste reste.
