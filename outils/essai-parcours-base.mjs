@@ -205,7 +205,9 @@ try {
      380 m (position d'un ancien passage). */
   const distFiche = await pg.evaluate(() => { const m = (document.getElementById("drink-reponse") || {}).innerText.match(/(\d+)\s*m\b/); return m ? Number(m[1]) : null; });
   accroc("T-022", "fiche : distance du cache affichee au lieu de la distance depuis ma position", distFiche != null && Math.abs(distFiche - 349) > 15, "affiche " + distFiche + " m, vrai ~349 m");
-  const ficheCibles = await petitesCibles("#s-results");
+  /* { carte: true } : la bande d'information est mesuree comme le reste
+     depuis T-044 ; seuls les pins restent a part. */
+  const ficheCibles = await petitesCibles({ ou: "#s-results", carte: true });
 
   /* ─── 5. « Y aller » : le chemin se trace dans la carte de la fiche ───── */
   await pg.click("#drink-reponse button");
@@ -284,7 +286,7 @@ try {
      recouverte. La carte (pins, bande) est comptee a part : voir T-044. */
   v("cibles : toutes atteignables sur 44 px au moins (accueil, recherche, fiche) (T-024)", tot === 0,
     [].concat(accueil.tous, recherche.tous, ficheCibles.tous, accueil.couvertes, recherche.couvertes, ficheCibles.couvertes).slice(0, 8).join(" ; ") || "aucune sous 44 px");
-  mesure("posees sur la carte, hors T-024 (T-044)", [].concat(accueil.carte, recherche.carte, ficheCibles.carte).join(" ; ") || "aucune");
+  mesure("pins poses sur la carte (hors exigence, decision T-044)", [].concat(accueil.carte, recherche.carte, ficheCibles.carte).join(" ; ") || "aucune");
   if (process.env.MAGO_CIBLES_DETAIL) console.log(JSON.stringify({ accueil: accueil.noms, recherche: recherche.noms, fiche: ficheCibles.noms }));
   mesure("sorties reseau refusees", Object.entries(refus).map(([h, n]) => h + " ×" + n).join(", ") || "aucune");
   mesure("reponses fabriquees (tuiles, chemin)", sortiesFabriquees);
