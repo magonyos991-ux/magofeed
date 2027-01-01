@@ -187,7 +187,7 @@ function _peindreFormat(d){
     (ouvrable?'<svg class="fmt-chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>':"")+'</button>';
   var photo=_photoArticle(a),pic=document.getElementById("res-emoji");
   if(pic){
-    pic.innerHTML=photo?_vignetteArticle(d,photo):drinkIconHTML(d);
+    pic.innerHTML=photo?_vignetteArticle(d,photo,a?_rayonArticle(a):"?"):drinkIconHTML(d);
     pic.setAttribute("data-article",photo?"1":"");
   }
   var note=document.getElementById("res-art");
@@ -198,9 +198,12 @@ function _peindreFormat(d){
     note.textContent=dit.join(" · ").replace(/^./,function(c){return c.toUpperCase();});
   }
 }
-function _vignetteArticle(d,url){
+function photoArticleVenue(img){var s=img.parentNode&&img.parentNode.querySelector(".fmt-attend");if(s)s.remove();}
+function _vignetteArticle(d,url,r){
   return '<span data-zoom-did="'+attr(d.id)+'" style="position:relative;display:block;width:100%;height:100%;border-radius:inherit;overflow:hidden;background:#fff">'+
-    '<img src="'+attr(offTaille(url,200))+'" alt=""'+imgOFF(url)+' style="width:100%;height:100%;object-fit:contain;padding:6%;box-sizing:border-box" data-vt-filet="1" onerror="photoArticlePerdue(this)"></span>';
+    /* La silhouette attend la photo : Open Food Facts met parfois dix secondes. */
+    '<span class="fmt-attend">'+_dessinRayon(r,30)+'</span>'+
+    '<img src="'+attr(offTaille(url,200))+'" alt=""'+imgOFF(url)+' style="position:relative;width:100%;height:100%;object-fit:contain;padding:6%;box-sizing:border-box" data-vt-filet="1" onload="photoArticleVenue(this)" onerror="photoArticlePerdue(this)"></span>';
 }
 /* La photo ne vient pas (hors connexion) : on revient a celle de la boisson, et on le dit. */
 function photoArticlePerdue(img){
@@ -247,7 +250,7 @@ function _peindreFeuille(){
   var l=articlesDe(curSel),a=articleChoisi(),photo=_photoArticle(a),html="";
   if(a){
     var codes=_artChoisi.code?[_artChoisi.code]:a.codes,vus=magasinsAvecArticle(a).length;
-    html+='<div class="fmt-carte"><div class="fmt-photo">'+(photo?'<img src="'+attr(offTaille(photo,200))+'" alt=""'+imgOFF(photo)+' data-vt-filet="1" onerror="photoArticlePerdue(this)">':_dessinRayon(_rayonArticle(a),30))+'</div>'+
+    html+='<div class="fmt-carte"><div class="fmt-photo">'+(photo?'<span class="fmt-attend">'+_dessinRayon(_rayonArticle(a),30)+'</span><img src="'+attr(offTaille(photo,200))+'" alt=""'+imgOFF(photo)+' onload="photoArticleVenue(this)" data-vt-filet="1" onerror="photoArticlePerdue(this)">':_dessinRayon(_rayonArticle(a),30))+'</div>'+
       '<div class="fmt-dit"><b>'+sanitize(libelleArticle(a))+'</b>'+
       '<span>'+tr(_ART_SOURCES[a.src]||_ART_SOURCES.off)+'</span>'+
       (codes.length?'<span class="fmt-code">'+sanitize(codes[0])+(codes.length>1?" "+trh("et {n} autre(s)",{n:codes.length-1}):"")+'</span>':"")+
