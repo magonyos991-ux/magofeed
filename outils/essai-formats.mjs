@@ -36,9 +36,9 @@ let r = await pg.evaluate(() => { const table = new Map(ARTICLES_OFF.split(";").
     if (a.codes.length) a.codes.forEach(c => { const m = (table.get(codeNu(c)) || "").match(/^([a-z]?)([\d.]*)(?:x(\d+))?/) || []; if ((a.type || null) !== (({ c: "canette", p: "bouteille plastique", v: "bouteille verre", b: "bouteille", k: "brique", g: "gourde" })[m[1]] || null) || Math.abs((a.cl || 0) - (+m[2] || 0)) > .6 || a.lot !== (+m[3] || 0)) faux.push(d.id + ":" + c); if (!porteCode(d.barcodes, c)) faux.push("code " + c); });
     else if (!getDrinkFormats(d).some(f => (f.type || null) === a.type && (f.cl || null) === a.cl)) faux.push(d.id);
     if (a.img && /openfoodfacts/.test(a.img) && a.codes.length && !a.codes.some(c => a.img.replace(/\D/g, "").includes(codeNu(c)))) photo.push(d.id); }); });
-  return { n, multi, compte, faux: faux.slice(0, 5), photo: photo.slice(0, 5), nf: faux.length, np: photo.length }; });
+  return { n, multi, adresse: !DRINKS.some(d => articlesDe(d).some(a => a.img && a.codes.length && !/^https:\/\/images\.openfoodfacts\.org\/images\/products\/(\d{3}\/){3}\d+\/front_[a-z]{2}\.\d+\.400\.jpg$/.test(a.img) && /front_/.test(a.img))), compte, faux: faux.slice(0, 5), photo: photo.slice(0, 5), nf: faux.length, np: photo.length }; });
 ok("1. chaque format affiché vient d'une donnée, jamais d'une supposition", r.n > 5000 && r.nf === 0, r);
-ok("2. la photo d'un format est celle d'un de ses codes-barres", r.np === 0, r.photo);
+ok("2. la photo d'un format est celle d'un de ses codes-barres", r.np === 0 && r.adresse, { photo: r.photo, adresse: r.adresse });
 ok("3. canettes, plastique, verre, briques et packs sont séparés", ["canette", "bouteille plastique", "bouteille verre", "brique", "pack"].every(k => r.compte[k] > 20), r.compte);
 r = await pg.evaluate(() => ({ ids: DRINKS.length, uniques: new Set(DRINKS.map(d => String(d.id))).size, ecartes: Object.keys(CODES_ECARTES).filter(c => drinkForBarcode(c)), gardes: Object.keys(CODES_ECARTES).filter(c => DRINKS.some(d => porteCode(d.barcodes, c))).length, montres: DRINKS.flatMap(d => articlesDe(d).flatMap(a => a.codes)).filter(c => CODES_ECARTES[codeNu(c)] != null) }));
 ok("4. les 11 codes contredits n'ouvrent plus la mauvaise boisson, et restent dans les données", r.ecartes.length === 0 && r.gardes === 11 && r.montres.length === 0 && r.ids === r.uniques, r);
