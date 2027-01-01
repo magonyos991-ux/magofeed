@@ -291,7 +291,7 @@ function formatDispoHTML(){
   var a=articleChoisi();if(!a||articlesDe(curSel).length<2&&!magasinsAvecArticle(a).length)return "";
   var n=magasinsAvecArticle(a).length;
   return '<div class="fmt-dispo"><span class="fmt-dispo-i">'+_dessinRayon(_rayonArticle(a),20)+'</span><span><b>'+sanitize(libelleArticle(a))+'</b> — '+
-    (n?trh("Vu en magasin : {n}",{n:n}):tr("aucun magasin signalé pour ce format. Les magasins ci-dessous ont la boisson, sans préciser lequel."))+'</span></div>';
+    (n?trh("Vu en magasin : {n}",{n:n}):tr("aucun magasin signalé pour ce format. La liste ci-dessous concerne la boisson, tous formats confondus."))+'</span></div>';
 }
 function formatVuHTML(s){
   var a=articleChoisi(),t=a?articleVuChez(s,curSel.id,a):0;
