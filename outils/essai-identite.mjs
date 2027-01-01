@@ -82,14 +82,16 @@ const code = `
       corpsDe("_marquesNatives") + corpsDe("_grapheCommunautaire") +
       corpsDe("_motsDeRecette") + corpsDe("_garderAncienNom") + `
   ` + ["_CLE_COULEUR", "_MOTS_SANS_RECETTE", "_UNITES_SEULES", "_MOTS_PAS_IDENTIFIANTS",
-       "_MOTS_DE_CATEGORIE", "_GOUTS_VOCAB", "_GOUTS_FICHE"].map(declDe).join("\n  ") + `
-  var VALID_CATS = ["Soda","Energy","Ice Tea","Jus","Eau","Sport","Exotique","Lacté","Café","Snacks","Autre"];
+       "_MOTS_DE_CATEGORIE", "_GOUTS_VOCAB", "_GOUTS_FICHE",
+       "CODES_ECARTES", "_NOM_ALIMENT", "_NOM_BOISSON"].map(declDe).join("\n  ") + `
+  var VALID_CATS = ["Soda","Energy","Ice Tea","Jus","Eau","Sport","Exotique","Lacté","Café","Autre"];
   var CAT_DEFAULTS = { "Autre": { emoji:"", color:"#c69a57", light:"#faf3e8" } };
   function classifyDrink(){ return "Autre"; }
   function sanitize(s){ return String(s == null ? "" : s); }
   var _elemFactice = { innerHTML: "", textContent: "" };
   function renderBrandsRail(){} function renderTrends(){} function renderList(){}
   var document = { getElementById: function(){ return null; } };
+  ` + corpsDe("codeEcarte") + corpsDe("nomAliment") + corpsDe("ficheHorsSujet") + `
   ` + corpsDe("mergeCatalog") + `
   return { DRINKS: DRINKS, mergeCatalog: mergeCatalog, codeNu: codeNu, indexCode: indexCode };
 `;

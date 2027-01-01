@@ -59,6 +59,7 @@ const APP_SHELL = [
   "./data/nutrition.js",
   "./data/saveurs.js",
   "./data/drinkart.js",
+  "./data/articles.js",
   /* LA PREMIERE TRANCHE DE index.html. Elle DOIT etre ici : sw.js installe
      sa coquille avec cache.addAll, qui rejette EN BLOC des qu une seule
      requete echoue — une tranche absente de cette liste ne casse donc pas
@@ -68,6 +69,8 @@ const APP_SHELL = [
      pages.yml exige « ^(  "\./… » et ne touche pas une ligne indentee
      autrement. Un grep de pages.yml le verifie depuis le 05/12. */
   "./app/74-scan.js",
+  "./app/75-articles.js",
+  "./app/76-boisson.js",
   "./app/80-pour-toi.js",
   "./app/85-vitrine.js",
   "./app/90-demarrage.js",

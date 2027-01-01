@@ -84,7 +84,7 @@ function cleOk(c) {
   return ((10 - (s % 10)) % 10) === cle;
 }
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2600}-\u{27BF}\u{FE0F}\u{1F1E6}-\u{1F1FF}]/u;
-const CATS = ["Soda", "Energy", "Ice Tea", "Jus", "Eau", "Sport", "Exotique", "Lacté", "Café", "Snacks", "Autre"];
+const CATS = ["Soda", "Energy", "Ice Tea", "Jus", "Eau", "Sport", "Exotique", "Lacté", "Café", "Autre"];
 
 const pb = { alcool: [], identifiants: [], collisions: [], cle: [], categories: [], emoji: [], fusions: [] };
 /* LES FICHES FUSIONNEES NE SONT PLUS AU CATALOGUE.

@@ -424,7 +424,8 @@ const nut=await pg.evaluate(async()=>{
     const d=DRINKS.find(x=>String(x.id)===String(id));
     window.curSel=d;
     const el=document.getElementById("res-fmt");
-    if(el){ window.renderFormats(d); return el.textContent.replace(/\s+/g," ").trim(); }
+    /* Une pastille dans l'en-tete, le detail dans la feuille : on lit les noms eux-memes. */
+    if(el){ window.renderFormats(d); return window.articlesDe(d).map(window.libelleArticle).join(", "); }
     return "(pas d'element)";
   };
   return {

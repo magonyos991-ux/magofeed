@@ -272,6 +272,10 @@ exports.confirmAiDrink = onCall(
       }
     }
 
+    /* « Snacks » reste une reponse possible du modele — c'est ainsi qu'il dit
+       « ce n'est pas une boisson » — mais elle n'ouvre plus le catalogue. */
+    if (v.category === "Snacks") return { ok: false, reason: "not-drink" };
+
     const style = CAT_STYLE[v.category] || CAT_STYLE["Autre"];
     const entry = {
       id: Date.now(),
