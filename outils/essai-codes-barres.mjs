@@ -19,8 +19,8 @@ await pg.route("**/*", r => r.request().url().startsWith(O + "/") ? r.continue()
 await pg.addInitScript(() => ["magoOnboard", "magoob", "magotuto", "magoCoach"].forEach(k => localStorage.setItem(k, "1")));
 await pg.goto(O + "/index.html", { waitUntil: "domcontentloaded" });
 await pg.waitForFunction(() => window.DRINKS && DRINKS.length > 4000 && window.findFamilyDrink && window._statsReady !== null, null, { timeout: 40000 });
-const a = await pg.evaluate(() => { let n = 0, faux = 0, cle = 0; DRINKS.forEach(d => (d.barcodes || []).forEach(c => { n++; if (!validGTIN(String(c))) cle++; const t = drinkForBarcode(String(c)); if (!t || t.id !== d.id) faux++; })); return { n, faux, cle }; });
-ok("1. chaque code du catalogue rend exactement sa boisson", a.n > 6000 && a.faux === 0, a);
+const a = await pg.evaluate(() => { let n = 0, faux = 0, cle = 0; DRINKS.forEach(d => (d.barcodes || []).forEach(c => { n++; if (!validGTIN(String(c))) cle++; const t = drinkForBarcode(String(c)); if (codeEcarte(c, d.id) ? t : !t || t.id !== d.id) faux++; })); return { n, faux, cle }; });
+ok("1. chaque code du catalogue rend exactement sa boisson, sauf les codes contredits qui redemandent", a.n > 6000 && a.faux === 0, a);
 ok("2. aucune clé de contrôle fausse", a.cle === 0, a.cle);
 const b = await pg.evaluate(() => { const mots = d => normFamilyTxt(d.name).split(/[^a-z0-9]+/).filter(Boolean).sort().join(" "), f = []; let vus = 0;
   for (let i = 0; i < DRINKS.length; i++) { const d = DRINKS.splice(i, 1)[0]; const x = findFamilyDrink(d.name, d.brand); DRINKS.splice(i, 0, d); vus++; if (x && mots(x) !== mots(d)) f.push(d.name + " -> " + x.name); }

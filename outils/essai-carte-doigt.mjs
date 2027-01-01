@@ -216,7 +216,9 @@ const etapes = await pg.evaluate(() => {
      bande, pas le libelle lui-meme. */
   const bx2 = document.getElementById("map-box");
   if (bx2.classList.contains("map-fullscreen")) window.toggleDrinkMapFull();
-  let bar = bx2.querySelector(".map-barre");
+  /* La pastille dessinee : depuis T-044, .map-barre est une enveloppe
+     transparente de 10 px de marge, et la garde mesure .map-barre-fond. */
+  let bar = bx2.querySelector(".map-barre-fond") || bx2.querySelector(".map-barre");
   if (!bar) {
     bar = document.createElement("div"); bar.className = "map-barre";
     bar.style.cssText = "position:absolute;top:8px;left:8px;right:46px;height:29px;z-index:900";

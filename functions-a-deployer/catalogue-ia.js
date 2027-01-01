@@ -106,6 +106,21 @@ function contientAlcool(texte, off) {
   return false;
 }
 
+/* BARRIERE « PAS UNE BOISSON » (01/01/2027). Magofeed ne recense que des
+   boissons sans alcool : des biscuits ou du the en sachets n'y entrent pas,
+   meme si le modele s'enthousiasme. Le meme tri que app/76-boisson.js, en plus
+   court : ici, au moindre doute, on ne publie pas — la proposition reste une
+   proposition. */
+const RAYON_BOISSON = /(^|-)(beverages?|drinks?|juices?|nectars?|waters|sodas?|colas?|teas|lemonades?|smoothies?|shakes|milkshakes?|kombuchas?|kefirs?|syrups?|milks|coffees)$|^(boissons?|jus|eaux?|limonades?|sirops?)(-|$)/;
+const RAYON_SEC = /tea-bags|sachets|ground-coffee|coffee-(beans|capsules|pods)|instant-coffee|powders?$|en-poudre|dehydrat|infant|(maple|agave|corn|glucose)-syrup/;
+function rayonBoisson(categories) {
+  const l = String(categories || "").split(",").map((t) => t.trim().toLowerCase().replace(/^[a-z]{2}:/, "").replace(/[\s_]+/g, "-"))
+    .filter((t) => t && !/foods?-and-beverages|aliments-et-boissons|liquid-and-powder/.test(t))
+    .map((t) => t.replace(/-with(?:out)?-.*$/, ""));
+  if (!l.length) return null;                                  // OpenFoodFacts ne dit rien
+  return l.some((t) => RAYON_BOISSON.test(t)) && !l.some((t) => RAYON_SEC.test(t));
+}
+
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD")
   .replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
 
@@ -168,6 +183,12 @@ exports.aiCatalogDiscovery = onDocumentCreated(
       return;
     }
 
+    /* Un rayon connu et sans boisson : inutile d'appeler le modele. */
+    if (off && rayonBoisson(off.categories) === false) {
+      await snap.ref.update({ aiVerdict: "notdrink" });
+      return;
+    }
+
     /* 2) La fiche, demandee au modele. Aucune mention d'emoji : l'app n'en
           affiche aucun, et c'est par ici qu'ils revenaient. */
     const prompt =
@@ -179,6 +200,7 @@ exports.aiCatalogDiscovery = onDocumentCreated(
       "- OpenFoodFacts : " + (off ? JSON.stringify(off) : "(introuvable)") + "\n\n" +
       "Reponds UNIQUEMENT avec un objet JSON, sans texte autour, sans markdown :\n" +
       '{"alcohol": true/false (true si la MOINDRE trace ou le MOINDRE doute d\'alcool, y compris bieres et vins 0.0%),\n' +
+      ' "drink": true/false (true UNIQUEMENT si le produit est une boisson prete a boire ; false pour un aliment, une poudre, du the en sachets, du cafe moulu, ou si tu n\'en es pas certain),\n' +
       ' "name": "nom propre et complet du produit (marque + variante)",\n' +
       ' "brand": "marque seule",\n' +
       ' "cat": "une valeur EXACTEMENT parmi : ' + VALID_CATS.join(", ") + '",\n' +
@@ -224,6 +246,10 @@ exports.aiCatalogDiscovery = onDocumentCreated(
       await snap.ref.update({ aiVerdict: "alcohol" });
       await sendToAdmins("Alcool ecarte",
         (fiche.name || name || "Produit") + " n'a pas ete ajoute : Magofeed reste sans alcool");
+      return;
+    }
+    if (fiche.drink !== true && fiche.unknown !== true) {
+      await snap.ref.update({ aiVerdict: "notdrink" });
       return;
     }
     if (fiche.unknown === true || !fiche.name) {

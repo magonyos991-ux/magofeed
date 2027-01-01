@@ -6,7 +6,7 @@
      magoLiensInfo   code -> {v,ts,type,cl} : lien confirme avec les regles d'aujourd'hui
      magoScansAttente  codes scannes sans reseau, a identifier plus tard
      magoSuggAttente   liens confirmes que le serveur n'a pas encore recus     */
-var FORMATS_CONNUS={canette:1,bouteille:1,"bouteille verre":1,brique:1,gourde:1};
+var FORMATS_CONNUS={canette:1,bouteille:1,"bouteille verre":1,"bouteille plastique":1,brique:1,gourde:1};
 /* Un format venu d'ailleurs : ce qu'on sait, ou rien. */
 function formatPropre(f){
   if(!f)return null;
@@ -18,6 +18,7 @@ function formatPropre(f){
   if(!type&&!cl)return null;
   var o={};if(type)o.type=type;if(cl)o.cl=cl;
   if(f.img)o.img=f.img;
+  if(f.code)o.code=String(f.code);if(f.lot>1)o.lot=Number(f.lot);
   return o;
 }
 /* A un centilitre pres : 355 ml s'ecrit 35,5 ici et 36 ailleurs. */
@@ -30,7 +31,7 @@ function ajouterFormat(d,f){
 }
 function libelleFormat(f){
   if(!f||(!f.type&&!f.cl))return tr("Format à confirmer");
-  var t={canette:tr("Canette"),bouteille:tr("Bouteille"),"bouteille verre":tr("Bouteille"),brique:tr("Brique"),gourde:tr("Gourde")}[String(f.type||"").toLowerCase()]||"";
+  var t={canette:tr("Canette"),bouteille:tr("Bouteille"),"bouteille verre":tr("Bouteille"),"bouteille plastique":tr("Bouteille"),brique:tr("Brique"),gourde:tr("Gourde")}[String(f.type||"").toLowerCase()]||"";
   var v=f.cl?(f.cl>=100?String(f.cl/100).replace(".",curLang==="en"?".":",")+" L":String(f.cl).replace(".",curLang==="en"?".":",")+" cl"):"";
   return (t+" "+v).trim();
 }
@@ -43,9 +44,10 @@ function lienConfirme(code,fmt){
   var l=liensInfo(),f=formatPropre(fmt)||{};
   l[codeNu(code)]={v:2,ts:Date.now(),type:f.type||null,cl:f.cl||null};
   ecrire("magoLiensInfo",l);
+  if(fmt&&(f.type||f.cl||fmt.img))garderArticle(code,{type:f.type,cl:f.cl,lot:fmt.lot,img:fmt.img});
 }
 function codeAuCatalogue(code){
-  return (DRINKS||[]).some(function(d){return !(d._codesPerso&&porteCode(d._codesPerso,code))&&porteCode(d.barcodes,code);});
+  return (DRINKS||[]).some(function(d){return !(d._codesPerso&&porteCode(d._codesPerso,code))&&porteVraiment(d,code);});
 }
 /* La boisson d'un vieux lien pas encore reverifie, ou null. */
 function vieuxLien(code){
@@ -57,7 +59,7 @@ function vieuxLien(code){
 /* Une ligne du journal dont la boisson n'a jamais ete confirmee. */
 function scanAVerifier(e){
   if(!e||e.code==null||liensInfo()[codeNu(e.code)]||codeAuCatalogue(e.code))return false;
-  return cleCode(ownLinks(),e.code)!=null||e.src==="format";
+  return cleCode(ownLinks(),e.code)!=null||e.src==="format"||CODES_ECARTES[codeNu(e.code)]!=null;
 }
 function rappelVieuxLien(ancien,code,res){
   if(!ancien||!res||document.getElementById("scan-vieux-lien"))return;
@@ -97,7 +99,9 @@ function identifierScansGardes(){
       _oublierAttente(k,SCANS_ATTENTE);
       var s=findCachedScan(e.code);
       if(j&&j.status===1&&s&&(s.src==="attente"||s.src==="inconnu")){
-        var b=offBestProduct(j.product||{});
+        var b=offBestProduct(j.product||{}),nat=natureProduit(j.product);
+        if(nat!=="alcool")noterNature(e.code,nat);
+        if(nat==="aliment"&&b)b.cat="Snacks";   /* hors catalogue : le journal le garde, rien ne le propose */
         if(b&&b.name){patchScanEntry(e.code,{name:b.name,brand:b.brand||"",cat:b.cat||""});n++;}
       }
       return un();
